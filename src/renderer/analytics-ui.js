@@ -42,7 +42,7 @@ window.PaperdeskAnalyticsUI = function ({getState, esc, opts, btn, render, heade
                 }
             }
         }
-        const title = plan.kind === 'calc' ? '计算速练' : (plan.level || '') + '限时抢分 · 只抽新题';
+        const title = plan.kind === 'calc' ? '计算速练' : (plan.level || '') + '限时抢分';
         const consent = plan.kind === 'rush' && window.paperdesk?.gradingModels
             ? '<label class="daily-consent" title="提交题目、参考答案、正式作答和附件、计时与回访摘要至 Codex，消耗登录额度"><input type="checkbox" id="recommendAI">交卷后自动批改</label>' : '';
         return `<section class="panel daily-plan"><div><h3>今日推荐 · ${esc(plan.minutes)} 分钟${esc(title)}</h3>
