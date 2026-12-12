@@ -18,14 +18,14 @@ window.PaperdeskTrainingUI = (() => {
         const parts = [esc(attempt.title), fmtTime(attempt.elapsed), '已答 ' + answered + '/' + result.count];
         if (attempt.training.kind === 'calc') {
             const rate = result.complete ? Math.round(result.outcomes.correct * 100 / result.count) + '%' : '待复核';
-            parts.push('正确率 ' + rate, '跳过 ' + attempt.marks.filter(Boolean).length);
+            parts.push('正确率 ' + rate, '跳过 ' + (result.count - answered));
             parts.push('平均 ' + (attempt.elapsed / result.count).toFixed(1) + ' 秒');
         }
         return parts.join(' · ');
     }
 
     function create({getState, getExam, render, save, esc, btn, opts, toast, openModal,
-        beginExam, answerChanged, finishExam, fmtTime, mathTypeset, formula, closeModal, examNow,
+        beginExam, answerChanged, formula, closeModal, examNow,
         isAnswered, sectionAllowed, folders, busy}) {
         function preferences(kind) {
             return {...defaults[kind], ...getState().settings.training?.[kind]};
@@ -107,9 +107,10 @@ window.PaperdeskTrainingUI = (() => {
             }
             const rules = {...preferences(kind), kind, allowPause: false};
             if (kind === 'calc') {
+                rules.suggest = false;
                 rules.seed = crypto.getRandomValues(new Uint32Array(1))[0];
                 beginExam([model.calculation(rules, 0)], '计算速练 · ' + (rules.topic || '混合计算'),
-                    rules.minutes, false, false, null, true, '', rules);
+                    rules.minutes, false, false, null, false, '', rules);
                 return;
             }
             const draw = model.draw(getState(), rules);
@@ -205,20 +206,21 @@ window.PaperdeskTrainingUI = (() => {
             }
         }
 
-        function advanceSpeed(skip) {
+        function advanceCalculation(skip) {
             const attempt = getExam();
             if (!attempt || busy() || examNow() >= attempt.deadline) {
                 return;
             }
-            const input = attempt.answers[attempt.index];
-            if (skip) {
-                attempt.marks[attempt.index] = true;
-                attempt.answers[attempt.index] = '';
-            } else {
-                const expected = attempt.questions[attempt.index].solution;
-                let value;
+            const index = attempt.index;
+            const last = index === attempt.questions.length - 1;
+            const input = attempt.answers[index].trim();
+            if (!skip && input) {
                 try {
-                    value = model.parseAnswer(input);
+                    const value = model.parseAnswer(input);
+                    if (last && attempt.training.instant) {
+                        const expected = attempt.questions[index].solution;
+                        toast(value === expected ? '回答正确' : '上一题答案为 ' + expected);
+                    }
                 } catch (error) {
                     if (!(error instanceof model.ExpressionError)) {
                         throw error;
@@ -226,95 +228,43 @@ window.PaperdeskTrainingUI = (() => {
                     toast(error.message);
                     return;
                 }
-                const correct = value === expected;
-                if (attempt.training.instant) {
-                    toast(correct ? '回答正确' : '上一题答案为 ' + expected);
-                }
+            } else if (last && !skip) {
+                toast('请填写答案，或选择跳过');
+                return;
             }
-            model.appendCalculation(attempt);
+            if (skip && last) {
+                attempt.answers[index] = '';
+            }
+            // 返回旧题时只移动题号，在最后一题继续才生成新题。
+            if (last) {
+                model.appendCalculation(attempt);
+            }
             attempt.index++;
             save();
             render();
         }
 
-        function speedFormula(question) {
-            // 速练题由本地生成，条件和待求式之间以 LaTeX 间隔分隔。
-            const parts = question.stem.slice(1, -1).split(',\\quad ');
-            const expression = parts.pop();
-            const given = parts.length ? `<div class="speed-given">${formula(parts[0], true)}</div>` : '';
-            return `${given}<div class="speed-formula">${formula(expression, true)}</div>`;
-        }
-
-        function bindFormulaZoom(input) {
-            const key = 'paperdesk-speed-zoom';
-            const smaller = find('#speedSmaller');
-            const bigger = find('#speedBigger');
-            const reset = find('#speedReset');
-            let percent = Number(localStorage.getItem(key) || 100);
-
-            function applyZoom() {
-                find('.speed-body').style.setProperty('--speed-scale', percent / 100);
-                reset.textContent = percent + '%';
-                smaller.disabled = percent <= 40;
-                bigger.disabled = percent >= 200;
-            }
-
-            function chooseZoom(value) {
-                percent = value;
-                applyZoom();
-                localStorage.setItem(key, String(percent));
-                input.focus();
-            }
-
-            smaller.onclick = () => chooseZoom(percent - 10);
-            bigger.onclick = () => chooseZoom(percent + 10);
-            reset.onclick = () => chooseZoom(100);
-            applyZoom();
-        }
-
-        function renderSpeed() {
+        function bindCalculation(input) {
             const attempt = getExam();
-            const question = attempt.questions[attempt.index];
-            find('#app').innerHTML = `<div class="exam-shell speed-shell">
-                <div class="titlebar"><div class="windowtitle">PaperDesk · 计算速练</div></div>
-                <div class="examtop"><strong>计算速练 · ${esc(question.title)} · 第 ${attempt.index + 1} 题</strong>
-                    <div class="speed-zoom" role="group" aria-label="题目大小">
-                        <button id="speedSmaller" title="缩小题目" aria-label="缩小题目">−</button>
-                        <button id="speedReset" title="恢复默认大小"></button>
-                        <button id="speedBigger" title="放大题目" aria-label="放大题目">+</button>
-                    </div>
-                    <span id="savedText">自动保存</span>
-                    <button id="saveRecovery" class="btn small hidden" data-a="retrySave">重试保存</button>
-                    <button id="exportRecoveryExam" class="btn small hidden" data-a="exportRecovery">导出恢复稿</button>
-                    <span class="timer" id="examTimer">${fmtTime((attempt.deadline - examNow()) / 1000)}</span>
-                    ${btn('切换全屏', 'expand', 'fullScreen', 'small')}
-                    ${btn('交卷', 'check', 'submitExam')}</div>
-                <main class="speed-body">${speedFormula(question)}</main>
-                <footer class="speed-response">
-                    <div class="actions">
-                        <button class="btn" id="speedSkip">跳过</button>
-                        <input class="input" id="speedInput" maxlength="128" autocomplete="off" aria-label="计算结果" placeholder="输入答案">
-                        <button class="btn primary" id="speedNext">提交并下一题 <kbd>Enter</kbd></button>
-                    </div>
-                    <div class="smallmuted">支持小数、分数和四则运算 · 跳过计零分</div>
-                </footer></div>`;
-            const input = find('#speedInput');
-            bindFormulaZoom(input);
-            input.value = attempt.answers[attempt.index];
+            const previous = attempt.index < attempt.questions.length - 1;
+            input.readOnly = previous && attempt.training.instant && Boolean(input.value.trim());
             input.oninput = () => answerChanged(input.value);
             input.onkeydown = event => {
                 if (event.key === 'Enter' && !event.isComposing && !event.repeat) {
                     event.preventDefault();
-                    find('#speedNext').click();
+                    advanceCalculation(false);
                 }
             };
-            find('#speedNext').onclick = () => advanceSpeed(false);
-            find('#speedSkip').onclick = () => advanceSpeed(true);
             input.focus();
-            mathTypeset(find('#app'));
         }
 
-        return {home, start, configure, paperDialog, navigate, remind, renderSpeed};
+        function calculationStem(question) {
+            // 复用标准题干的块级公式，已知条件和待求式分行展示。
+            return question.stem.slice(1, -1).split(',\\quad ')
+                .map(expression => formula(expression, true)).join('');
+        }
+
+        return {home, start, configure, paperDialog, navigate, remind, advanceCalculation, bindCalculation, calculationStem};
     }
 
     return {create, summary};

@@ -197,11 +197,11 @@
             return;
         }
         // 倒计时结束时尚未动笔的新题不计入分母，主动跳过的题保留。
-        if (attempt.index > 0 && !attempt.answers.at(-1).trim() && !attempt.marks.at(-1)) {
+        if (attempt.questions.length > 1 && !attempt.answers.at(-1).trim() && !attempt.marks.at(-1) && !attempt.drafts.at(-1)) {
             for (const field of ['questions', 'answers', 'times', 'marks', 'modes', 'drafts', 'attachments']) {
                 attempt[field].pop();
             }
-            attempt.index--;
+            attempt.index = Math.min(attempt.index, attempt.questions.length - 1);
         }
 
         for (const [index, question] of attempt.questions.entries()) {

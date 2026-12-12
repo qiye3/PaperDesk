@@ -78,3 +78,19 @@ test('到时未完成的表达式保留原文并等待复核', () => {
     assert.equal(attempt.answers[0], '3/');
     assert.equal(attempt.grade, undefined);
 });
+
+test('速练回看首题时交卷，保留跳过题和作答位置，仅移除未动笔的末题', () => {
+    const attempt = {
+        id: 'review', index: 0, training: {kind: 'calc', seed: 13},
+        questions: [], answers: [], times: [], marks: [], modes: [], drafts: [], attachments: [],
+    };
+    training.appendCalculation(attempt);
+    attempt.answers[0] = attempt.questions[0].solution;
+    training.appendCalculation(attempt);
+    training.appendCalculation(attempt);
+    training.gradeCalculations(attempt);
+    assert.equal(attempt.index, 0);
+    assert.equal(attempt.questions.length, 2);
+    assert.equal(attempt.grade.total, 2);
+    assert.equal(attempt.grade.score, 1);
+});
