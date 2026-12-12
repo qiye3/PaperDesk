@@ -34,6 +34,15 @@
             rubric: String(question.rubric || ''),
             subquestions: [],
         };
+        if (question.zhiyanPages !== undefined) {
+            const links = question.zhiyanPages;
+            if (!Array.isArray(links) || links.length > 50 || links.some(link =>
+                typeof link?.id !== 'string' || !/^[A-Za-z0-9_-]{1,160}$/.test(link.id) ||
+                typeof link.title !== 'string' || !link.title.trim())) {
+                throw Error('知研页面关联无效');
+            }
+            result.zhiyanPages = [...new Map(links.map(({id, title}) => [id, {id, title}])).values()];
+        }
         if (question.paperOrigins) {
             result.paperOrigins = structuredClone(question.paperOrigins);
         }

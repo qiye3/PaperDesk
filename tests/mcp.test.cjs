@@ -291,3 +291,22 @@ test('MCP paper creation keeps provided selection order and supports per-attempt
     assert.equal(service.get().papers.find(item => item.id === result.paper_id).questionOrder, 'fixed');
     assert.deepEqual(service.get().papers.find(item => item.id === result.paper_id).ids, ids);
 });
+
+test('知研按永久页面 ID 反查题目，修改关联保留历史，正式考试不返回题目', async t => {
+    const {api, service} = fixture(t);
+    const {related} = require('../src/main/zhiyan.cjs');
+    const page = {id: 'article_1', title: '条件概率'};
+    await write(api, 'update_question', {question_id: 'q1', patch: {zhiyanPages: [page, page]}});
+    const state = service.get();
+    assert.deepEqual(state.questions[0].zhiyanPages, [page]);
+    assert.equal(state.questionVersions.q1.at(-1).question.zhiyanPages, undefined);
+    const rows = related(state, page.id).questions;
+    assert.equal(rows[0].id, 'q1');
+    assert.deepEqual(Object.keys(rows[0]).sort(), ['folder','id','title','type']);
+    assert.equal(related({...state, active: {stage: 'exam', paused: true}}, page.id).questions, undefined);
+    assert.equal(related({...state, active: {stage: 'upload'}}, page.id).questions, undefined);
+    await write(api, 'update_question', {question_id: 'q1', patch: {title: '新标题'}});
+    assert.equal(related(service.get(), page.id).questions[0].title, '新标题');
+    await write(api, 'update_question', {question_id: 'q1', patch: {zhiyanPages: []}});
+    assert.equal(related(service.get(), page.id).questions.length, 0);
+});

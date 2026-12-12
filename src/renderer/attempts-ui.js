@@ -273,6 +273,8 @@ window.PaperdeskAttemptsUI = {
                     ${btn('加入题库', 'plus', `collectQuestion:${attempt.id}:${index}`, 'small')}</div>
                 ${tagStrip(attempt, question)}
                 ${mistakeStrip(attempt, question)}
+                ${native?.openZhiyan ? '<div class="zy-links">' + PaperdeskZhiyan.strip(
+                    getState().questions.find(item => item.id === question.id || item.id === question.sourceQuestionId) || question, esc) + '</div>' : ''}
                 <details class="review-document" open><summary>题目 <span class="smallmuted">${question.score} 分 · ${mins(attempt.times[index] || 0)}</span></summary>
                     <div class="doc">${mdHTML(question.stem)}${(question.options || []).map((option, number) => `<div class="daily-option"><span>${String.fromCharCode(65 + number)}.</span><div>${mdHTML(option)}</div></div>`).join('')}</div></details>
                 <details class="review-document review-original-answer" open><summary>原始答案</summary>

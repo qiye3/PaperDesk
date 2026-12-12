@@ -13,6 +13,8 @@ const {createCodeRunner} = require('./code-runner.cjs');
 const {catalog} = require('./codex-grader.cjs');
 const {createQueue} = require('./grading-queue.cjs');
 const variants = require('./variants.cjs');
+const zhiyan = require('./zhiyan.cjs');
+zhiyan.register(app);
 let variantJob;
 let tutor;
 let gradingQueue;
@@ -287,6 +289,15 @@ if(lock)app.whenReady().then(async()=>{
   },
  });
  mcpBridge = await startBridge({directory: dir, api});
+ zhiyan.install({
+  app, shell, handle, directory: dir, getState: () => service.get(), emit,
+  focus() {
+   if (!win) createWindow();
+   if (win.isMinimized()) win.restore();
+   win.show();
+   win.focus();
+  },
+ });
  createWindow();app.on('activate',()=>{if(!win)createWindow()});
 }).catch(err=>{dialog.showErrorBox('Paperdesk 启动失败',err.message);app.quit()});
 app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus()}});app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit()});app.on('will-quit',()=>{mcpBridge?.close();clearInterval(timer);clearTimeout(layoutTimer);store?.close()});

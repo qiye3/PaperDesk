@@ -14,6 +14,7 @@ const coding = z.object({
     sqlSetup: text.optional(),
 }).strict();
 const questionFields = {
+    zhiyanPages: z.array(z.object({id: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/), title: z.string().trim().min(1)}).strict()).max(50).optional(),
     title: text.optional(), stem: text.optional(), solution: text.optional(), explain: text.optional(),
     rubric: text.optional(), note: text.optional(), folder: z.string().min(1).max(300).optional(),
     type: questionType.optional(), score: z.number().min(0).max(100000).optional(),

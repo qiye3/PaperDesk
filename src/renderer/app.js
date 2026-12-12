@@ -2175,6 +2175,7 @@ function questionHeader(question) {
         <div class="detailtitle">
             <h2 title="${esc(question.title)}">${esc(question.title)}</h2>
             <div class="question-header-actions">
+                ${native?.searchZhiyan ? '<button class="btn small" data-zy-edit>关联知研</button>' : ''}
                 <button class="btn small notes-toggle" data-notes-toggle aria-pressed="${sideNotesVisible()}" title="${sideNotesVisible() ? '收起并排笔记' : '打开并排笔记'}">并排笔记</button>
                 ${ib('star', 'fav:' + question.id, '收藏题目', question.fav)}
                 ${ib('edit', 'editQuestion', '编辑题目')}
@@ -2191,6 +2192,7 @@ function questionHeader(question) {
         </div>
         ${tagView.stripHTML({kind: 'library', id: question.id})}
         ${mistakeView.libraryStripHTML(question)}
+        ${native?.openZhiyan ? '<div class="zy-links">' + PaperdeskZhiyan.strip(question, esc) + '</div>' : ''}
         <div class="detail-toolbar">
             <div class="tabs">${['题目', '答案', '题解', '笔记', '历史', '属性'].map(label => `<button class="tab ${tab === label ? 'active' : ''}" data-tab="${label}">${label}</button>`).join('')}</div>
             ${questionNavigation()}
@@ -4091,6 +4093,41 @@ native?.onWorkspaceState?.(({state, folderChange, gradingStatus}) => {
         const messages = {done: 'AI 批改完成', partial: 'AI 批改完成，部分题目待复核', failed: 'AI 批改失败，请在历史记录中查看'};
         toast(messages[gradingStatus]);
     }
+});
+document.addEventListener('click', event => {
+    if (exam || !native || modalSession) return;
+    const link = event.target.closest('[data-zy-page]');
+    if (link) {
+        native.openZhiyan(link.dataset.zyPage).catch(() => toast('无法打开知研，请检查应用是否已安装'));
+    } else if (event.target.closest('[data-zy-edit]')) {
+        const question = qget(selected);
+        PaperdeskZhiyan.edit(question, {native, openModal, esc, commit(links) {
+            if (question !== qget(question.id) || exam) throw Error('题目已变化，请重新打开');
+            const ok = mutateWorkspace(state => {
+                const target = state.questions.find(item => item.id === question.id);
+                PaperdeskLibrary.snapshot(state.questionVersions ??= {}, target);
+                target.zhiyanPages = links;
+                target.updatedAt = new Date().toISOString();
+            });
+            if (ok) fillDetail();
+            return ok;
+        }});
+    }
+});
+native?.onQuestionLink?.(id => {
+    if (exam || db.active) return;
+    if (modalSession) return toast('请先完成当前操作，再打开题目');
+    if (!qget(id)) return toast('题目不存在或已移入回收站');
+    page = 'library';
+    folder = level = type = status = 'all';
+    selectedTags = [];
+    query = '';
+    selected = id;
+    listPage = Math.floor(filtered().findIndex(question => question.id === id) / 100);
+    tab = '题目';
+    showLibraryResults();
+    render();
+    $$('.qrow').find(row => row.dataset.q === id)?.scrollIntoView({block: 'nearest'});
 });
 if(db.active){exam=db.active;examFull=!!exam.fullRequested;persistedActive=exam.id;lastTick=Date.now();ensureTransport();if(!native&&exam.stage==='exam'&&!PaperdeskTiming.isPaused(exam)&&!exam.practice&&exam.deadline<=Date.now()){finishExam(true)}else if(!native&&exam.stage==='upload'&&exam.uploadDeadline<=Date.now()){finalizeExam()}else render()}else render();window.addEventListener('load',()=>mathTypeset($('#app')),{once:true});native?.onExamEvent?.(event=>{if(exam?.stage!=='exam')return;if(!exam.events.some(x=>x.id===event.id))exam.events.push(event);if(event.type==='退出全屏')examFull=false;if($('#eventCount'))$('#eventCount').textContent=`考试事件 ${exam.events.length} 次`;if(exam.strict)toast('考试纪律：已记录 '+event.type)});native?.onClock?.(wall=>{clockAnchor={wall,mono:performance.now()}});native?.onSaveError?.(message=>{saveStatus('error');toast('本地服务保存失败：'+message)});native?.onExamState?.(preview=>{const state=hydrateWorkspace(preview);if(exam&&(state.active?.id===exam.id||state.attempts.some(a=>a.id===exam.id)))acceptState(state)});setInterval(updateTime,1000);
 if (!native || freshWorkspace) {

@@ -72,7 +72,7 @@ function assetRecord(record, kind, id) {
 
 function questionSummary(question) {
     const {id, title, folder, type, level, tags, score, minutes, fav, status, updatedAt} = question;
-    return {id, title, folder, type, level, tags, score, minutes, fav, status, updatedAt};
+    return {id, title, folder, type, level, tags, score, minutes, fav, status, updatedAt, zhiyanPages: question.zhiyanPages};
 }
 
 function attemptSummary(attempt) {

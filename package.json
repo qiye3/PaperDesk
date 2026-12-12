@@ -1,6 +1,6 @@
 {
   "name": "paperdesk",
-  "version": "4.9.0",
+  "version": "4.10.0",
   "private": true,
   "description": "Offline personal math and written exam desktop application",
   "main": "src/main/main.cjs",
@@ -33,6 +33,7 @@
     "esbuild": "^0.28.2"
   },
   "build": {
+    "protocols": [{"name": "PaperDesk 题目", "schemes": ["paperdesk"]}],
     "appId": "local.paperdesk.app",
     "productName": "Paperdesk",
     "files": [
