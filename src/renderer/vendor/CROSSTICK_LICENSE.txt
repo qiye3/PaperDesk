@@ -1,0 +1,9 @@
+Crosstick icon
+
+Original author: PECCO
+Source: https://commons.wikimedia.org/wiki/File:Crosstick.svg
+Original SVG: https://upload.wikimedia.org/wikipedia/commons/0/08/Crosstick.svg
+License: Public domain (released worldwide by the original author).
+
+Paperdesk preserves the original crossed check mark path, scales it into a
+24-by-24 viewBox and replaces the orange gradient with currentColor.

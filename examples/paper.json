@@ -1,0 +1,9 @@
+{
+  "title": "示例 · 概率统计笔试",
+  "minutes": 25,
+  "strict": true,
+  "questions": [
+    { "file": "questions/q001.md", "score": 10 },
+    { "file": "questions/q002.md", "score": 15 }
+  ]
+}

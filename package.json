@@ -1,0 +1,59 @@
+{
+  "name": "paperdesk",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Offline personal math and written exam desktop application",
+  "main": "src/main/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "mcp": "node src/mcp/server.cjs",
+    "test": "node --test tests/*.test.cjs",
+    "build:mac": "electron-builder --mac dmg --arm64",
+    "build:mac:intel": "electron-builder --mac dmg --x64",
+    "build:code-editor": "node scripts/build-code-editor.cjs",
+    "prestart": "npm run build:code-editor",
+    "prebuild:mac": "npm run build:code-editor",
+    "prebuild:mac:intel": "npm run build:code-editor"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "devDependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-cpp": "^6.0.3",
+    "@codemirror/lang-python": "^6.2.1",
+    "@codemirror/lang-sql": "^6.10.0",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "@lezer/highlight": "^1.2.5",
+    "electron": "39.0.0",
+    "electron-builder": "26.0.12",
+    "esbuild": "^0.28.2"
+  },
+  "build": {
+    "appId": "local.paperdesk.app",
+    "productName": "Paperdesk",
+    "files": [
+      "src/**/*",
+      "FILE_PROTOCOL.md",
+      "MCP.md",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "mac": {
+      "icon": "assets/Paperdesk.icns",
+      "category": "public.app-category.education",
+      "target": "dmg",
+      "identity": null
+    },
+    "artifactName": "Paperdesk-v${version}-${arch}.${ext}"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  }
+}

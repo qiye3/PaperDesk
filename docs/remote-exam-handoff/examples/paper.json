@@ -1,0 +1,73 @@
+{
+  "schema_version": 2,
+  "kind": "exam",
+  "paper_id": "demo_probability_fixed",
+  "title": "格式示例：概率基础卷",
+  "minutes": 30,
+  "strict": false,
+  "question_order": "fixed",
+  "questions": [
+    {
+      "id": "q001",
+      "title": "伯努利分布",
+      "type": "written",
+      "stem": "设 $X$ 服从参数为 $p$ 的伯努利分布，其中 $0<p<1$。求 $E[X]$ 与 $\\operatorname{Var}(X)$，并给出推导。",
+      "score": 5,
+      "minutes": 6,
+      "level": 2,
+      "tags": [
+        "数学期望",
+        "方差"
+      ]
+    },
+    {
+      "id": "q002",
+      "title": "独立抛币",
+      "type": "single",
+      "stem": "独立抛掷两枚均匀硬币，恰好一枚正面朝上的概率是多少？",
+      "options": [
+        "$1/4$",
+        "$1/2$",
+        "$3/4$",
+        "$1$"
+      ],
+      "score": 5,
+      "minutes": 4,
+      "level": 1,
+      "tags": [
+        "古典概率"
+      ]
+    },
+    {
+      "id": "q003",
+      "title": "联合分布",
+      "type": "composite",
+      "stem": "随机变量 $(X,Y)$ 的联合分布如下。\n\n| $X\\backslash Y$ | $0$ | $1$ |\n|---|---|---|\n| $0$ | $1/4$ | $1/4$ |\n| $1$ | $1/8$ | $3/8$ |",
+      "score": 10,
+      "minutes": 20,
+      "level": 3,
+      "tags": [
+        "联合分布",
+        "独立性"
+      ],
+      "subquestions": [
+        {
+          "id": "a",
+          "title": "边缘分布",
+          "type": "written",
+          "stem": "分别求 $X$ 和 $Y$ 的边缘分布。",
+          "score": 4,
+          "minutes": 8
+        },
+        {
+          "id": "b",
+          "title": "独立性",
+          "type": "written",
+          "stem": "判断 $X$ 与 $Y$ 是否独立，并说明理由。",
+          "score": 6,
+          "minutes": 12
+        }
+      ]
+    }
+  ]
+}

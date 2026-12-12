@@ -1,0 +1,159 @@
+{
+  "schema_version": 2,
+  "kind": "question_bank",
+  "questions": [
+    {
+      "id": "CODE-SUM",
+      "title": "读取两个整数并求和",
+      "folder": "代码练习/算法",
+      "type": "代码题",
+      "level": 3,
+      "tags": [
+        "直接计算"
+      ],
+      "score": 10,
+      "minutes": 15,
+      "fav": false,
+      "status": "未练习",
+      "source": "导入",
+      "stem": "读取两个整数 $a,b$，输出它们的和。",
+      "solution": "```python\na, b = map(int, input().split())\nprint(a + b)\n```",
+      "explain": "",
+      "note": "",
+      "options": [],
+      "section": "",
+      "rubric": "",
+      "subquestions": [],
+      "coding": {
+        "category": "algorithm",
+        "language": "python",
+        "starter": {
+          "python": "a, b = map(int, input().split())\n# 在这里输出答案\n",
+          "cpp": "#include <iostream>\nint main() {\n    int a,b;\n    std::cin >> a >> b;\n    // 在这里输出答案\n}\n"
+        },
+        "samples": [
+          {
+            "input": "2 3\n",
+            "output": "5\n"
+          },
+          {
+            "input": "-8 10\n",
+            "output": "2\n"
+          }
+        ],
+        "sqlSetup": ""
+      }
+    },
+    {
+      "id": "CODE-SOFTMAX",
+      "title": "手写数值稳定的 Softmax",
+      "folder": "代码练习/手写实现",
+      "type": "代码题",
+      "level": 3,
+      "tags": [
+        "数值稳定化"
+      ],
+      "score": 10,
+      "minutes": 15,
+      "fav": false,
+      "status": "未练习",
+      "source": "导入",
+      "stem": "输入一行实数，手写数值稳定的 Softmax。按输入顺序输出结果，每项保留六位小数。",
+      "solution": "```python\nimport math\nvalues = list(map(float, input().split()))\nmaximum = max(values)\nweights = [math.exp(value - maximum) for value in values]\ntotal = sum(weights)\nprint(\" \".join(f\"{weight / total:.6f}\" for weight in weights))\n```",
+      "explain": "",
+      "note": "",
+      "options": [],
+      "section": "",
+      "rubric": "",
+      "subquestions": [],
+      "coding": {
+        "category": "implementation",
+        "language": "python",
+        "starter": {
+          "python": "import math\n\nvalues = list(map(float, input().split()))\n# 减去最大值后计算并归一化\n"
+        },
+        "samples": [
+          {
+            "input": "1000 1000\n",
+            "output": "0.500000 0.500000\n"
+          }
+        ],
+        "sqlSetup": ""
+      }
+    },
+    {
+      "id": "CODE-GROUP",
+      "title": "按组计算均值",
+      "folder": "代码练习/数据处理",
+      "type": "代码题",
+      "level": 3,
+      "tags": [
+        "分组聚合"
+      ],
+      "score": 10,
+      "minutes": 15,
+      "fav": false,
+      "status": "未练习",
+      "source": "导入",
+      "stem": "首行输入记录数 $n$，接下来每行输入组名和一个实数。按组名排序输出每组均值，保留两位小数。",
+      "solution": "",
+      "explain": "",
+      "note": "",
+      "options": [],
+      "section": "",
+      "rubric": "",
+      "subquestions": [],
+      "coding": {
+        "category": "data",
+        "language": "python",
+        "starter": {
+          "python": "from collections import defaultdict\n\nn = int(input())\ngroups = defaultdict(list)\n# 读取、分组并输出均值\n"
+        },
+        "samples": [
+          {
+            "input": "3\nA 1\nB 5\nA 3\n",
+            "output": "A 2.00\nB 5.00\n"
+          }
+        ],
+        "sqlSetup": ""
+      }
+    },
+    {
+      "id": "CODE-SQL",
+      "title": "统计每个类别的总金额",
+      "folder": "代码练习/SQL",
+      "type": "代码题",
+      "level": 3,
+      "tags": [
+        "分组聚合"
+      ],
+      "score": 10,
+      "minutes": 15,
+      "fav": false,
+      "status": "未练习",
+      "source": "导入",
+      "stem": "数据库提供 orders(category, amount) 表。按 category 分组求金额之和，并按类别升序输出。",
+      "solution": "```sql\nSELECT category, SUM(amount) FROM orders GROUP BY category ORDER BY category;\n```",
+      "explain": "",
+      "note": "",
+      "options": [],
+      "section": "",
+      "rubric": "",
+      "subquestions": [],
+      "coding": {
+        "category": "sql",
+        "language": "sql",
+        "starter": {
+          "sql": "-- 使用 GROUP BY 完成查询\nSELECT * FROM orders;\n"
+        },
+        "samples": [
+          {
+            "input": "",
+            "output": "A\t5\nB\t5\n"
+          }
+        ],
+        "sqlSetup": "CREATE TABLE orders(category TEXT, amount INTEGER);\nINSERT INTO orders VALUES ('A',2),('B',5),('A',3);\n"
+      }
+    }
+  ]
+}

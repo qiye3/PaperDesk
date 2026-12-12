@@ -1,0 +1,292 @@
+// Main-process authority for exam lifecycle. Inject clock in tests.
+const {validateState}=require('./storage.cjs');
+const copy=structuredClone;
+const Sections=require('../shared/sections.js');
+const FormDrafts = require('../shared/form-drafts.js');
+const Timing = require('../shared/exam-timing.js');
+const PaperOrder = require('../shared/paper-order.js');
+const Coding = require('../shared/coding.js');
+function createExamService(store,clock=Date.now,random=Math.random){
+ let state=store.load();
+ const sessionId = require('node:crypto').randomUUID();
+ let version = 0;
+ const getVersion = () => sessionId + ':' + version;
+ const get=()=>state;
+ function persist(next){store.save(next);state=next;version++;return state}
+ function persistActive(next){store.saveActive?store.saveActive(next):store.save(next);state=next;version++;return state}
+ function archive(s,now){const a=s.active;a.stage='done';a.finishTime=new Date(now).toISOString();a.report=a.report||'';s.attempts.push(a);s.active=null;return s}
+ function submit(workspace, now, auto) {
+  const attempt = workspace.active;
+  const at = auto ? attempt.deadline : now;
+  Sections.finish(attempt, at, auto ? 'timeout' : 'submitted');
+  attempt.elapsed = Timing.elapsed(attempt, at);
+  attempt.submitTime = new Date(at).toISOString();
+  attempt.autoSubmit = auto;
+  if (attempt.modes.some(mode => mode === 'mixed' || mode === 'paper')) {
+   attempt.stage = 'upload';
+   attempt.uploadDeadline = at + attempt.uploadMinutes * 60000;
+   if (attempt.uploadDeadline <= now) {
+    archive(workspace, attempt.uploadDeadline);
+   }
+  } else {
+   archive(workspace, at);
+  }
+  return workspace;
+ }
+ function tick(now = clock()) {
+  const attempt = state?.active;
+  if (!attempt || (attempt.stage === 'exam' && Timing.isPaused(attempt))) {
+   return false;
+  }
+  if (attempt.stage === 'exam' && Sections.active(attempt) && now >= attempt.sectionDeadline) {
+   const next = copy(state);
+   while (next.active?.stage === 'exam' && now >= next.active.sectionDeadline) {
+    const at = next.active.sectionDeadline;
+    if (!Sections.advance(next.active, at, 'timeout')) {
+     persist(submit(next, now, true));
+     return true;
+    }
+   }
+   persistActive(next);
+   return true;
+  }
+  if (attempt.stage === 'exam' && !attempt.practice && now >= attempt.deadline) {
+   persist(submit(copy(state), now, true));
+   return true;
+  }
+  if (attempt.stage === 'upload' && now >= attempt.uploadDeadline) {
+   persist(archive(copy(state), attempt.uploadDeadline));
+   return true;
+  }
+  return false;
+ }
+ function commit(incoming, trustedActive = false, replaceDrafts = false) {
+  // 草稿由主进程单独提交，普通界面快照不能覆盖更新的草稿。
+  if (!replaceDrafts && state?.formDrafts !== undefined) {
+   incoming = {...incoming, formDrafts: state.formDrafts};
+  }
+  if (!trustedActive) {
+   validateState(incoming);
+   if ((incoming.mcpEpoch || 0) !== (state?.mcpEpoch || 0)) {
+    return {accepted: false, state, reason: '工作区已由 MCP 更新，请基于最新内容重试'};
+   }
+  }
+  const now = clock();
+  if (tick(now)) {
+   return {accepted: false, state};
+  }
+  const current = state?.active;
+  const proposal = incoming.active;
+  if (current) {
+   const changedSection = current.stage === 'exam' && Sections.active(current) && current.sectionIndex !== proposal?.sectionIndex;
+   if (Timing.isPaused(current) || !proposal || current.id !== proposal.id || current.stage !== proposal.stage || changedSection) {
+    return {accepted: false, state};
+   }
+   if (Number.isSafeInteger(proposal.revision) && proposal.revision <= (current.revision || 0)) {
+    return {accepted: true, revision: current.revision || 0};
+   }
+   const next = {...state, active: {...current}};
+   const attempt = next.active;
+   const count = current.questions.length;
+   if (current.stage === 'exam') {
+    for (const field of ['answers', 'modes', 'marks', 'times']) {
+     if (!Array.isArray(proposal[field]) || proposal[field].length !== count) {
+      throw Error('作答数组不完整');
+     }
+    }
+    const updateAllowed = (field, transform) => proposal[field].map((value, index) => Sections.allowed(current, index) ? transform(value, index) : current[field][index]);
+    attempt.answers = updateAllowed('answers', String);
+    attempt.modes = updateAllowed('modes', mode => ['electronic', 'paper', 'mixed'].includes(mode) ? mode : 'electronic');
+    attempt.marks = updateAllowed('marks', Boolean);
+    attempt.times = updateAllowed('times', (time, index) => Math.max(current.times[index] || 0, Math.min(Math.max(0, Number(time) || 0), Timing.elapsed(current, now))));
+    attempt.index = Math.max(0, Math.min(count - 1, Math.trunc(Number(proposal.index) || 0)));
+    if (!Sections.allowed(current, attempt.index)) {
+     attempt.index = current.index;
+    }
+    attempt.drafts = current.drafts || Array(count).fill('');
+    if (Array.isArray(proposal.drafts) && proposal.drafts.length === count) {
+     attempt.drafts = updateAllowed('drafts', String);
+    }
+    if (proposal.codeAnswers !== undefined) {
+     if (!Array.isArray(proposal.codeAnswers) || proposal.codeAnswers.length !== count) {
+      throw Error('代码作答数组不完整');
+     }
+     attempt.codeAnswers = proposal.codeAnswers.map((answer, index) => {
+      if (!Sections.allowed(current, index)) {
+       return current.codeAnswers[index];
+      }
+      if (current.questions[index].type !== '代码题') {
+       return null;
+      }
+      Coding.validateAnswer(answer);
+      return copy(answer);
+     });
+    }
+   } else if (current.stage === 'upload') {
+    if (!Array.isArray(proposal.attachments) || proposal.attachments.length !== count) {
+     throw Error('附件数组不完整');
+    }
+    attempt.attachments = proposal.attachments.map((files, index) => {
+     if (!Array.isArray(files)) {
+      throw Error('附件结构错误');
+     }
+     return current.modes[index] === 'electronic' ? current.attachments[index] : files;
+    });
+   }
+   if (Number.isSafeInteger(proposal.revision) && proposal.revision > 0) {
+    attempt.revision = proposal.revision;
+   }
+   persistActive(next);
+   return {accepted: true, revision: attempt.revision || 0};
+  }
+  if (proposal) {
+   if (state?.attempts.some(attempt => attempt.id === proposal.id)) {
+    return {accepted: false, state};
+   }
+   if (proposal.stage !== 'exam' || !proposal.questions.length) {
+    throw Error('无效的考试开始请求');
+   }
+   const next = copy(incoming);
+   const attempt = next.active;
+   const paper = !attempt.practice && next.papers.find(item => item.id === attempt.paperId);
+   if (paper) {
+    attempt.questionOrder = PaperOrder.validate(paper.questionOrder);
+    attempt.questions = PaperOrder.prepare(paper, next.questions, random);
+    attempt.sectionTiming = copy(paper.sectionTiming || []);
+    attempt.minutes = paper.minutes;
+   }
+   const count = attempt.questions.length;
+   attempt.pausedAt = null;
+   attempt.pausedMilliseconds = 0;
+   attempt.sectionPausedMilliseconds = 0;
+   attempt.start = now;
+   attempt.deadline = attempt.practice ? null : now + Math.max(1, Math.min(1440, Number(attempt.minutes) || 1)) * 60000;
+   attempt.uploadMinutes = Math.max(1, Math.min(60, Number(next.settings?.uploadMinutes) || 5));
+   attempt.answers = Array(count).fill('');
+   Coding.initialize(attempt);
+   attempt.drafts = Array(count).fill('');
+   attempt.modes = Array(count).fill('electronic');
+   attempt.marks = Array(count).fill(false);
+   attempt.times = Array(count).fill(0);
+   attempt.attachments = Array.from({length: count}, () => []);
+   attempt.events = [];
+   attempt.revision = 0;
+   attempt.index = 0;
+   attempt.elapsed = 0;
+   Sections.initialize(attempt, now);
+   persist(next);
+   return {accepted: true, state};
+  }
+  persist(copy(incoming));
+  return {accepted: true};
+ }
+ function commitActive(delta) {
+  if (!state?.active || delta.id !== state.active.id) {
+   return {accepted: false, state};
+  }
+  const active = {...state.active, ...delta};
+  if (!Object.hasOwn(delta, 'revision')) {
+   delete active.revision;
+  }
+  return commit({...state, active}, true);
+ }
+ function recordEvent(type) {
+  const now = clock();
+  if (tick(now) || !state?.active || state.active.practice || state.active.stage !== 'exam' || Timing.isPaused(state.active)) {
+   return null;
+  }
+  const event = {id: require('node:crypto').randomUUID(), type: String(type), time: new Date(now).toISOString()};
+  const next = {...state, active: {...state.active, events: [...(state.active.events || []), event]}};
+  persistActive(next);
+  return event;
+ }
+ function transitionSection(id, expected) {
+  const now = clock();
+  tick(now);
+  const attempt = state?.active;
+  if (!attempt || attempt.id !== id || attempt.stage !== 'exam' || Timing.isPaused(attempt) || !Sections.active(attempt) || attempt.sectionIndex !== expected) {
+   return state;
+  }
+  const next = copy(state);
+  if (Sections.advance(next.active, now, 'manual')) {
+   return persistActive(next);
+  }
+  return persist(submit(next, now, false));
+ }
+ function transition(id, expected) {
+  const now = clock();
+  tick(now);
+  const attempt = state?.active;
+  if (!attempt || attempt.id !== id || attempt.stage !== expected || Timing.isPaused(attempt)) {
+   return state;
+  }
+  const next = copy(state);
+  return persist(expected === 'exam' ? submit(next, now, false) : archive(next, now));
+ }
+ function setPaused(id, paused, fullscreen = false) {
+  const now = clock();
+  tick(now);
+  const current = state?.active;
+  if (!current || current.id !== id || current.stage !== 'exam' || Timing.isPaused(current) === paused) {
+   return state;
+  }
+  const next = {...state, active: copy(current)};
+  if (paused) {
+   next.active.pauseFullscreen = fullscreen;
+  }
+  Timing.setPaused(next.active, paused, now);
+  next.active.events.push({id: require('node:crypto').randomUUID(), type: paused ? '暂停考试' : '继续考试', time: new Date(now).toISOString()});
+  return persistActive(next);
+ }
+ // V1 in-progress attempts did not freeze the upload interval; migrate that property without altering their deadline.
+ if(state?.active&&!state.active.uploadMinutes){const s=copy(state);s.active.uploadMinutes=Math.max(1,Math.min(60,Number(s.settings?.uploadMinutes)||5));persist(s)}tick();
+ function commitForm(incoming, draftKey) {
+  if (state?.active || incoming.active) {
+   throw Error('考试期间不能保存题库或试卷表单');
+  }
+  const drafts = {...state?.formDrafts};
+  for (const key of Array.isArray(draftKey) ? draftKey : [draftKey]) {
+   delete drafts[key];
+  }
+  // 正式内容与草稿消费由同一个 SQLite 事务提交。
+  return commit({...incoming, formDrafts: drafts}, false, true);
+ }
+ function replaceFormDrafts(drafts) {
+  store.saveFormDrafts(drafts);
+  state = {...state, formDrafts: copy(drafts)};
+  version++;
+ }
+ function commitFolderChange(incoming, change) {
+  if (state?.active || incoming.active) {
+   throw Error('考试期间不能调整知识目录');
+  }
+  // 使用主进程最新草稿，与目录变更一次提交，避免界面旧快照覆盖新编辑。
+  const drafts = FormDrafts.remapFolders(state.formDrafts || {}, change);
+  return commit({...incoming, formDrafts: drafts}, false, true);
+ }
+ function restoreWorkspace(next) {
+  const restored = {...next, formDrafts: next.formDrafts || {}};
+  if (state?.mcpEpoch !== undefined) {
+   restored.mcpEpoch = state.mcpEpoch;
+  } else {
+   delete restored.mcpEpoch;
+  }
+  return commit(restored, false, true);
+ }
+ function commitExternal(change, expectedVersion) {
+  if (state?.active) {
+   throw Error('存在进行中的作答，完成后才能通过 MCP 修改工作区');
+  }
+  if (expectedVersion !== getVersion()) {
+   throw Error('VERSION_CONFLICT: 工作区已变化，请重新读取 version 后重试');
+  }
+  const next = copy(state);
+  const result = change(next);
+  next.mcpEpoch = (state.mcpEpoch || 0) + 1;
+  validateState(next);
+  persist(next);
+  return result;
+ }
+ return {get,getVersion,commitExternal,commit,commitActive,setPaused,transition,transitionSection,tick,recordEvent,replaceFormDrafts,restoreWorkspace,commitForm,commitFolderChange};
+}
+module.exports={createExamService};

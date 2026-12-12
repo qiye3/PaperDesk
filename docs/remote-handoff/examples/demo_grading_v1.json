@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "kind": "grading",
+  "attempt_id": "A-demo",
+  "grades": [
+    {
+      "question_id": "q001",
+      "score": 8,
+      "comment": "计数与结论正确，但未说明等可能性条件，扣 2 分。"
+    },
+    {
+      "question_id": "q002",
+      "part_id": "a",
+      "score": 5,
+      "comment": "定义、计算和结论均正确。"
+    },
+    {
+      "question_id": "q002",
+      "part_id": "b",
+      "score": 0,
+      "comment": "推导和结论有误；应利用上一问结果继续计算。"
+    }
+  ],
+  "report": "示例总结：主要问题是条件说明与后续推导。所有示例编号与内容均需按真实输入替换。"
+}

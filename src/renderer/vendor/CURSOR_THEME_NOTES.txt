@@ -1,0 +1,12 @@
+Paperdesk code colors follow the user's installed Cursor theme settings:
+  workbench.colorTheme: Default Dark Modern
+  editor.fontSize: 18
+
+Palette source: Cursor's bundled theme-defaults/themes/dark_modern.json,
+dark_plus.json and dark_vs.json (VS Code default theme family).
+Upstream: https://github.com/microsoft/vscode/tree/main/extensions/theme-defaults
+Visual Studio Code source code and default themes are licensed under MIT:
+https://github.com/microsoft/vscode/blob/main/LICENSE.txt
+
+The theme palette is applied to Prism syntax tokens. Paperdesk does not load
+Cursor extensions, language servers or semantic analysis services.

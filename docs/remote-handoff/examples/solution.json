@@ -1,0 +1,27 @@
+{
+  "schema_version": 2,
+  "kind": "solution",
+  "paper_id": "demo_exam",
+  "solutions": [
+    {
+      "question_id": "q001",
+      "solution": "$\\frac{1}{2}$",
+      "explain": "示例推导：将两个等可能结果分别计数，目标结果占一半。",
+      "rubric": "列出等可能结果 4 分；推导概率 4 分；结论 2 分。共 10 分。"
+    },
+    {
+      "question_id": "q002",
+      "part_id": "a",
+      "solution": "$2$",
+      "explain": "示例：由定义代入并化简。",
+      "rubric": "定义 2 分；计算 2 分；结论 1 分。共 5 分。"
+    },
+    {
+      "question_id": "q002",
+      "part_id": "b",
+      "solution": "$4$",
+      "explain": "示例：利用上一问结果继续推导。",
+      "rubric": "推导 3 分；结论 2 分。共 5 分。"
+    }
+  ]
+}

@@ -1,0 +1,223 @@
+/* Prism 仅处理已声明的代码语言；配色来自用户的 Cursor Dark Modern。 */
+(function (root, factory) {
+    const prism = typeof module === 'object' && module.exports ? require('./vendor/prism.js') : root.Prism;
+    const api = factory(prism);
+    if (typeof module === 'object' && module.exports) {
+        module.exports = api;
+    } else {
+        root.PaperdeskCode = api;
+    }
+})(globalThis, prism => {
+    const aliases = {py: 'python', js: 'javascript', ts: 'typescript', 'c++': 'cpp', cc: 'cpp', hpp: 'cpp',
+        sh: 'bash', shell: 'bash', zsh: 'bash', yml: 'yaml', html: 'markup', xml: 'markup', svg: 'markup',
+        md: 'markdown', rs: 'rust', golang: 'go'};
+    const declarations = new Set(['def', 'class', 'function', 'var', 'let', 'const', 'static', 'public', 'private',
+        'protected', 'abstract', 'final', 'void', 'int', 'float', 'double', 'char', 'bool', 'long', 'short',
+        'unsigned', 'signed', 'struct', 'enum', 'namespace', 'interface', 'type', 'extends', 'implements']);
+    const builtinTypes = new Set(['int', 'float', 'bool', 'str', 'bytes', 'list', 'tuple', 'dict', 'set', 'frozenset', 'object']);
+    const codeTailMarkup = '<br data-editor-ui="code-tail">';
+
+    // Prism 默认把不换行空格转为普通空格；代码字符串中的空白必须原样保留。
+    prism.util.encode = function encode(tokens) {
+        if (tokens instanceof prism.Token) {
+            return new prism.Token(tokens.type, encode(tokens.content), tokens.alias);
+        }
+        if (Array.isArray(tokens)) {
+            return tokens.map(encode);
+        }
+        return tokens.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    };
+
+    for (const name of ['python', 'javascript', 'typescript', 'jsx', 'tsx', 'c', 'cpp', 'java', 'go', 'rust', 'r']) {
+        // Prism 已识别的字符串、注释和关键字优先，剩余标识符沿用 Cursor 的变量颜色。
+        const grammar = prism.languages[name];
+        grammar.constant = grammar.constant || /\b[A-Z][A-Z_\d]*\b/;
+        grammar.variable = grammar.variable || /\b[A-Za-z_]\w*\b/;
+    }
+    prism.hooks.add('wrap', token => {
+        if (token.type === 'keyword' && declarations.has(token.content)) {
+            token.classes.push('storage');
+        }
+        if (token.language === 'python' && token.type === 'keyword' && ['print', 'exec'].includes(token.content)) {
+            token.classes.push('function');
+        }
+        if (token.type === 'builtin' && builtinTypes.has(token.content)) {
+            token.classes.push('type');
+        }
+        if (token.type === 'variable' && ['self', 'this'].includes(token.content)) {
+            token.classes.push('storage');
+        }
+    });
+
+    function escape(text) {
+        return String(text).replace(/[&<>"']/g, character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[character]));
+    }
+
+    function language(info = '') {
+        const name = info.trim().split(/\s+/)[0].toLowerCase();
+        return aliases[name] || name;
+    }
+
+    function highlight(code, info) {
+        const name = language(info);
+        const grammar = prism.languages[name];
+        // 大段日志或数据保持原样，避免在编辑过程中扫描几十万字符。
+        if (typeof grammar !== 'object' || code.length > 65536) {
+            return escape(code);
+        }
+        return prism.highlight(code, grammar, name);
+    }
+
+    function render(code, info = '') {
+        const name = language(info);
+        const className = typeof prism.languages[name] === 'object' ? ` class="language-${escape(name)}"` : '';
+        const tail = code.endsWith('\n') ? codeTailMarkup : '';
+        return `<pre class="code-block"><code data-lang="${escape(info)}"${className}>${highlight(code, info)}${tail}</code></pre>`;
+    }
+
+    function capturePoint(code, node, offset) {
+        if (!code.contains(node)) {
+            return {node, offset};
+        }
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        range.setEnd(node, offset);
+        return {textOffset: range.toString().length};
+    }
+
+    function restorePoint(code, point) {
+        if (point.textOffset === undefined) {
+            return point;
+        }
+        let remaining = point.textOffset;
+        const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node) {
+            if (remaining <= node.length) {
+                return {node, offset: remaining};
+            }
+            remaining -= node.length;
+            node = walker.nextNode();
+        }
+        return {node: code, offset: code.childNodes.length};
+    }
+
+    function updateCodeTail(code) {
+        const tail = code.querySelector('[data-editor-ui="code-tail"]');
+        if (code.textContent.endsWith('\n')) {
+            if (!tail) {
+                const placeholder = document.createElement('br');
+                placeholder.dataset.editorUi = 'code-tail';
+                code.append(placeholder);
+            }
+        } else {
+            tail?.remove();
+        }
+    }
+
+    function decorate(editor, code) {
+        if (!editor.root.isConnected || editor.mode !== 'rich' || !code.isConnected) {
+            return;
+        }
+        const text = code.textContent;
+        const html = highlight(text, code.dataset.lang || '') + (text.endsWith('\n') ? codeTailMarkup : '');
+        if (html === code.innerHTML) {
+            return;
+        }
+        const selection = window.getSelection();
+        const editingCode = editor.rich.contains(document.activeElement) && selection?.rangeCount
+            && (code.contains(selection.anchorNode) || code.contains(selection.focusNode));
+        let activePoints;
+        if (editingCode) {
+            activePoints = [capturePoint(code, selection.anchorNode, selection.anchorOffset), capturePoint(code, selection.focusNode, selection.focusOffset)];
+        }
+        let savedPoints;
+        if (editor.range && editor.rich.contains(editor.range.startContainer)) {
+            savedPoints = [capturePoint(code, editor.range.startContainer, editor.range.startOffset), capturePoint(code, editor.range.endContainer, editor.range.endOffset)];
+        }
+        code.innerHTML = html;
+        if (activePoints) {
+            const [anchor, focus] = activePoints.map(point => restorePoint(code, point));
+            selection.setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset);
+            editor.range = selection.getRangeAt(0).cloneRange();
+        } else if (savedPoints) {
+            const [start, end] = savedPoints.map(point => restorePoint(code, point));
+            editor.range.setStart(start.node, start.offset);
+            editor.range.setEnd(end.node, end.offset);
+        }
+    }
+
+    function bindEditor(editor) {
+        let frame;
+        function selectedCode() {
+            const selection = window.getSelection();
+            const anchor = selection?.anchorNode;
+            const element = anchor?.nodeType === Node.ELEMENT_NODE ? anchor : anchor?.parentElement;
+            const code = element?.closest('pre.code-block code');
+            if (!code || !editor.rich.contains(code) || !selection.rangeCount) {
+                return null;
+            }
+            const range = selection.getRangeAt(0);
+            if (!code.contains(range.startContainer) || !code.contains(range.endContainer)) {
+                return null;
+            }
+            return code;
+        }
+
+        function insertCodeText(text, inputType) {
+            const code = selectedCode();
+            const selection = window.getSelection();
+            const range = selection.getRangeAt(0);
+            range.deleteContents();
+            const node = document.createTextNode(text);
+            range.insertNode(node);
+            // 尾行需有 BR 承接光标，否则 Chromium 会把光标吸回换行之前。
+            updateCodeTail(code);
+            range.setStartAfter(node);
+            range.collapse(true);
+            selection.removeAllRanges();
+            selection.addRange(range);
+            editor.range = range.cloneRange();
+            editor.rich.dispatchEvent(new InputEvent('input', {bubbles: true, inputType, data: text}));
+        }
+
+        editor.rich.addEventListener('beforeinput', event => {
+            if (!event.isComposing && ['insertParagraph', 'insertLineBreak'].includes(event.inputType) && selectedCode()) {
+                // 浏览器默认插入的 BR 不在 textContent 中，显式插入源码换行。
+                event.preventDefault();
+                insertCodeText('\n', 'insertLineBreak');
+            }
+        });
+        editor.rich.addEventListener('paste', event => {
+            if (!selectedCode()) {
+                return;
+            }
+            if (event.defaultPrevented) {
+                event.stopImmediatePropagation();
+                return;
+            }
+            const text = event.clipboardData.getData('text/plain');
+            if (text) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                insertCodeText(text, 'insertFromPaste');
+            }
+        }, true);
+
+        function schedule(event) {
+            if (event.isComposing) {
+                return;
+            }
+            const code = selectedCode();
+            if (!code) {
+                return;
+            }
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => decorate(editor, code));
+        }
+        editor.rich.addEventListener('input', schedule);
+        editor.rich.addEventListener('compositionend', schedule);
+    }
+
+    return {render, highlight, language, bindEditor};
+});

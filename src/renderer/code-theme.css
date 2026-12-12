@@ -1,0 +1,41 @@
+/* Cursor 当前配置：Default Dark Modern，18px；背景保持编辑器配色。 */
+.doc pre.code-block {
+    color: #cccccc;
+    background: #1f1f1f;
+    border: 1px solid #3c3c3c;
+    border-radius: 6px;
+    padding: 14px 16px;
+    overflow: auto;
+    white-space: pre;
+    overflow-wrap: normal;
+    word-break: normal;
+    tab-size: 4;
+    font: 18px/1.5 Menlo, Monaco, "Courier New", monospace;
+    font-variant-ligatures: none;
+    text-align: left;
+}
+.doc pre.code-block code {
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    white-space: inherit;
+}
+.code-block .token.comment, .code-block .token.prolog, .code-block .token.doctype {color: #6a9955}
+.code-block .token.keyword {color: #c586c0}
+.code-block .token.storage, .code-block .token.boolean, .code-block .token.important {color: #569cd6}
+.code-block .token.string, .code-block .token.char, .code-block .token.attr-value {color: #ce9178}
+.code-block .token.number {color: #b5cea8}
+.code-block .token.function, .code-block .token.builtin {color: #dcdcaa}
+.code-block .token.class-name, .code-block .token.type {color: #4ec9b0}
+.code-block .token.variable, .code-block .token.parameter, .code-block .token.property, .code-block .token.attr-name {color: #9cdcfe}
+.code-block .token.variable.storage {color: #569cd6}
+.code-block .token.constant {color: #4fc1ff}
+.code-block .token.operator {color: #d4d4d4; background: none}
+.code-block .token.punctuation {color: #cccccc}
+.code-block .token.regex {color: #d16969}
+.code-block .token.regex-delimiter, .code-block .token.escape {color: #d7ba7d}
+.code-block .token.tag, .code-block .token.selector, .code-block .token.atrule {color: #569cd6}
+.code-block .token.deleted {color: #f44747}
+.code-block .token.inserted {color: #b5cea8}
