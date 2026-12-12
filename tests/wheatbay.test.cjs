@@ -36,7 +36,7 @@ function simulation(now = Date.now()) {
         hud() {}, paintAll() {}, openPanel() {}, notify() {},
     });
     const run = code => vm.runInContext(code, context);
-    for (const file of ['farm.js', 'workshop.js', 'coop.js', 'freight.js', 'post.js']) {
+    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'workshop.js', 'coop.js', 'freight.js', 'post.js']) {
         run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
     }
     return {run, wait(minutes) {now += minutes * 60000;}};
@@ -261,4 +261,76 @@ test('南瓜夜粮跨日离线，移除放养坪也保留产出，鸡舍速算�
     assert.equal(run('farm.stock[6]'), 8);
     assert.equal(run('farm.fert'), 4);
     assert.equal(run('rationPlan(2).locked'), true);
+});
+
+test('引水图纸按田格选路，跨路加桥，开工前不改库存，整条路线可撤销', () => {
+    const {run, wait} = simulation(new Date(2026, 11, 12, 9).getTime());
+    run("[88, 104, 120].forEach(gather); tool = 's0'; [88, 104, 120].forEach(fieldAction)");
+    run('const initial = JSON.stringify(farm); canalSteps.push(canalRoute(120, plannedCanals()).digs)');
+    assert.equal(run("canalSteps.flat().join(',')"), '87,103,119');
+    const quote = run('irrigationQuote(plannedCanals())');
+    assert.equal(quote.cost, 36);
+    assert.equal(quote.bridges, 3);
+    assert.equal(quote.gained.length, 6);
+    assert.equal(quote.thirsty.length, 3);
+    assert.equal(run("irrigationQuestions(farmNow()).map(q => q[1]).join(',')"), '36,69,18');
+    assert.equal(run('initial === JSON.stringify(farm)'), true);
+    assert.equal(run('layCanals(plannedCanals())'), true);
+    assert.equal(run('farm.coins'), 69);
+    assert.equal(run('layCanals(plannedCanals())'), false);
+    assert.equal(run('item(119).bridge && item(120).at === farmNow()'), true);
+    wait(4.25);
+    assert.equal(run('finished(item(120))'), true);
+    assert.equal(run('farm = JSON.parse(undo.pop()); initial === JSON.stringify(farm)'), true);
+});
+
+test('断渠保留已开始生长的作物，清桥恢复小路，重新通水只按缺口收费', () => {
+    const {run, wait} = simulation();
+    run("gather(120); tool = 's0'; fieldAction(120); layCanals(new Set([87, 103, 119, 135]))");
+    assert.equal(run('wet(120)'), true);
+    assert.equal(run('disconnectedBranches(103)'), 2);
+    assert.equal(run('disconnectedBranches(135)'), 0);
+    assert.equal(run("canalCoverage(119, waterNetwork()).join(',')"), '120,118');
+    run("tool = 'remove'; fieldAction(103)");
+    assert.equal(run('item(103).b'), 3);
+    assert.equal(run('wet(120)'), false);
+    assert.equal(run('waterNetwork().supplied.has(135)'), false);
+    wait(5);
+    assert.equal(run('gather(120)'), true);
+    assert.equal(run("tool = 's1'; fieldAction(120); item(120).at"), null);
+    assert.equal(run("canalRoute(135, new Set()).digs.join(',')"), '103');
+    run('const budget = farm.coins; layCanals(new Set([103]))');
+    assert.equal(run('budget - farm.coins'), 12);
+    assert.equal(run('item(120).at'), run('farmNow()'));
+});
+
+test('引水拒绝覆盖作物、斜连、未开垦和超支，温室移位后水网重新接通', () => {
+    const {run} = simulation();
+    run('farm.cells = {82: {b: 8}, 84: {crop: true, id: 0, at: null, time: MIN}}; farm.coins = 7');
+    run('const state = JSON.stringify(farm)');
+    assert.equal(run('layCanals(new Set([83]))'), false);
+    assert.equal(run('state === JSON.stringify(farm)'), true);
+    run('farm.coins = 108');
+    for (const plan of ['[83, 84]', '[99]', '[148]', '[]']) {
+        assert.equal(run('layCanals(new Set(' + plan + '))'), false);
+    }
+    assert.equal(run('farm.coins'), 108);
+    assert.equal(run('layCanals(new Set([83]))'), true);
+    assert.equal(run('item(84).at'), run('farmNow()'));
+    assert.equal(run('wet(100)'), false);
+    run("tool = 'move'; moveFrom = 82; fieldAction(114)");
+    assert.equal(run('wet(84)'), false);
+    run("tool = 'move'; moveFrom = 114; fieldAction(82)");
+    assert.equal(run('wet(84)'), true);
+});
+
+test('引水路径按成本选路并复用草稿，多条支渠覆盖同一格只计一次', () => {
+    const {run} = simulation();
+    run('farm.cells = {82: {b: 0}, 84: {b: 3}, 86: {b: 8}, 85: {b: 3}}');
+    assert.equal(run("canalRoute(84, new Set()).digs.join(',')"), '83,84');
+    assert.equal(run("canalRoute(100, new Set([83, 84])).digs.join(',')"), '100');
+    run('const quote = irrigationQuote(new Set([83, 84, 100, 99]))');
+    assert.equal(run('quote.cost'), 36);
+    assert.equal(run('new Set(quote.gained).size === quote.gained.length'), true);
+    assert.equal(run('quote.gained.includes(99) || quote.gained.includes(85)'), false);
 });

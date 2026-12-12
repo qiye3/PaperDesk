@@ -768,6 +768,103 @@ function model(view) {
         });
     }
 
+    const irrigation = waterNetwork();
+
+    function fieldCanal(n, x, z, bridge) {
+        const links = beside(n).filter((k) => irrigation.channels.has(k) || isPump(k));
+        const running = irrigation.supplied.has(n);
+        const surface = running ? '#4abacc' : '#ad8153';
+        local(x, 0.45, z, 0, 1, () => {
+            box(0, 0.008, 0, 0.98, 0.03, 0.98, '#aec45d');
+            box(0, 0.032, 0, 0.5, 0.052, 0.5, surface);
+            for (const [i, step] of [16, 1, -16, -1].entries()) {
+                local(0, 0, 0, i * pi / 2, 1, () => {
+                    box(0.28, 0.069, 0.28, 0.111, 0.105, 0.111, '#ba9569');
+                    if (links.includes(n + step)) {
+                        box(0, 0.032, 0.375, 0.5, 0.052, 0.25, surface);
+                        for (const edge of [-1, 1]) {
+                            box(edge * 0.285, 0.061, 0.414, 0.089, 0.102, 0.174, '#eed4a3');
+                        }
+                    } else {
+                        for (const edge of [-1, 1]) {
+                            box(edge * 0.119, 0.061, 0.281, 0.223, 0.1, 0.097, '#e7c490');
+                        }
+                    }
+                });
+            }
+            if (bridge) {
+                const along = links.some((k) => Math.abs(k - n) === 16);
+                local(0, 0, 0, along ? 0 : pi / 2, 1, () => {
+                    for (let i = -3; i <= 3; i++) {
+                        const rise = 0.196 - 0.006 * i * i;
+                        box(i * 0.128, rise, 0, 0.121, 0.065, 0.302, i % 2 ? '#dc9c53' : '#f3be71');
+                    }
+                    for (const side of [-1, 1]) {
+                        box(0, 0.319, side * 0.159, 0.81, 0.033, 0.036, wood);
+                        for (const end of [-1, 1]) {
+                            box(end * 0.353, 0.242, side * 0.159, 0.058, 0.271, 0.057, cedar);
+                            box(end * 0.353, 0.389, side * 0.159, 0.065, 0.044, 0.065, ivory);
+                        }
+                    }
+                });
+            } else {
+                for (let i = -1; i <= 1; i++) {
+                    shape('cone', -0.395 + i * 0.036, 0.139, -0.404, 0.046, 0.29, 0.057, '#72a446', 0, 0, -i * 0.34);
+                }
+            }
+        });
+    }
+
+    // 一批绘制全部渠段的水光，方向跟随各自的上游，不向断流的渠里加动画。
+    function canalRipples() {
+        if (!irrigation.supplied.size) {
+            return;
+        }
+        const routes = [...irrigation.upstream].map(([n, previous]) => {
+            const [x, z] = coords(n);
+            const [sx, sz] = coords(previous);
+            return {x, z, dx: sx - x, dz: sz - z};
+        });
+        const mesh = new T.InstancedMesh(geos.box, lit, routes.length);
+        mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+        mesh.frustumCulled = false;
+        const pose = new T.Matrix4();
+        const gleam = color('#c4f4ed');
+        routes.forEach((_, index) => mesh.setColorAt(index, gleam));
+        world.add(mesh);
+        clock.push((seconds) => {
+            routes.forEach(({x, z, dx, dz}, i) => {
+                const progress = (seconds * 0.64 + i * 0.61) % 1;
+                const offset = 0.48 - progress * 0.62;
+                const width = 0.134 * Math.sin(progress * pi);
+                pose.makeScale(dx ? 0.026 : width, 0.01, dz ? 0.026 : width);
+                pose.setPosition(x + dx * offset + dz * 0.087, 0.514, z + dz * offset - dx * 0.087);
+                mesh.setMatrixAt(i, pose);
+            });
+            mesh.instanceMatrix.needsUpdate = true;
+        });
+    }
+
+    function farmWell() {
+        tag = 207;
+        local(-0.5, 0.46, -1.23, 0, 1, () => {
+            if (irrigation.channels.has(well + 16)) {
+                box(0, 0.032, 0.155, 0.50, 0.052, 0.31, '#4abacc');
+            }
+            pole(0, 0.119, 0, 0.27, 0.229, '#b39169');
+            pole(0, 0.245, 0, 0.301, 0.084, '#f1ce98');
+            pole(0, 0.289, 0, 0.235, 0.015, '#53a7b7');
+            for (const side of [-1, 1]) {
+                box(side * 0.248, 0.441, 0, 0.055, 0.644, 0.053, wood);
+                box(0, 0.763, side * 0.147, 0.825, 0.075, 0.354, roof, side * 0.54);
+            }
+            box(0, 0.548, 0, 0.63, 0.055, 0.061, cedar);
+            pole(0.091, 0.435, 0, 0.012, 0.215, wood);
+            shape('pot', 0.091, 0.38, 0, 0.074, 0.1, 0.071, '#d99745');
+        });
+        tag = -1;
+    }
+
     function buildFields() {
         const skyBlue = '#508894';
         for (const n of all) {
@@ -854,6 +951,8 @@ function model(view) {
                         orb(x + 0.41 * Math.sin(j), 1.26 + j * 0.034, z + 0.38 * Math.cos(j), 0.084, '#d52e1c');
                     }
                 }
+            } else if (c.b === canalId) {
+                fieldCanal(n, x, z, c.bridge);
             } else if (c.b === 3) {
                 pathTile(n, x, z);
             } else if (c.b === 4) {
@@ -881,6 +980,8 @@ function model(view) {
         }
     }
     buildFields();
+    canalRipples();
+    farmWell();
     // 四只鸡共用三组几何体。走动时只更新实例矩阵，喙下探时脚仍落在草地上。
     function buildFlock() {
         const birds = [];
@@ -1115,7 +1216,7 @@ function model(view) {
             document.hidden ||
             (!document.hasFocus() && !dirty) ||
             (!dirty &&
-                (reduced || !document.getElementById('side').hidden || time - prev < (pointer ? 16 : 41)))
+                (reduced || !$('#side').hidden || $('#waterworks').open || time - prev < (pointer ? 16 : 41)))
         ) {
             return;
         }
@@ -1167,9 +1268,11 @@ function model(view) {
         preview.forEach((o) => (o.visible = false));
         const b = previewBuilding(n);
         const orchardPreview = b === pastureId || b === 2;
-        if (([0, 1, 8].includes(b) || orchardPreview) && canUse(n)) {
-            fields
-                .filter((k) => k !== n && canUse(k) && range(k, n) <= (b === 1 ? 2 : 1))
+        if (([0, 1, 8, canalId].includes(b) || orchardPreview) && canUse(n)) {
+            const nearby = b === canalId
+                ? canalCoverage(n, irrigation)
+                : fields.filter((k) => k !== n && canUse(k) && range(k, n) <= (b === 1 ? 2 : 1));
+            nearby
                 .filter((k) => !orchardPreview || shadePair(b, k))
                 .forEach((k, i) => {
                     const [xx, zz] = coords(k),
@@ -1187,11 +1290,11 @@ function model(view) {
         }
         card.hidden = false;
         if (n >= 200) {
-            card.textContent = ['风车工坊', '农舍', '鸡舍', '集市', '栈桥来信', '码头订货'][n - 201];
+            card.textContent = ['风车工坊', '农舍', '鸡舍', '集市', '栈桥来信', '码头订货', '农舍引水'][n - 201];
             cursor.visible = false;
         } else {
             const c = item(n);
-            let description = !c && canUse(n) && tool !== 'hand' ? title(tool) : tileLabel(n);
+            let description = !c && canUse(n) && tool !== 'hand' ? title(tool) : tileLabel(n, irrigation);
             if (!c && canUse(n) && orchardPreview) {
                 const shade = b === pastureId ? inOrchard(n) : by(n, pastureId);
                 if (shade) {
@@ -1320,6 +1423,11 @@ function model(view) {
             return;
         }
         const n = old[7];
+        if (n === 207) {
+            focusClear();
+            planIrrigation('canals');
+            return;
+        }
         if (n >= 200) {
             openPanel(['gear', 'farm', 'coop', 'market', 'book', 'dock'][n - 201]);
             return;

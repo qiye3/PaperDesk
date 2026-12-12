@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="workshop.css" />
     <link rel="stylesheet" href="dock.css" />
     <link rel="stylesheet" href="coop.css" />
+    <link rel="stylesheet" href="canal.css" />
     <body>
         <div id="land"></div>
         <div id="top"></div>
@@ -22,12 +23,15 @@
         <aside hidden id="side"></aside>
         <div id="hover" hidden></div>
         <div id="toast" hidden></div>
+        <dialog id="waterworks" aria-label="农舍引水"></dialog>
         <dialog id="planting">
             <p></p>
             <button data-cancel>取消</button> <button class="positive" data-confirm>确认播种</button>
         </dialog>
         <script src="three.min.js"></script>
         <script src="farm.js"></script>
+        <script src="irrigation.js"></script>
+        <script src="canal-plan.js"></script>
         <script src="workshop.js"></script>
         <script src="coop.js"></script>
         <script src="coop-panel.js"></script>

@@ -78,6 +78,13 @@ const quizModes = {
         back: 'gear',
         label: '回到工坊',
     },
+    canal: {
+        title: '引水速算',
+        questions: irrigationQuestions,
+        retry: 'canalQuiz',
+        back: 'resumeCanals',
+        label: '回到图纸',
+    },
     coop: {
         title: '鸡舍速算',
         questions: coopQuestions,
@@ -135,7 +142,7 @@ function endQuiz() {
         .join('');
     const mode = quizModes[drill.kind];
     drill = null;
-    if (ledger === 'book') {
+    if (ledger === 'book' || ledger === 'canalQuiz') {
         const score = correct + ' / 3' + (earned ? '　堆肥 +1' : '');
         $('#list').innerHTML =
             '<h2>' +
@@ -145,7 +152,7 @@ function endQuiz() {
             btn(mode.retry, '再来一次') +
             ' ' +
             btn(mode.back, mode.label) +
-            (farm.fert ? btn('compost', '去施肥', 'positive') : '');
+            (farm.fert && ledger === 'book' ? btn('compost', '去施肥', 'positive') : '');
     }
 }
 
@@ -236,6 +243,10 @@ function focusClear() {
 }
 function handleAction(op) {
     if (!op) {
+        return;
+    }
+    if (['canals', 'resumeCanals', 'stopCanals', 'backCanal', 'digCanal'].includes(op) || op.startsWith('channel/')) {
+        planIrrigation(op);
         return;
     }
     if (op === 'answer') {
@@ -361,6 +372,13 @@ document.onkeydown = (e) => {
         submitAnswer();
         return;
     }
+    if ($('#waterworks').open) {
+        if (ledger !== 'canalQuiz' && (e.metaKey || e.ctrlKey) && e.key === 'z') {
+            e.preventDefault();
+            planIrrigation('backCanal');
+        }
+        return;
+    }
     if ($('#planting').open) {
         return;
     }
@@ -474,6 +492,10 @@ function init() {
     flat = !supports3D;
     save();
     paintAll();
+    $('#waterworks').oncancel = (event) => {
+        event.preventDefault();
+        planIrrigation(ledger === 'canalQuiz' ? 'resumeCanals' : 'stopCanals');
+    };
     window.addEventListener('pagehide', () => lens?.dispose(), {once: true});
     setInterval(refreshWall, 1000);
     document.addEventListener('visibilitychange', refreshWall);

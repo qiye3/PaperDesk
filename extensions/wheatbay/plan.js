@@ -3,10 +3,14 @@ const buildingMarks = ['💦', '🐝', '🌳', '·', '╫', '🌸', '🏮', '�
 let flat = false;
 let supports3D = true;
 
-function tileLabel(index) {
+function tileLabel(index, network) {
     const cell = item(index);
     if (!canUse(index)) {
         return '未开垦';
+    }
+    if (cell?.b === canalId) {
+        const flowing = (network ?? waterNetwork()).supplied.has(index);
+        return (cell.bridge ? '木桥' : '水渠') + (flowing ? ' · 通水' : ' · 断流');
     }
     if (cell?.b === pastureId) {
         return '放养坪' + (inOrchard(index) ? ' · 果树遮荫' : '');
@@ -21,7 +25,7 @@ function tileLabel(index) {
     return structures[cell.b][0] + (finished(cell) ? ' · 可收获' : '');
 }
 
-function planTile(index) {
+function planTile(index, network) {
     const cell = item(index);
     const classes = ['plot'];
     let symbol = '';
@@ -30,6 +34,9 @@ function planTile(index) {
     } else if (cell?.crop) {
         symbol = ico(cell.id);
         classes.push(cell.at == null ? 'dry' : 'growing');
+    } else if (cell?.b === canalId) {
+        symbol = canalSymbol(index, network, cell.bridge);
+        classes.push(network.supplied.has(index) ? 'flowing' : 'built');
     } else if (cell) {
         symbol = buildingMarks[cell.b];
         classes.push('built');
@@ -40,7 +47,7 @@ function planTile(index) {
     if (finished(cell)) {
         classes.push('ripe');
     }
-    return `<button class="${classes.join(' ')}" title="${cellName(index)} · ${tileLabel(index)}"
+    return `<button class="${classes.join(' ')}" title="${cellName(index)} · ${tileLabel(index, network)}"
         data-plot="${index}" style="grid-column:${(index % 16) - 1};grid-row:${(index >> 4) - 4}">
         ${symbol}<small>${cellName(index)}</small></button>`;
 }
@@ -58,7 +65,8 @@ function shadePair(building, index) {
 }
 
 function drawPlan(view) {
-    view.innerHTML = '<div id="plan">' + fields.map(planTile).join('') + '</div>';
+    const network = waterNetwork();
+    view.innerHTML = '<div id="plan">' + fields.map((n) => planTile(n, network)).join('') + '</div>';
     const grid = $('#plan');
     grid.onclick = (event) => {
         const target = event.target.closest('[data-plot]');
@@ -73,18 +81,21 @@ function drawPlan(view) {
         }
         const index = Number(target.dataset.plot);
         const building = previewBuilding(index);
+        const banks = building === canalId ? canalCoverage(index, network) : [];
         for (const plot of grid.children) {
-            const distance = range(index, Number(plot.dataset.plot));
+            const n = Number(plot.dataset.plot);
+            const distance = range(index, n);
             plot.classList.toggle(
                 'orchard',
-                distance === 1 && shadePair(building, Number(plot.dataset.plot)),
+                distance === 1 && shadePair(building, n),
             );
             plot.classList.toggle(
                 'covered',
-                [0, 1, 8].includes(building) &&
-                    distance > 0 &&
-                    distance <= (building === 1 ? 2 : 1) &&
-                    canUse(Number(plot.dataset.plot)),
+                banks.includes(n) ||
+                    ([0, 1, 8].includes(building) &&
+                        distance > 0 &&
+                        distance <= (building === 1 ? 2 : 1) &&
+                        canUse(n)),
             );
         }
     };

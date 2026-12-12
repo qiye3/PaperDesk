@@ -158,8 +158,11 @@ function seedShop() {
 }
 
 function buildingShop() {
-    return structures
+    return irrigationEntry() + structures
         .map(([n, c, d], i) => {
+            if (i === canalId) {
+                return '';
+            }
             if (i === pastureId && pasture() != null) {
                 return line(n + ' · ' + cellName(pasture()), d, btn('coopPanel', '去鸡舍'));
             }
@@ -324,6 +327,10 @@ function contents(id) {
     return '';
 }
 function openPanel(which) {
+    if (which === 'book' && drill?.kind === 'canal') {
+        showCanalQuiz();
+        return;
+    }
     focusClear();
     ledger = which;
     const title = which === 'book' && drill ? quizModes[drill.kind].title : tabTitles[which];
@@ -366,6 +373,7 @@ function inspectPlot() {
     }
     if (!c) {
         return (
+            (wet(selected) ? '<p>自动供水</p>' : '') +
             btn('seed', '选择种子', 'positive') +
             ' ' +
             btn('build', '建设') +
@@ -396,9 +404,18 @@ function inspectPlot() {
     if (c.b === 1) {
         return hivePanel();
     }
+    const downstream = c.b === canalId || isPump(selected) ? disconnectedBranches(selected) : 0;
+    const notice = downstream ? '<br>单独拆除会使 ' + downstream + ' 格水渠断流' : '';
+    if (c.b === canalId) {
+        const name = c.bridge ? '水渠 · 木桥' : '水渠';
+        const active = waterNetwork().supplied.has(selected);
+        const hint = active ? '已通水 · 上下左右自动浇灌' : '断流 · 可以重新接水';
+        return line(name, hint + notice, btn('move', '搬迁')) + irrigationEntry();
+    }
     const [name, , d] = structures[c.b];
     return (
-        line(name, d, btn('move', '搬迁')) +
+        line(name, d + notice, btn('move', '搬迁')) +
+        (isPump(selected) ? irrigationEntry() : '') +
         (c.b === 2 ? line('苹果', live(due(c)), btn('one', '采收', '', !finished(c))) : '') +
         btn('study', '田间练习')
     );

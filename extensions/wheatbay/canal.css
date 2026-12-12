@@ -1,0 +1,248 @@
+.spring-entry,
+.water-heading,
+.water-actions,
+.water-key {
+    display: flex;
+    align-items: center;
+}
+#list .spring-entry {
+    width: 100%;
+    background: #e0eee1;
+    margin-bottom: 10px;
+    padding: 9px 15px;
+    gap: 12px;
+    justify-content: flex-start;
+    text-align: left;
+}
+#list .spring-entry small {
+    margin-top: 2px;
+}
+.spring-entry strong {
+    margin-left: auto;
+    font-size: 24px;
+}
+#waterworks {
+    width: min(905px, 95vw, 144vh);
+    color: #244738;
+    padding: clamp(12px, 2.6vh, 24px);
+    background: #fffdf1;
+    border-radius: 23px;
+    border: 1px solid #fff;
+    box-shadow: 0 18px 48px #11352d40;
+}
+#waterworks::backdrop {
+    background: #12383361;
+    backdrop-filter: blur(4px);
+}
+#waterworks:has(#list) {
+    width: min(470px, 94vw);
+    padding-top: 10px;
+}
+#waterworks header {
+    padding-top: 6px;
+    margin-bottom: 3px;
+}
+.water-heading {
+    gap: 14px;
+    margin: 0 0 13px 2px;
+}
+.water-heading b {
+    font-size: 20px;
+    display: block;
+}
+.water-heading small {
+    display: block;
+    color: #6b725f;
+    margin-top: 4px;
+    font-size: 13px;
+}
+.water-heading .num {
+    margin-left: auto;
+    font-size: 16px;
+}
+.water-heading button,
+#waterworks header button {
+    font-size: 22px;
+    padding: 4px 10px;
+}
+.water-board {
+    padding: clamp(10px, 1.8vh, 17px);
+    padding-top: 32px;
+    border-radius: 14px;
+    background: #5e8b68;
+    overflow: hidden;
+}
+.water-grid {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: clamp(2px, 0.45vh, 5px);
+    position: relative;
+}
+.irrigation-tile {
+    min-width: 0;
+    aspect-ratio: 1;
+    background: #b5cc83;
+    position: relative;
+    padding: 0;
+    font-size: clamp(15px, 3vh, 26px);
+    border-radius: clamp(4px, 0.85vh, 9px);
+    box-shadow: 0 2px #456849;
+}
+.irrigation-tile:disabled {
+    opacity: .28;
+    background: #355a41;
+    box-shadow: none;
+}
+.irrigation-tile:nth-child(6)::before {
+    content: '井口';
+    font-size: 11px;
+    line-height: 22px;
+    color: #fff6ce;
+    background: #286574;
+    border-radius: 20px 20px 1px 1px;
+    width: 86%;
+    position: absolute;
+    top: -22px;
+    left: 7%;
+}
+.irrigation-tile svg {
+    width: 68%;
+    height: 68%;
+    margin-bottom: 9%;
+}
+.irrigation-tile .channel-symbol,
+.plot .channel-symbol {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+}
+.irrigation-tile small {
+    font-size: clamp(8px, 1.32vh, 11px);
+    color: #284735;
+    font-weight: 650;
+    position: absolute;
+    bottom: 4%;
+    left: 7%;
+}
+.irrigation-tile em {
+    font-weight: 650;
+    font-style: normal;
+    font-size: 10px;
+    padding: 2px 4px;
+    color: white;
+    background: #285e69;
+    position: absolute;
+    right: 0;
+    top: 0;
+    border-radius: 0 7px 0 7px;
+}
+.irrigation-tile.road {
+    background: #dfc891;
+}
+.irrigation-tile.road::after {
+    content: '';
+    width: 24%;
+    aspect-ratio: 1.6;
+    background: #b6945d;
+    box-shadow: 7px -8px #f9dfa8, -6px 8px #edcd90;
+    border-radius: 44%;
+}
+.irrigation-tile.pump, .water-key span:nth-child(1)::before {
+    background: #286574;
+}
+.irrigation-tile.pump small {
+    color: white;
+}
+.irrigation-tile.filled,
+.plot.flowing {
+    background: #acd7b3;
+}
+.irrigation-tile.stranded {
+    background: #d3ba8c;
+}
+.irrigation-tile.traced, .water-key span:nth-child(2)::before {
+    background: #ffd77e;
+    box-shadow: inset 0 0 0 2px #ffedb2;
+}
+.irrigation-tile.gained, .water-key span:nth-child(3)::before {
+    background: #92e3ee;
+    box-shadow: inset 0 0 0 2px #daffff;
+}
+.irrigation-tile.irrigated, .water-key span:nth-child(4)::before {
+    background: #a5cd9d;
+    box-shadow: inset 0 0 0 2px #91d5c5;
+}
+.irrigation-tile:hover:not(:disabled) {
+    background: #fff6b5;
+}
+.irrigation-tile:focus-visible {
+    outline: 3px solid white;
+    z-index: 1;
+}
+.water-key {
+    margin-top: 14px;
+    gap: clamp(10px, 2vw, 24px);
+    justify-content: center;
+    color: #ffffed;
+    font-size: 12px;
+}
+.water-key span::before {
+    content: '';
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 5px;
+    border-radius: 4px;
+    vertical-align: -1px;
+}
+.water-info {
+    margin: 15px 0;
+    text-align: center;
+    font-weight: 560;
+    line-height: 1.5;
+}
+.water-actions {
+    gap: 9px;
+    flex-wrap: wrap;
+}
+.water-actions button:not(.positive),
+#waterworks #list > button {
+    background-color: #e9ecdc;
+}
+.water-actions button:not(.positive):hover:not(:disabled) {
+    background: #d5ddbd;
+}
+.water-actions button:nth-last-child(2) {
+    margin-left: auto;
+}
+.water-actions .positive {
+    min-width: 108px;
+}
+@media (max-height: 600px), (max-width: 650px) {
+    .water-heading {
+        gap: 6px;
+        margin-bottom: 8px;
+    }
+    .water-heading svg:not(.num svg) {
+        width: 43px;
+        height: 38px;
+    }
+    .water-heading small,
+    .water-info {
+        font-size: 12px;
+    }
+    .water-info, .water-key {
+        margin: 9px 0;
+    }
+    .water-actions button {
+        padding: 7px 9px;
+        font-size: 12px;
+    }
+    .water-key {
+        margin-bottom: 0;
+    }
+}

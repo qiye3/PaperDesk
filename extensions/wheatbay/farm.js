@@ -47,6 +47,7 @@ const structures = [
     ['木屋', 95, '增加一座带露台的海边小屋。'],
     ['玻璃温室', 145, '持续供水，周围八格播种时生长期缩短 25%。'],
     ['放养坪', 48, '全岛一块。鸡群可放养两小时或八小时，旁边有苹果树时放养多收一枚蛋。'],
+    ['水渠', 8, '接通水源后，自动浇灌上下左右四格。'],
 ];
 const crafts = [
     ['风磨面粉', 8, [[1, 2]], 8],
@@ -279,7 +280,7 @@ const timeText = (ms) => {
             : m + ' 分';
 };
 const by = (n, b) => fields.some((k) => farm.cells[k]?.b === b && range(n, k) <= (b === 1 ? 2 : 1));
-const wet = (n) => by(n, 0) || by(n, 8);
+const wet = (n, network) => directWater(n) || (network ?? waterNetwork()).watered.has(n);
 const item = (n) => farm.cells[n];
 const due = (c) => (c?.crop && c.at != null ? c.at + c.time : c?.b === 2 ? c.at + 180 * MIN : Infinity);
 const finished = (c) => due(c) <= farmNow();
@@ -309,9 +310,11 @@ function remember() {
     }
 }
 function syncWater() {
+    const network = waterNetwork();
+    const now = farmNow();
     for (const [k, c] of Object.entries(farm.cells)) {
-        if (c.crop && c.at == null && wet(+k)) {
-            c.at = farmNow();
+        if (c.crop && c.at == null && wet(+k, network)) {
+            c.at = now;
         }
     }
 }
@@ -403,6 +406,9 @@ function allowed(n) {
     }
     if (tool.startsWith('b')) {
         const building = Number(tool.slice(1));
+        if (building === canalId) {
+            return false;
+        }
         if (building === pastureId && pasture() != null) {
             return false;
         }
@@ -427,6 +433,11 @@ function fieldAction(n) {
     }
     if (tool === 'remove') {
         const c = item(n);
+        if (c.b === canalId && c.bridge) {
+            farm.coins += Math.floor((canalCost + bridgeCost) * 0.65);
+            farm.cells[n] = {b: 3};
+            return true;
+        }
         if (c.b != null) {
             farm.coins += Math.floor(structures[c.b][1] * 0.65);
         }
