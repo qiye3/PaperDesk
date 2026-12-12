@@ -2417,7 +2417,7 @@ function historyPage() {
     return reviewView.pageHTML();
 }
 
-function settingsPage(){return header('设置','',btn('回收站','trash','trash'))+`<div class="contentpage">${recoveryHTML()}<div class="grid2"><div class="panel"><h3>外观与编辑</h3><label class="pilltoggle"><input type="checkbox" id="darkToggle" ${db.settings.dark?'checked':''}> 深色模式</label>${dailyView.settingsHTML()}${btn('自定义公式缩写','edit','editSnippets','small')}</div>${codeView.settingsHTML()}<div class="panel"><h3>默认考试规则</h3><label class="pilltoggle"><input type="checkbox" id="strictToggle" ${db.settings.strict?'checked':''}> 严格考试（切屏记录、粘贴限制）</label><label class="field"><span>纸笔答案补交时间（分钟）</span><input type="number" min="1" max="30" id="uploadMinutes" value="${db.settings.uploadMinutes}"></label></div><div class="panel"><h3>本地数据</h3><p>${native?`数据目录：<span class="path">${esc(native.workspace())}</span>`:"浏览器预览使用本地存储。"}</p><div class="actions">${native?btn('完整 ZIP 备份','download','backupZIP','primary'):''}${btn('导出 JSON 备份','download','backup')}${btn('恢复备份','upload','restore')}${native?btn('打开数据目录','folder','reveal'):''}</div></div><div class="panel"><h3>关于 Paperdesk</h3><p>个人笔试与题库 · v4.0.5</p>${btn('重置为示例数据','history','resetDemo','danger small')}</div></div></div>`}
+function settingsPage(){return header('设置','',btn('回收站','trash','trash'))+`<div class="contentpage">${recoveryHTML()}<div class="grid2"><div class="panel"><h3>外观与编辑</h3><label class="pilltoggle"><input type="checkbox" id="darkToggle" ${db.settings.dark?'checked':''}> 深色模式</label>${dailyView.settingsHTML()}${btn('自定义公式缩写','edit','editSnippets','small')}</div>${PaperdeskAI.settings(db, opts)}${codeView.settingsHTML()}<div class="panel"><h3>默认考试规则</h3><label class="pilltoggle"><input type="checkbox" id="strictToggle" ${db.settings.strict?'checked':''}> 严格考试（切屏记录、粘贴限制）</label><label class="field"><span>纸笔答案补交时间（分钟）</span><input type="number" min="1" max="30" id="uploadMinutes" value="${db.settings.uploadMinutes}"></label></div><div class="panel"><h3>本地数据</h3><p>${native?`数据目录：<span class="path">${esc(native.workspace())}</span>`:"浏览器预览使用本地存储。"}</p><div class="actions">${native?btn('完整 ZIP 备份','download','backupZIP','primary'):''}${btn('导出 JSON 备份','download','backup')}${btn('恢复备份','upload','restore')}${native?btn('打开数据目录','folder','reveal'):''}</div></div><div class="panel"><h3>关于 Paperdesk</h3><p>个人笔试与题库 · v4.1.0</p>${btn('重置为示例数据','history','resetDemo','danger small')}</div></div></div>`}
 function render() {
     tagView?.closePicker();
     tagView?.closeMenu();
@@ -2466,6 +2466,7 @@ function render() {
     if (page === 'settings') {
         dailyView.bindSettings();
         codeView.bindSettings();
+        PaperdeskAI.bindSettings(mutateWorkspace, render);
         $('#darkToggle').onchange = event => setTheme(event.target.checked);
         $('#strictToggle').onchange = event => {
             db.settings.strict = event.target.checked;
@@ -2840,6 +2841,9 @@ function beginExam(questions, title, minutes, practice, strict, paperId, full = 
     const previous = db;
     if (dailyDate) {
         db = structuredClone(db);
+    }
+    if (training?.kind === 'mock') {
+        db = {...db, settings: {...db.settings, paperAutoGrade: Boolean(training.autoGrade)}};
     }
     draftView = false;
     focusExam = false;
@@ -3670,6 +3674,9 @@ document.addEventListener('click', async e => {
     const v = parts.join(':');
     try {
         switch (action) {
+            case 'retryGrading':
+                PaperdeskAI.retry(db, historyId, openModal, mutateWorkspace, render);
+                break;
             case 'trainingStart':
                 trainingView.start(v);
                 break;
@@ -3945,11 +3952,15 @@ native?.onPrepareExternal?.(async ({exam: flushExam} = {}) => {
     }
     return {ready: true};
 });
-native?.onWorkspaceState?.(({state, folderChange}) => {
+native?.onWorkspaceState?.(({state, folderChange, gradingStatus}) => {
     if (folderChange && (folder === folderChange.from || folder.startsWith(folderChange.from + '/'))) {
         folder = folderChange.deleted ? folderChange.to : folderChange.to + folder.slice(folderChange.from.length);
     }
     acceptState(state);
+    if (gradingStatus) {
+        const messages = {done: 'AI 批改完成', partial: 'AI 批改完成，部分题目待复核', failed: 'AI 批改失败，请在历史记录中查看'};
+        toast(messages[gradingStatus]);
+    }
 });
 if(db.active){exam=db.active;examFull=!!exam.fullRequested;persistedActive=exam.id;lastTick=Date.now();ensureTransport();if(!native&&exam.stage==='exam'&&!PaperdeskTiming.isPaused(exam)&&!exam.practice&&exam.deadline<=Date.now()){finishExam(true)}else if(!native&&exam.stage==='upload'&&exam.uploadDeadline<=Date.now()){finalizeExam()}else render()}else render();window.addEventListener('load',()=>mathTypeset($('#app')),{once:true});native?.onExamEvent?.(event=>{if(exam?.stage!=='exam')return;if(!exam.events.some(x=>x.id===event.id))exam.events.push(event);if(event.type==='退出全屏')examFull=false;if($('#eventCount'))$('#eventCount').textContent=`考试事件 ${exam.events.length} 次`;if(exam.strict)toast('考试纪律：已记录 '+event.type)});native?.onClock?.(wall=>{clockAnchor={wall,mono:performance.now()}});native?.onSaveError?.(message=>{saveStatus('error');toast('本地服务保存失败：'+message)});native?.onExamState?.(state=>{if(exam&&(state.active?.id===exam.id||state.attempts.some(a=>a.id===exam.id)))acceptState(state)});setInterval(updateTime,1000);save();
 })();

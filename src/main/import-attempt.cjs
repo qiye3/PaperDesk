@@ -343,6 +343,7 @@ function importAttempt(state, args) {
         || typeof attempt.title !== 'string' || typeof attempt.report !== 'string' || typeof attempt.practice !== 'boolean') {
         fail('作答标题、报告、模式或事件结构无效');
     }
+    delete attempt.aiGrading;
     applyGrades(attempt);
     if (attempt.codeAnswers !== undefined) {
         coding.validateState({...state, attempts: [attempt], active: null});

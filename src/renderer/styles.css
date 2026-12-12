@@ -1951,3 +1951,9 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
 .choice .option-content > :last-child { margin-bottom: 0; }
 .examnav [data-a^="training"] { display: flex; margin-bottom: 6px; }
 .quick-card .btn.small { color: var(--sub); }
+
+.ai-consent { grid-column: 1 / -1; background: var(--accent-bg); padding: 10px 14px; border-radius: var(--radius); }
+.ai-consent .pilltoggle { margin: 0 0 4px; font-weight: 600; }
+.ai-job { display: flex; align-items: center; gap: 10px; color: var(--sub); font-size: 12px; }
+.ai-job strong { color: var(--accent); }
+.attempt-review > .ai-job { flex: none; padding: 8px 20px; background: var(--accent-bg); overflow-wrap: anywhere; }

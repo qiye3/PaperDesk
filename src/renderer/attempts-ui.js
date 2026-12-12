@@ -240,7 +240,7 @@ window.PaperdeskAttemptsUI = {
                 const result = grading.summary(attempt);
                 return `<div class="paperrow"><div class="papericon">${ic(attempt.practice ? 'book' : 'check')}</div>
                     <div class="papertext"><strong>${esc(attempt.title)}</strong><p>${esc(attempt.date)} · ${attempt.questions.length} 题 · ${fmtTime(attempt.elapsed)}</p>
-                        <span class="smallmuted">${gradeText(attempt)} · ${result.gradedCount}/${result.count} 题已批</span></div>
+                        <span class="smallmuted">${gradeText(attempt)} · ${result.gradedCount}/${result.count} 题已批</span>${PaperdeskAI.badge(attempt, esc)}</div>
                     ${btn('查看与批改', 'history', 'viewHistory:' + attempt.id, 'small')}${btn('订正', 'edit', 'correctAttempt:' + attempt.id, 'small')}${btn('导出', 'download', 'exportAttempt:' + attempt.id, 'small')}</div>`;
             }).join('');
             return header('历史记录', '', btn('导出全部数据', 'download', 'backup')) + `<div class="contentpage">${recoveryHTML()}
@@ -367,7 +367,7 @@ window.PaperdeskAttemptsUI = {
             } else if (isCorrection) {
                 body = '<div class="empty">当前没有错题或半对题，可切换为全部题目</div>';
             }
-            return header('作答复盘', PaperdeskTrainingUI.summary(attempt, result, fmtTime, esc), retry + actions) + `<section class="attempt-review">${recoveryHTML()}
+            return header('作答复盘', PaperdeskTrainingUI.summary(attempt, result, fmtTime, esc), retry + actions) + `<section class="attempt-review">${recoveryHTML()}${PaperdeskAI.badge(attempt, esc, true)}
                 <div class="review-summary">${modeControls}<strong id="reviewTotal">${gradeText(attempt)}</strong><span id="reviewProgress">${result.gradedCount}/${result.count} 题已批</span>${correctionControls}
                     <div class="review-outcome-counts" aria-label="判定统计">${['correct', 'partial', 'incorrect'].map(value => `<span class="review-outcome-count ${value}" data-review-count="${value}" aria-label="${grading.outcomeLabels[value]} ${result.outcomes[value]} 题" title="${grading.outcomeLabels[value]}">${ic(outcomeIcons[value])}${result.outcomes[value]}</span>`).join('')}</div>
                     <span class="smallmuted">${esc(attempt.date)} · ${fmtTime(attempt.elapsed)}</span>

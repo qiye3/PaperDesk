@@ -11,6 +11,9 @@ contextBridge.exposeInMainWorld('paperdesk',Object.freeze({load:()=>sync('pd:loa
  clipboardImage: () => ipcRenderer.invoke('pd:clipboard-image'),
  onPasteImage: callback => ipcRenderer.on('pd:paste-image', callback),
  onFullscreen: callback => ipcRenderer.on('pd:fullscreen-state', (_event, fullscreen) => callback(fullscreen)),
+ gradingModels: () => sync('pd:grading-models'),
+ runningGrading: () => sync('pd:grading-running'),
+ onGradingProgress: callback => ipcRenderer.on('pd:grading-progress', (_event, id) => callback(id)),
  onWorkspaceState: callback => ipcRenderer.on('pd:workspace-state', (_event, change) => callback(change)),
  onPrepareExternal: callback => ipcRenderer.on('pd:prepare-external', async (_event, request) => {
   try {

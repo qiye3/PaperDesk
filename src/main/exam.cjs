@@ -18,6 +18,10 @@ function createExamService(store,clock=Date.now,random=Math.random){
  function archive(workspace, now) {
   const attempt = workspace.active;
   Training.gradeCalculations(attempt);
+  if (attempt.training?.autoGrade && !attempt.practice && ['mock', 'rush'].includes(attempt.training.kind)) {
+   const {model, effort} = attempt.training.autoGrade;
+   attempt.aiGrading = {id: require('node:crypto').randomUUID(), status: 'queued', model, effort};
+  }
   attempt.stage = 'done';
   attempt.finishTime = new Date(now).toISOString();
   attempt.report ||= '';
@@ -292,6 +296,12 @@ function createExamService(store,clock=Date.now,random=Math.random){
  }
  function restoreWorkspace(next) {
   const restored = {...next, formDrafts: next.formDrafts || {}};
+  // 备份中的待办不能替用户发起新的云端请求。
+  for (const attempt of restored.attempts) {
+   if (attempt.aiGrading?.status === 'queued') {
+    attempt.aiGrading = {...attempt.aiGrading, status: 'failed', message: '备份中的任务需手动重试'};
+   }
+  }
   if (state?.mcpEpoch !== undefined) {
    restored.mcpEpoch = state.mcpEpoch;
   } else {

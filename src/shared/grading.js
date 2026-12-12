@@ -141,5 +141,5 @@
         return updates.map(update => update.questionId);
     }
 
-    return {summary, outcome, outcomeLabels, validate, setQuestionGrade, clearQuestionGrade, importReview};
+    return {summary, outcome, outcomeLabels, validate, validateQuestionGrade, setQuestionGrade, clearQuestionGrade, importReview};
 });

@@ -10,6 +10,10 @@ const Corrections = require('../shared/corrections.js');
 const {createWorkspaceApi} = require('../mcp/workspace-api.cjs');
 const {startBridge} = require('../mcp/bridge.cjs');
 const {createCodeRunner} = require('./code-runner.cjs');
+const {catalog} = require('./codex-grader.cjs');
+const {createQueue} = require('./grading-queue.cjs');
+let gradingQueue;
+let gradingTimer;
 let codeRunner;
 let mcpBridge;
 const mcpPreparations = new Map();
@@ -219,6 +223,17 @@ if(lock)app.whenReady().then(async()=>{
   }
   return {state: service.get(), backup};
  });
+ gradingQueue = createQueue({
+  service,
+  prepare: prepareMcpWrite,
+  progress: id => emit('pd:grading-progress', id),
+  publish: attempt => emit('pd:workspace-state', {state: service.get(), gradingStatus: attempt.aiGrading.status}),
+ });
+ sync('pd:grading-models', catalog);
+ sync('pd:grading-running', () => gradingQueue.running() || null);
+ gradingTimer = setInterval(() => {
+  gradingQueue.poll().catch(error => console.error('保存自动批改结果失败', error.message));
+ }, 1500);
  timer=setInterval(advance,500);powerMonitor.on('suspend',()=>event('系统休眠'));powerMonitor.on('resume',()=>{advance();event('系统恢复')});
  ipcMain.handle('pd:fullscreen',(e,flag)=>{allowed(e);win.setFullScreen(!!flag);return true});
  ipcMain.handle('pd:reveal',async e=>{allowed(e);return shell.openPath(dir)});
@@ -239,4 +254,8 @@ if(lock)app.whenReady().then(async()=>{
 }).catch(err=>{dialog.showErrorBox('Paperdesk 启动失败',err.message);app.quit()});
 app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus()}});app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit()});app.on('will-quit',()=>{mcpBridge?.close();clearInterval(timer);clearTimeout(layoutTimer);store?.close()});
 
-app.on('before-quit', () => codeRunner?.cancel());
+app.on('before-quit', () => {
+ clearInterval(gradingTimer);
+ gradingQueue?.stop();
+ codeRunner?.cancel();
+});

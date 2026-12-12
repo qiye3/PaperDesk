@@ -43,7 +43,7 @@ window.PaperdeskTrainingUI = (() => {
             }
             return `<div class="quick-training">
                 ${card('calc', '计算速练', speed.minutes + ' 分钟 · ' + (speed.topic || '混合计算'), 'trainingStart:calc', '开始速练')}
-                ${card('rush', '限时抢分', rush.minutes + ' 分钟 · ' + rush.pressure + ' · ' + rush.strategy, 'trainingStart:rush', '开始挑战')}
+                ${card('rush', '限时抢分', rush.minutes + ' 分钟 · ' + rush.pressure + ' · ' + rush.strategy + (rush.autoGrade ? ' · AI 批改' : ''), 'trainingStart:rush', '开始挑战')}
                 ${card('mock', '模拟考试', '按试卷计时 · 可选实战模式', 'goPapers', '选择试卷')}
             </div>`;
         }
@@ -73,7 +73,8 @@ window.PaperdeskTrainingUI = (() => {
                     + select('defaultMode', '默认作答方式', [['electronic', '电子'], ['paper', '纸笔'], ['mixed', '混合']])
                     + toggle('elapsed', '显示本题耗时', config.elapsed)
                     + toggle('suggest', '显示建议用时', config.suggest)
-                    + toggle('remind', '超时提醒', config.remind);
+                    + toggle('remind', '超时提醒', config.remind)
+                    + PaperdeskAI.consent(state, config.autoGrade);
             }
             const fields = speed ? select('topic', '专题', model.topics, '混合计算') + toggle('instant', '每题即时反馈', config.instant) : rushFields();
             const duration = speed ? select('minutes', '时长（分钟）', [3, 5, 10, 15])
@@ -113,6 +114,7 @@ window.PaperdeskTrainingUI = (() => {
                     rules.minutes, false, false, null, false, '', rules);
                 return;
             }
+            rules.autoGrade = rules.autoGrade ? PaperdeskAI.preferences(getState()) : null;
             const draw = model.draw(getState(), rules);
             if (!draw.questions.length) {
                 configure(kind);
@@ -148,6 +150,7 @@ window.PaperdeskTrainingUI = (() => {
                 <p>${questions.length} 题 · ${score} 分 · ${paper.minutes} 分钟</p>
                 <label class="field">考试模式<select class="select" id="preset">${opts(Object.keys(presets).map(name => [name, name]), '日常训练')}</select></label>
                 <div class="grid2 training-options">${options}</div>
+                ${PaperdeskAI.consent(getState(), getState().settings.paperAutoGrade)}
                 <p>到时自动交卷，电子答案锁定后可补交纸笔附件。${sections}${note}</p>`, () => {
                     const checked = key => find('#' + key).checked;
                     const full = checked('fullToggle');
@@ -155,6 +158,7 @@ window.PaperdeskTrainingUI = (() => {
                         kind: 'mock', preset: find('#preset').value, allowPause: !checked('noPause'),
                         elapsed: checked('elapsed'), suggest: checked('suggest'), remind: checked('remind'),
                         trackFocus: checked('trackFocus'),
+                        autoGrade: find('#autoGrade')?.checked ? PaperdeskAI.preferences(getState()) : null,
                     };
                     closeModal();
                     beginExam(questions, paper.title, paper.minutes, false, paper.strict, paper.id, full, '', training);
