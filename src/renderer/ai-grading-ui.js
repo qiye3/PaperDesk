@@ -16,7 +16,10 @@ window.PaperdeskAI = (() => {
 
     const {purposes, preferences, update} = PaperdeskCodexSettings;
 
-    function settings(state, opts) {
+    const symbols = {grading: 'edit', generation: 'grid', review: 'check', tutor: 'book'};
+    const strengths = {low: '低', medium: '中', high: '高', xhigh: '很高', max: '最大', ultra: '超高'};
+
+    function settings(state, opts, ic) {
         if (!enabled) return '';
         const rows = Object.entries(purposes).map(([purpose, label]) => {
             const {model, effort} = preferences(state, purpose);
@@ -24,22 +27,31 @@ window.PaperdeskAI = (() => {
             const levels = [...new Set([...(models[model] || []), effort])];
             const suffix = purpose === 'grading' ? '' : purpose;
             return `<div class="codex-purpose" data-purpose="${purpose}">
-                <strong>${label}</strong>
-                <select id="codexModel${suffix}" aria-label="${label}模型">${opts(choices.map(name => [name, name]), model)}</select>
-                <select id="codexEffort${suffix}" aria-label="${label}思考强度">${opts(levels.map(level => [level, level]), effort)}</select>
+                <strong>${ic(symbols[purpose])}${label}</strong>
+                <div class="ai-choice"><select id="codexModel${suffix}" aria-label="${label}模型">${opts(choices.map(name => [name, name]), model)}</select>${ic('down')}</div>
+                <div class="ai-choice"><select id="codexEffort${suffix}" aria-label="${label}思考强度">${opts(levels.map(level => [level, strengths[level] || level]), effort)}</select>${ic('down')}</div>
             </div>`;
         }).join('');
-        return `<section class="panel"><h3>AI 模型设置</h3>
-            <div class="codex-purpose smallmuted"><span>用途</span><span>Codex 模型</span><span>思考强度</span></div>
+        return `<section class="panel ai-settings">
+            <div class="ai-heading"><h3>AI 模型设置</h3><span>仅对新任务生效</span></div>
+            <div class="codex-purpose ai-columns"><span>用途</span><span>Codex 模型</span><span>思考强度</span></div>
             ${rows}
-            <p>更改对新任务生效。生成变式会分别调用出题和验题模型，消耗两次登录额度。</p>
-            <p>考前勾选自动批改后，交卷及补交完成时会发送题目、参考答案和正式作答给 Codex，消耗登录额度。草稿不参与批改。</p>
-            <p>批改期间可以离开复盘页。退出应用会中断任务，重新打开后将重新请求批改。</p>
-        </section>`;
+            <label class="ai-saving"><span><strong>辅导省额模式</strong>
+                <small>只发送最近 3 轮对话，重复检查优先复用上次结果</small></span>
+                <input type="checkbox" role="switch" id="tutorEconomy" ${state.settings.tutorEconomy ? 'checked' : ''}></label>
+            <details class="ai-notes"><summary>${ic('chev')}额度与数据说明</summary>
+                <p>省额模式保留本地完整对话。较早的追问可能需要补充背景。点击「重新提问」仍会调用 Codex。</p>
+                <p>每组变式分别请求出题与验题。实际额度消耗随模型、思考强度和任务内容变化。</p>
+                <p>勾选自动批改后，交卷及补交完成时发送题目、参考答案和正式作答，不含草稿。批改中退出应用，重启后会重新请求。</p>
+            </details></section>`;
     }
 
     function bindSettings(mutate, render) {
         if (!enabled) return;
+        const saving = document.getElementById('tutorEconomy');
+        saving.onchange = () => {
+            if (!mutate(state => { state.settings.tutorEconomy = saving.checked; })) saving.checked = !saving.checked;
+        };
         for (const row of document.querySelectorAll('.codex-purpose[data-purpose]')) {
             const [model, effort] = row.querySelectorAll('select');
             row.onchange = () => {

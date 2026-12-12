@@ -2030,14 +2030,81 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
 .variant-row .smallmuted {margin-top: 5px}
 .detailfooter:has([data-a^="variant:"]), .mistake-row-actions {flex-wrap: wrap}
 
+.ai-settings {container-type: inline-size; min-width: 0}
+.ai-heading, .ai-saving, .codex-purpose strong, .ai-notes summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.ai-heading, .ai-saving {justify-content: space-between}
+.ai-heading {margin-bottom: 16px}
+.ai-heading h3 {margin: 0}
+.ai-heading span, .ai-columns, .ai-saving small, .ai-notes {font-size: 12px; color: var(--sub)}
 .codex-purpose {
     display: grid;
-    grid-template-columns: 5em minmax(0, 1.6fr) minmax(0, 1fr);
-    gap: 8px;
+    grid-template-columns: 104px minmax(0, 1fr) minmax(96px, 26%);
+    gap: 12px;
     align-items: center;
-    margin-top: 10px;
+    padding: 6px 0;
 }
-.codex-purpose select {width: 100%; min-width: 0}
+.ai-columns {padding: 0 0 6px}
+.ai-columns span:not(:first-child) {padding-left: 11px}
+.codex-purpose strong, .ai-saving strong {font-size: 13px; font-weight: 550}
+.codex-purpose strong .icon {width: 16px; height: 16px; color: var(--accent)}
+.ai-choice {position: relative; min-width: 0}
+.ai-choice select {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    height: 34px;
+    appearance: none;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--text);
+    padding: 0 27px 0 10px;
+    cursor: pointer;
+    text-overflow: ellipsis;
+}
+.ai-choice .icon {position: absolute; right: 9px; top: 10px; width: 14px; height: 14px; color: var(--sub); pointer-events: none}
+.ai-choice select:hover {border-color: var(--muted)}
+.ai-settings :focus-visible {outline: 2px solid var(--accent); outline-offset: 2px}
+.ai-saving {border-top: 1px solid var(--line); padding-top: 14px; margin-top: 10px; cursor: pointer}
+.ai-saving small {display: block; line-height: 1.5; margin-top: 3px}
+.ai-saving input {
+    appearance: none;
+    flex: none;
+    width: 34px;
+    height: 20px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--muted) 50%, var(--panel));
+    cursor: pointer;
+    margin: 0;
+}
+.ai-saving input::before {content: ''; display: block; background: white; margin: 3px; border-radius: 50%; width: 14px; height: 14px; box-shadow: 0 1px 3px #17284030}
+.ai-saving input:checked {background: var(--accent)}
+.ai-saving input:checked::before {transform: translateX(14px)}
+.ai-notes {margin-top: 14px}
+.ai-notes summary {cursor: pointer; list-style: none; width: fit-content; gap: 4px}
+.ai-notes summary::-webkit-details-marker {display: none}
+.ai-notes summary:hover {color: var(--accent)}
+.ai-notes .icon {width: 13px; height: 13px}
+.ai-notes[open] .icon {transform: rotate(90deg)}
+.ai-settings .ai-notes p {margin: 8px 0 0; font-size: 12px; line-height: 1.6}
+@container (max-width: 410px) {
+    .codex-purpose {grid-template-columns: 76px minmax(0, 1fr) 76px; gap: 6px}
+    .codex-purpose strong {gap: 5px; font-size: 12px}
+    .ai-choice select {padding-left: 7px; padding-right: 20px; font-size: 12px}
+    .ai-choice .icon {right: 5px}
+    .ai-columns span:not(:first-child) {padding-left: 7px}
+}
+@container (max-width: 325px) {
+    .codex-purpose {grid-template-columns: minmax(0, 1fr) 80px}
+    .codex-purpose strong {grid-column: 1 / -1}
+    .ai-columns {display: none}
+}
 
 /* 辅导展开后保留题目与作答区域，窄屏使用底部面板。 */
 .tutor-toggle[aria-expanded=true] {color: var(--accent); background: var(--accent-bg)}

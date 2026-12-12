@@ -81,7 +81,7 @@ window.PaperdeskTutorUI = {
                 ${!log && !busy && !error ? '<p>不知道怎么下笔？先试试「带我做第一步」。写完一步，再让我检查。</p>' : ''}</div>
                 <div class="actions">${job ? button('stop', busy ? '停止生成' : '停止另一题的辅导') : controls}</div>
                 <textarea rows="2" maxlength="1500" aria-label="向 AI 提问" placeholder="围绕这道题追问…">${esc(drafts.get(key) || '')}</textarea>
-                <div class="tutor-head"><span class="smallmuted">${config.model} · ${config.effort}</span>
+                <div class="tutor-head"><span class="smallmuted">${config.model} · ${config.effort}${getState().settings.tutorEconomy ? ' · 省额' : ''}</span>
                 <div class="actions">${!job && (error || history.at(-1)?.reply) ? button('retry', '重新提问') : ''}
                 ${job ? '' : button('ask','发送','primary')}</div></div>
                 <div class="smallmuted">点击请求会向 Codex 发送本题文字、正式电子作答和近期对话，消耗额度。完整解析还会发送参考答案。不发送草稿和附件。</div>`;
@@ -105,8 +105,12 @@ window.PaperdeskTutorUI = {
             list.scrollTop = list.scrollHeight;
         }
 
-        bridge?.onTutorChunk?.(({id, delta}) => {
+        bridge?.onTutorChunk?.(({id, delta, reused}) => {
             if (!job || job.id !== id) return;
+            if (reused) {
+                toast('作答未变，已复用上次检查，未请求 Codex');
+                return;
+            }
             job.partial += delta;
             if (current?.key !== job.key) return;
             const area = current.host.querySelector('.tutor-stream');

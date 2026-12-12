@@ -66,3 +66,28 @@ test('过程检查拒绝空作答；停止保留已展示的提示，再问不�
     assert.ok(rows[0].interrupted);
     assert.equal(prepare(service.get().active, {...request, retry: true}).entry.level, 1);
 });
+
+test('省额模式只复用连续相同的检查，改答或重新提问后再次检查', async () => {
+    const service = setup();
+    const check = {...request, kind: 'check'};
+    const calls = [];
+    const tutor = createTutor(service, () => {}, async (_, prompt) => {
+        calls.push(prompt);
+        return '提示内容' + calls.length;
+    });
+    await tutor.ask(check);
+    await tutor.ask(check);
+    assert.equal(calls.length, 2);
+    service.get().settings.tutorEconomy = true;
+    await tutor.ask(check);
+    const rows = await tutor.ask(check);
+    assert.equal(rows.length, 3);
+    assert.equal(calls.length, 3);
+    await tutor.ask({...check, retry: true});
+    service.commitActive({id: 'a', answers: ['新答案']});
+    await tutor.ask(check);
+    assert.equal(calls.length, 5);
+    assert.doesNotMatch(calls[4], /提示内容1/);
+    assert.match(calls[4], /提示内容2/);
+    assert.match(calls[4], /新答案/);
+});

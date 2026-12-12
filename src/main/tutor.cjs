@@ -1,3 +1,4 @@
+const {createHash} = require('node:crypto');
 const tutor = require('../shared/tutor.js');
 const {preferences} = require('../shared/codex-settings.js');
 const {stream} = require('./tutor-stream.cjs');
@@ -14,7 +15,7 @@ function locate(state, request) {
     return attempt;
 }
 
-function prepare(attempt, {kind, index, review, text, retry}) {
+function prepare(attempt, {kind, index, review, text, retry}, economy = false) {
     const rows = attempt.tutoring?.[index] || [];
     const last = rows.at(-1);
     if (retry && last?.review === review) {
@@ -41,7 +42,7 @@ function prepare(attempt, {kind, index, review, text, retry}) {
     };
     const {title, stem, options, solution, explain} = attempt.questions[index];
     const context = {title, stem, options, answer, question: entry.text,
-        history: rows.slice(-8).map(row => [row.text || row.label, row.reply?.slice(0, 2000)])};
+        history: rows.slice(economy ? -3 : -8).map(row => [row.text || row.label, row.reply?.slice(0, 2000)])};
     if (level === 4) Object.assign(context, {solution, explain});
     const data = JSON.stringify(context).replace(/data:[^,"]{1,80};base64,[a-z0-9+/=]+/gi, '[图片或附件未发送]');
     if (data.length > 60000) throw Error('本题文字过长，请缩短作答或问题');
@@ -65,12 +66,27 @@ function createTutor(service, emit, run = stream) {
         if (job) throw Error('请等待当前辅导结束');
         const state = service.get();
         const attempt = locate(state, request);
-        const {entry, prompt} = prepare(attempt, request);
+        const economy = state.settings?.tutorEconomy === true;
+        const {entry, prompt} = prepare(attempt, request, economy);
         const task = {request, questionId: attempt.questions[request.index].id, controller: new AbortController()};
         job = task;
         try {
             if (prompt) {
                 const config = preferences(state, 'tutor');
+                // 只复用同题连续两次相同的过程检查，重试、改答和切换模型均重新请求。
+                if (economy && entry.kind === 'check') {
+                    const {index} = request;
+                    const rows = attempt.tutoring?.[index] || [];
+                    const last = rows.at(-1);
+                    const {title, stem, options} = attempt.questions[index];
+                    const key = JSON.stringify([title, stem, options, attempt.answers[index], entry.review, config]);
+                    entry.checkKey = createHash('sha256').update(key).digest('hex');
+                    if (!request.retry && last?.kind === 'check' && last.checkKey === entry.checkKey
+                        && last.reply && !last.interrupted) {
+                        emit({id: request.id, reused: true});
+                        return rows;
+                    }
+                }
                 let partial = '';
                 try {
                     entry.reply = await run(config, prompt, task.controller.signal, delta => {
