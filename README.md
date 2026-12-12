@@ -1,6 +1,14 @@
-# Paperdesk V3 · 个人数学笔试工作台
+# Paperdesk V4.0 · 个人数学笔试工作台
 
-macOS 优先的单人离线题库和数学/文字笔试应用。沿用已确认的三栏界面及 V2 题库、综合题、纸笔答案、试卷封存和外部批改流程。V3 着重改善编辑、分区计时、作答保存、检索与备份。不含 AI、面试、编程执行或复杂能力分析。
+macOS 离线题库与限时笔试应用。首页可以直接开始短时训练，也可以选择已有试卷。计算速练和限时抢分分别记住上次的设置。
+
+| 入口 | 默认规则 | 用法 |
+| --- | --- | --- |
+| 计算速练 | 5 分钟，不暂停 | 随机练习分数、排列组合、期望、方差和协方差。按 Enter 提交，可选即时反馈。支持小数、分数、括号和四则运算。跳过计零分，倒计时截止时未写完的无效表达式保留待复核。 |
+| 限时抢分 | 15 分钟，紧张，不暂停 | 从普通题库按目录、标签、难度和作答历史抽题。宽松、标准、紧张、极限的目标题量分别按时长的 80%、100%、150%、200% 估算，综合题按整组抽取。 |
+| 模拟考试 | 使用原卷时长 | 开考前选择日常训练、严格训练或实战模拟。后两项默认禁用暂停，实战模拟同时隐藏本题耗时、建议用时和超时提醒。原卷严格纪律和独立分区仍生效。 |
+
+在答题卡使用「标记并跳过」和「下一道未答」分配考试时间。历史记录支持按训练类型筛选。速练会本地判分，随机小题默认只保留在作答记录中。限时抢分与模拟考试继续使用原有批改流程。
 
 ## 1. 安装、升级与运行
 
@@ -13,7 +21,7 @@ npm test
 npm start
 ```
 
-升级前，在旧版设置中导出备份，完成正在进行的考试，然后完全退出旧版并复制整个 `workspace` 到安全目录（包括 SQLite 数据库及 `assets`，不要只复制数据库）。V3 保留应用名 `paperdesk`、应用标识 `local.paperdesk.app` 及工作区结构，读取 V2 数据并兼容 V1 数据库迁移。不要同时运行不同版本写入同一工作区。实际数据目录在「设置 → 打开数据目录」查看，通常为 `~/Library/Application Support/paperdesk/workspace/`。如遇迁移失败，保留旧备份并停止写入。
+升级前，在旧版设置中导出备份，完成正在进行的考试，然后完全退出旧版并复制整个 `workspace` 到安全目录（包括 SQLite 数据库及 `assets`，不要只复制数据库）。V4 沿用 V3 的应用名 `paperdesk`、应用标识 `local.paperdesk.app` 及工作区结构，读取 V2 数据并兼容 V1 数据库迁移。不要同时运行不同版本写入同一工作区。实际数据目录在「设置 → 打开数据目录」查看，通常为 `~/Library/Application Support/paperdesk/workspace/`。如遇迁移失败，保留旧备份并停止写入。
 
 macOS 打包命令（Apple Silicon 已于 2026-11-27 本机验证）：
 
@@ -22,7 +30,7 @@ npm run build:mac        # Apple Silicon
 npm run build:mac:intel  # Intel
 ```
 
-本机已安装到 `~/Applications/Paperdesk.app`，Apple Silicon 安装包位于 `dist/Paperdesk-v3.0.0-arm64.dmg`。应用已接入自定义图标，源图和 macOS ICNS 位于 `assets/`；应用未签名、公证。依赖已安装并生成 `package-lock.json`，后续可用 `npm ci` 按锁文件安装。Marked 与 MathJax 随源码本地提供，核心功能可离线使用；未接入 Milkdown。若打包时重复下载 Electron 失败，可运行 `npm run build:mac -- --config.electronDist=node_modules/electron/dist`，复用已安装的同版本运行时。
+Apple Silicon 安装包默认输出到 `dist/Paperdesk-v4.0.0-arm64.dmg`。应用已接入自定义图标，源图和 macOS ICNS 位于 `assets/`；应用未签名、公证。依赖已安装并生成 `package-lock.json`，后续可用 `npm ci` 按锁文件安装。Marked 与 MathJax 随源码本地提供，核心功能可离线使用；未接入 Milkdown。若打包时重复下载 Electron 失败，可运行 `npm run build:mac -- --config.electronDist=node_modules/electron/dist`，复用已安装的同版本运行时。
 
 ## 2. 操作说明
 

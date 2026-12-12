@@ -150,5 +150,5 @@
         }
     }
 
-    return {localDate, config, get, attemptFor, candidates, choose, validate};
+    return {localDate, config, get, attemptFor, practiceHistory, latestPractice, candidates, choose, validate};
 });

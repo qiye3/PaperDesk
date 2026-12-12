@@ -2392,9 +2392,15 @@ function fillDetail() {
     mathTypeset(root);
     activateReadingView();
 }
+const trainingView = PaperdeskTrainingUI.create({
+    getState: () => db, getExam: () => exam, render, save, esc, btn, opts, toast, openModal,
+    beginExam, answerChanged, finishExam, fmtTime, mathTypeset, mdHTML, closeModal, examNow,
+    isAnswered, sectionAllowed, folders: knowledgeFolderPaths, busy: () => transitionBusy,
+});
+
 function homePage() {
     const actions = btn('导入试卷', 'upload', 'importPaper') + btn('开始练习', 'play', 'goLibrary', 'primary');
-    return header('首页', '', actions) + `<div class="contentpage">${dailyView.cardHTML()}<div class="home-rest">
+    return header('首页', '', actions) + `<div class="contentpage">${exam ? '' : trainingView.home()}${dailyView.cardHTML()}<div class="home-rest">
         ${reviewView.pendingHTML()}
         <div class="sectiontitle">最近试卷</div>${db.papers.slice(0, 3).map(paper => paperRow(paper)).join('')}
         <div class="sectiontitle">快捷操作</div><div class="grid2">
@@ -2411,7 +2417,7 @@ function historyPage() {
     return reviewView.pageHTML();
 }
 
-function settingsPage(){return header('设置','',btn('回收站','trash','trash'))+`<div class="contentpage">${recoveryHTML()}<div class="grid2"><div class="panel"><h3>外观与编辑</h3><label class="pilltoggle"><input type="checkbox" id="darkToggle" ${db.settings.dark?'checked':''}> 深色模式</label>${dailyView.settingsHTML()}${btn('自定义公式缩写','edit','editSnippets','small')}</div>${codeView.settingsHTML()}<div class="panel"><h3>默认考试规则</h3><label class="pilltoggle"><input type="checkbox" id="strictToggle" ${db.settings.strict?'checked':''}> 严格考试（切屏记录、粘贴限制）</label><label class="field"><span>纸笔答案补交时间（分钟）</span><input type="number" min="1" max="30" id="uploadMinutes" value="${db.settings.uploadMinutes}"></label></div><div class="panel"><h3>本地数据</h3><p>${native?`数据目录：<span class="path">${esc(native.workspace())}</span>`:"浏览器预览使用本地存储。"}</p><div class="actions">${native?btn('完整 ZIP 备份','download','backupZIP','primary'):''}${btn('导出 JSON 备份','download','backup')}${btn('恢复备份','upload','restore')}${native?btn('打开数据目录','folder','reveal'):''}</div></div><div class="panel"><h3>关于 Paperdesk</h3><p>个人笔试与题库 · v3.0</p>${btn('重置为示例数据','history','resetDemo','danger small')}</div></div></div>`}
+function settingsPage(){return header('设置','',btn('回收站','trash','trash'))+`<div class="contentpage">${recoveryHTML()}<div class="grid2"><div class="panel"><h3>外观与编辑</h3><label class="pilltoggle"><input type="checkbox" id="darkToggle" ${db.settings.dark?'checked':''}> 深色模式</label>${dailyView.settingsHTML()}${btn('自定义公式缩写','edit','editSnippets','small')}</div>${codeView.settingsHTML()}<div class="panel"><h3>默认考试规则</h3><label class="pilltoggle"><input type="checkbox" id="strictToggle" ${db.settings.strict?'checked':''}> 严格考试（切屏记录、粘贴限制）</label><label class="field"><span>纸笔答案补交时间（分钟）</span><input type="number" min="1" max="30" id="uploadMinutes" value="${db.settings.uploadMinutes}"></label></div><div class="panel"><h3>本地数据</h3><p>${native?`数据目录：<span class="path">${esc(native.workspace())}</span>`:"浏览器预览使用本地存储。"}</p><div class="actions">${native?btn('完整 ZIP 备份','download','backupZIP','primary'):''}${btn('导出 JSON 备份','download','backup')}${btn('恢复备份','upload','restore')}${native?btn('打开数据目录','folder','reveal'):''}</div></div><div class="panel"><h3>关于 Paperdesk</h3><p>个人笔试与题库 · v4.0</p>${btn('重置为示例数据','history','resetDemo','danger small')}</div></div></div>`}
 function render() {
     tagView?.closePicker();
     tagView?.closeMenu();
@@ -2820,8 +2826,17 @@ function paperDetail(paper) {
     }, '开始考试');
     paperView.bindDetail(paper.id);
 }
-function startPaper(p){let qs=paperQuestions(p);PaperdeskSections.plan(qs,p.sectionTiming,p.minutes);if(!qs.length){toast('试卷没有可用题目');return}openModal('开始考试',`<h3 style="margin:0 0 8px">${esc(p.title)}</h3><div class="grid3"><div class="panel"><div class="statlabel">题量</div><div class="statnum">${qs.length}</div></div><div class="panel"><div class="statlabel">总分</div><div class="statnum">${qs.reduce((s,q)=>s+q.score,0)}</div></div><div class="panel"><div class="statlabel">分钟</div><div class="statnum">${p.minutes}</div></div></div><div class="divider-h"></div><div class="doc" style="font-size:12px"><p>开考后开始倒计时，可暂停，到时自动交卷。${p.sectionTiming?.length?'仅可在当前分区内自由切换；该区到时或提前结束后不可返回。':'可以自由切换题目、标记待检查题。'}</p><p>支持电子作答和纸笔作答；正式交卷后电子答案锁定，再补交手写附件。</p><p>${p.strict?'严格模式将记录窗口失焦和退出全屏事件，并阻止编辑区粘贴。':'普通考试记录切屏事件。'}</p></div><label class="pilltoggle"><input id="fullToggle" type="checkbox" checked> 开始时进入全屏</label>`,()=>{let full=$('#fullToggle').checked;closeModal();beginExam(qs,p.title,p.minutes,false,p.strict,p.id,full);return true},'开始计时')}
-function beginExam(questions, title, minutes, practice, strict, paperId, full = false, dailyDate = '') {
+function startPaper(paper) {
+    const questions = paperQuestions(paper);
+    PaperdeskSections.plan(questions, paper.sectionTiming, paper.minutes);
+    if (!questions.length) {
+        toast('试卷没有可用题目');
+        return;
+    }
+    trainingView.paperDialog(paper, questions);
+}
+
+function beginExam(questions, title, minutes, practice, strict, paperId, full = false, dailyDate = '', training = null) {
     const previous = db;
     if (dailyDate) {
         db = structuredClone(db);
@@ -2837,11 +2852,11 @@ function beginExam(questions, title, minutes, practice, strict, paperId, full = 
     const now = Date.now();
     exam = {
         id: uid('A'), title, paperId, sourcePaperId: paper?.sourcePaperId || paperId || '',
-        questions: structuredClone(prepared), practice, strict, start: now,
+        questions: structuredClone(prepared), practice, strict, training, start: now,
         deadline: practice ? null : now + minutes * 60000,
         minutes, index: 0,
         drafts: prepared.map(() => ''), answers: prepared.map(() => ''),
-        modes: prepared.map(() => 'electronic'), marks: prepared.map(() => false),
+        modes: prepared.map(() => training?.defaultMode || 'electronic'), marks: prepared.map(() => false),
         times: prepared.map(() => 0), attachments: prepared.map(() => []),
         events: [], date: dailyDate || today(), stage: 'exam', elapsed: 0, fullRequested: full,
         questionOrder: paper?.questionOrder || 'fixed', sectionTiming: paper?.sectionTiming || [],
@@ -2889,8 +2904,13 @@ function codeAnswerChanged(index, change, answerChanged) {
 function isAnswered(i){return !!(exam.answers[i]?.trim()||exam.modes[i]==='paper'||exam.modes[i]==='mixed')}
 function updateNav(){if(!exam||exam.stage!=='exam')return;$$('.ansnum').forEach((b,i)=>{b.className='ansnum'+(isAnswered(i)?' answered':'')+(i===exam.index?' current':'')+(exam.marks[i]?' mark':'')+(exam.modes[i]!=='electronic'?' paper':'')});if($('#answeredCount'))$('#answeredCount').textContent=`已作答 ${exam.answers.filter((_,i)=>isAnswered(i)).length} / ${exam.questions.length} 题`}
 function answerChanged(v){if(!exam||transitionBusy||PaperdeskTiming.isPaused(exam))return;if(exam.stage!=='exam'||(!native&&!exam.practice&&Date.now()>=exam.deadline)){finishExam(true);return}exam.answers[exam.index]=v;let ok=save();updateNav();saveStatus(ok?(transport?.status||'saved'):'error')}
-function renderExam(){if(exam.stage==='upload'){renderUpload();return}if(PaperdeskTiming.isPaused(exam)){renderPausedExam();return}const currentSection=PaperdeskSections.active(exam);let q=exam.questions[exam.index],i=exam.index,mode=exam.modes[i],ans=exam.answers[i],count=exam.questions.length;let answerBody;if(draftView)answerBody=editorHTML('draftEditor',exam.drafts?.[i]||'','草稿：不计入正式答案…');else if(mode==='paper')answerBody=`<div class="panel" style="margin-top:5px"><h3>${ic('paper')} 已标记纸笔作答</h3><p>请在纸上完成推导，写清题号 ${i+1}。正式交卷后，将手写答案图片或 PDF 上传至对应题目。</p></div>`;else if(q.type==='代码题')answerBody=codeView.html(q,i);else if(['单选题','多选题'].includes(q.type)&&q.options?.length){let picks=ans.split(',').filter(Boolean);answerBody=`<div>${q.options.map((o,k)=>`<label class="choice"><input class="choiceInput" type="${q.type==='单选题'?'radio':'checkbox'}" name="choice" value="${String.fromCharCode(65+k)}" ${picks.includes(String.fromCharCode(65+k))?'checked':''}>${String.fromCharCode(65+k)}. ${esc(o)}</label>`).join('')}</div>`}else if(q.type==='填空题')answerBody=`<label class="field"><span>填写答案（支持简短文本或 LaTeX）</span><textarea id="fillAnswer" placeholder="请输入答案…">${esc(ans)}</textarea></label>`;else answerBody=editorHTML('answerEditor',ans,'从这里开始作答，可使用 Markdown、LaTeX 公式或文字推导…');
-$('#app').innerHTML=`<div class="exam-shell"><div class="titlebar"><div class="traffic"><i></i><i></i><i></i></div><div class="windowtitle">Paperdesk — ${exam.practice?'自由练习':'考试模式'}</div><div class="local"><span class="dot"></span><span id="savedText">${transport?.status==='pending'?'正在保存…':transport?.status==='error'?'保存失败':'已保存'}</span><button class="btn small ${transport?.status==='error'||recovery?'':'hidden'}" id="saveRecovery" data-a="retrySave">重试保存</button><button class="btn small ${recovery?'':'hidden'}" id="exportRecoveryExam" data-a="exportRecovery">导出恢复稿</button>${themeToggleButton()}</div></div><div class="examtop"><div class="examtitle"><strong>${esc(exam.title)}</strong><div class="subline">${exam.practice?'自由练习 · 正向计时':(exam.strict?'严格考试':'普通考试')+' · 倒计时'} · ${count} 个作答项 · ${exam.questions.reduce((s,q)=>s+q.score,0)} 分</div></div><span class="smallmuted">${currentSection?esc(currentSection.name)+' · 本区剩余':exam.practice?'已用时间':'剩余时间'}</span><span id="examTimer" class="timer">${fmtTime(exam.practice?PaperdeskTiming.elapsed(exam,examNow()):PaperdeskTiming.remaining(exam,examNow()))}</span>${currentSection?btn(exam.sectionIndex===exam.sections.length-1?'结束本区':'提前结束本区',null,'endSection','small'):''}${ib('monitor','focusExam','专注模式',focusExam)}${ib('expand','fullScreen',examFull?'退出全屏':'进入全屏',examFull)}${btn('暂停','pause','pauseExam','small')}${btn(exam.practice?'结束练习':'交卷','check','submitExam','primary')}</div><div class="examgrid ${focusExam?'focused-exam':''}"><aside class="examnav"><h3>答题卡</h3><div class="answergrid">${exam.questions.map((q,j)=>`${q.section&&(j===0||q.section!==exam.questions[j-1].section)?`<div class="exam-section-label">${esc(q.section)}</div>`:''}<button class="ansnum" data-a="jump:${j}" ${sectionAllowed(j)?'':'disabled'}>${esc(q.number||String(j+1))}</button>`).join('')}</div><div class="smallmuted" style="margin-top:12px" id="answeredCount"></div><div class="legend"><span><i></i> 未作答</span><span><i class="done"></i> 已作答</span><span><i class="paper"></i> 纸笔 / 混合</span><span><i class="mark"></i> 待检查</span></div><div class="divider-h"></div>${btn('全卷总览','paper','examOverview','small')}${exam.practice?`<div style="margin-top:8px">${btn('参考答案','book','practiceSolution','small')}</div>`:''}<div class="bottom-tip">${exam.practice?'可随时结束练习':'考试期间请独立完成，不查阅资料。'}</div></aside><section class="examquestion" style="flex-basis:${examWidth}%"><div class="bread">第 ${esc(q.number||String(i+1))} 题 / ${count} 个作答项 <span style="margin-left:auto">${esc(q.type)}</span></div><h2>${esc(q.title)}</h2><div class="detailmeta"><span class="tag">${q.score} 分</span><span class="level l${q.level}">L${q.level}</span><span>建议 ${q.minutes} 分钟</span></div><div class="divider-h"></div><div class="doc">${mdHTML(q.stem)}</div>${PaperdeskCodingQuestion.samplesHTML(q,esc)}${q.options?.length?`<div class="doc">${q.options.map((o,k)=>`<p>${String.fromCharCode(65+k)}. ${esc(o)}</p>`).join('')}</div>`:''}</section><div class="split-handle exam-resize" id="examResize" title="拖动调整题干宽度"></div><section class="examanswer"><div class="answerhead"><div class="answer-mode"><button class="${!draftView?'active':''}" data-a="draftView:answer">正式答案</button><button class="${draftView?'active':''}" data-a="draftView:draft">草稿</button></div><div class="answer-mode">${[['electronic','电子'],['paper','纸笔'],['mixed','混合']].map(([m,l])=>`<button class="${mode===m?'active':''}" data-a="answerMode:${m}">${l}作答</button>`).join('')}</div></div>${answerBody}${mode==='mixed'?'<div class="notice" style="margin-top:10px;margin-bottom:0">已标记混合作答；交卷后可补交纸质推导。</div>':''}<div class="bottom-tip">当前题耗时 <span id="questionTime">${mins(exam.times[i])}</span> · 自动保存</div></section></div><div class="examfooter"><div class="info"><span>${exam.practice?'练习模式':'独立作答'}</span>${exam.practice?'':`<span id="eventCount">考试事件 ${exam.events.length} 次</span>`}</div><div class="actions"><button class="btn" data-a="jump:${i-1}" ${i===0||!sectionAllowed(i-1)?'disabled':''}>${ic('arrowleft')} 上一题</button><button class="btn ${exam.marks[i]?'danger':''}" data-a="markQuestion">${ic('flag')} ${exam.marks[i]?'取消标记':'标记待检查'}</button><button class="btn" data-a="jump:${i+1}" ${i===count-1||!sectionAllowed(i+1)?'disabled':''}>下一题 ${ic('arrowright')}</button></div></div></div>`;if($('#draftEditor'))initExamEditor('draftEditor',exam.drafts?.[i]||'',v=>{if(exam?.stage!=='exam'||transitionBusy)return;exam.drafts??=exam.questions.map(()=> '');exam.drafts[i]=v;save()});if($('#answerEditor'))initExamEditor('answerEditor',ans,answerChanged);if($('.code-workspace'))codeView.mount($('.code-workspace'),q,i);$$('.choiceInput').forEach(x=>x.onchange=()=>answerChanged($$('.choiceInput:checked').map(x=>x.value).join(',')));if($('#fillAnswer'))PaperdeskEditor.bindFormulaInput($('#fillAnswer'),()=>answerChanged($('#fillAnswer').value),db.settings.snippets,PaperdeskEditor.inMath,{mathShortcut:true});updateNav();const handle=$('#examResize');if(handle)handle.onpointerdown=e=>{e.preventDefault();const x=e.clientX,initial=examWidth,w=$('.examgrid').clientWidth;handle.setPointerCapture(e.pointerId);handle.onpointermove=ev=>{examWidth=Math.max(24,Math.min(62,initial+100*(ev.clientX-x)/w));$('.examquestion').style.flexBasis=examWidth+'%'};handle.onpointerup=()=>{handle.onpointermove=null;handle.onpointerup=null;db.settings.examWidth=examWidth;try{localStorage.setItem('paperdesk-exam-width',String(examWidth))}catch{}}};mathTypeset($('#app'))}
+function renderExam(){
+    if (exam.training?.kind === 'calc') {
+        trainingView.renderSpeed();
+        return;
+    }
+if(exam.stage==='upload'){renderUpload();return}if(PaperdeskTiming.isPaused(exam)){renderPausedExam();return}const currentSection=PaperdeskSections.active(exam);let q=exam.questions[exam.index],i=exam.index,mode=exam.modes[i],ans=exam.answers[i],count=exam.questions.length;let answerBody;if(draftView)answerBody=editorHTML('draftEditor',exam.drafts?.[i]||'','草稿：不计入正式答案…');else if(mode==='paper')answerBody=`<div class="panel" style="margin-top:5px"><h3>${ic('paper')} 已标记纸笔作答</h3><p>请在纸上完成推导，写清题号 ${i+1}。正式交卷后，将手写答案图片或 PDF 上传至对应题目。</p></div>`;else if(q.type==='代码题')answerBody=codeView.html(q,i);else if(['单选题','多选题'].includes(q.type)&&q.options?.length){let picks=ans.split(',').filter(Boolean);answerBody=`<div>${q.options.map((o,k)=>`<label class="choice"><input class="choiceInput" type="${q.type==='单选题'?'radio':'checkbox'}" name="choice" value="${String.fromCharCode(65+k)}" ${picks.includes(String.fromCharCode(65+k))?'checked':''}>${String.fromCharCode(65+k)}. ${esc(o)}</label>`).join('')}</div>`}else if(q.type==='填空题')answerBody=`<label class="field"><span>填写答案（支持简短文本或 LaTeX）</span><textarea id="fillAnswer" placeholder="请输入答案…">${esc(ans)}</textarea></label>`;else answerBody=editorHTML('answerEditor',ans,'从这里开始作答，可使用 Markdown、LaTeX 公式或文字推导…');
+$('#app').innerHTML=`<div class="exam-shell"><div class="titlebar"><div class="traffic"><i></i><i></i><i></i></div><div class="windowtitle">Paperdesk — ${exam.practice?'自由练习':'考试模式'}</div><div class="local"><span class="dot"></span><span id="savedText">${transport?.status==='pending'?'正在保存…':transport?.status==='error'?'保存失败':'已保存'}</span><button class="btn small ${transport?.status==='error'||recovery?'':'hidden'}" id="saveRecovery" data-a="retrySave">重试保存</button><button class="btn small ${recovery?'':'hidden'}" id="exportRecoveryExam" data-a="exportRecovery">导出恢复稿</button>${themeToggleButton()}</div></div><div class="examtop"><div class="examtitle"><strong>${esc(exam.title)}</strong><div class="subline">${exam.practice?'自由练习 · 正向计时':(exam.strict?'严格考试':'普通考试')+' · 倒计时'} · ${count} 个作答项 · ${exam.questions.reduce((s,q)=>s+q.score,0)} 分</div></div><span class="smallmuted">${currentSection?esc(currentSection.name)+' · 本区剩余':exam.practice?'已用时间':'剩余时间'}</span><span id="examTimer" class="timer">${fmtTime(exam.practice?PaperdeskTiming.elapsed(exam,examNow()):PaperdeskTiming.remaining(exam,examNow()))}</span>${currentSection?btn(exam.sectionIndex===exam.sections.length-1?'结束本区':'提前结束本区',null,'endSection','small'):''}${ib('monitor','focusExam','专注模式',focusExam)}${ib('expand','fullScreen',examFull?'退出全屏':'进入全屏',examFull)}${exam.training?.allowPause === false ? '' : btn('暂停','pause','pauseExam','small')}${btn(exam.practice?'结束练习':'交卷','check','submitExam','primary')}</div><div class="examgrid ${focusExam?'focused-exam':''}"><aside class="examnav"><h3>答题卡</h3><div class="answergrid">${exam.questions.map((q,j)=>`${q.section&&(j===0||q.section!==exam.questions[j-1].section)?`<div class="exam-section-label">${esc(q.section)}</div>`:''}<button class="ansnum" data-a="jump:${j}" ${sectionAllowed(j)?'':'disabled'}>${esc(q.number||String(j+1))}</button>`).join('')}</div><div class="smallmuted" style="margin-top:12px" id="answeredCount"></div><div class="legend"><span><i></i> 未作答</span><span><i class="done"></i> 已作答</span><span><i class="paper"></i> 纸笔 / 混合</span><span><i class="mark"></i> 待检查</span></div><div class="divider-h"></div>${exam.training ? btn('标记并跳过', 'flag', 'trainingSkip', 'small') + btn('下一道未答', null, 'trainingNext', 'small') : ''}${btn('全卷总览','paper','examOverview','small')}${exam.practice?`<div style="margin-top:8px">${btn('参考答案','book','practiceSolution','small')}</div>`:''}<div class="bottom-tip">${exam.practice?'可随时结束练习':'考试期间请独立完成，不查阅资料。'}</div></aside><section class="examquestion" style="flex-basis:${examWidth}%"><div class="bread">第 ${esc(q.number||String(i+1))} 题 / ${count} 个作答项 <span style="margin-left:auto">${esc(q.type)}</span></div><h2>${esc(q.title)}</h2><div class="detailmeta"><span class="tag">${q.score} 分</span><span class="level l${q.level}">L${q.level}</span>${exam.training?.suggest === false ? '' : `<span>建议 ${q.minutes} 分钟</span>`}<span id="overTime" role="status"></span></div><div class="divider-h"></div><div class="doc">${mdHTML(q.stem)}</div>${PaperdeskCodingQuestion.samplesHTML(q,esc)}${q.options?.length?`<div class="doc">${q.options.map((o,k)=>`<p>${String.fromCharCode(65+k)}. ${esc(o)}</p>`).join('')}</div>`:''}</section><div class="split-handle exam-resize" id="examResize" title="拖动调整题干宽度"></div><section class="examanswer"><div class="answerhead"><div class="answer-mode"><button class="${!draftView?'active':''}" data-a="draftView:answer">正式答案</button><button class="${draftView?'active':''}" data-a="draftView:draft">草稿</button></div><div class="answer-mode">${[['electronic','电子'],['paper','纸笔'],['mixed','混合']].map(([m,l])=>`<button class="${mode===m?'active':''}" data-a="answerMode:${m}">${l}作答</button>`).join('')}</div></div>${answerBody}${mode==='mixed'?'<div class="notice" style="margin-top:10px;margin-bottom:0">已标记混合作答；交卷后可补交纸质推导。</div>':''}<div class="bottom-tip">${exam.training?.elapsed === false ? '' : `当前题耗时 <span id="questionTime">${mins(exam.times[i])}</span> · `}自动保存</div></section></div><div class="examfooter"><div class="info"><span>${exam.practice?'练习模式':'独立作答'}</span>${exam.practice?'':`<span id="eventCount">考试事件 ${exam.events.length} 次</span>`}</div><div class="actions"><button class="btn" data-a="jump:${i-1}" ${i===0||!sectionAllowed(i-1)?'disabled':''}>${ic('arrowleft')} 上一题</button><button class="btn ${exam.marks[i]?'danger':''}" data-a="markQuestion">${ic('flag')} ${exam.marks[i]?'取消标记':'标记待检查'}</button><button class="btn" data-a="jump:${i+1}" ${i===count-1||!sectionAllowed(i+1)?'disabled':''}>下一题 ${ic('arrowright')}</button></div></div></div>`;if($('#draftEditor'))initExamEditor('draftEditor',exam.drafts?.[i]||'',v=>{if(exam?.stage!=='exam'||transitionBusy)return;exam.drafts??=exam.questions.map(()=> '');exam.drafts[i]=v;save()});if($('#answerEditor'))initExamEditor('answerEditor',ans,answerChanged);if($('.code-workspace'))codeView.mount($('.code-workspace'),q,i);$$('.choiceInput').forEach(x=>x.onchange=()=>answerChanged($$('.choiceInput:checked').map(x=>x.value).join(',')));if($('#fillAnswer'))PaperdeskEditor.bindFormulaInput($('#fillAnswer'),()=>answerChanged($('#fillAnswer').value),db.settings.snippets,PaperdeskEditor.inMath,{mathShortcut:true});updateNav();const handle=$('#examResize');if(handle)handle.onpointerdown=e=>{e.preventDefault();const x=e.clientX,initial=examWidth,w=$('.examgrid').clientWidth;handle.setPointerCapture(e.pointerId);handle.onpointermove=ev=>{examWidth=Math.max(24,Math.min(62,initial+100*(ev.clientX-x)/w));$('.examquestion').style.flexBasis=examWidth+'%'};handle.onpointerup=()=>{handle.onpointermove=null;handle.onpointerup=null;db.settings.examWidth=examWidth;try{localStorage.setItem('paperdesk-exam-width',String(examWidth))}catch{}}};mathTypeset($('#app'))}
 function updateTime() {
     if (!exam) {
         dailyView.rollover();
@@ -2911,8 +2931,9 @@ function updateTime() {
         const left = exam.practice ? exam.elapsed : PaperdeskTiming.remaining(exam, now);
         if ($('#examTimer')) {
             $('#examTimer').textContent = fmtTime(left);
-            $('#examTimer').classList.toggle('warn', !exam.practice && left < 300);
+            $('#examTimer').classList.toggle('warn', !exam.practice && left < Math.min(300, exam.minutes * 12));
         }
+        trainingView.remind();
         if ($('#questionTime')) {
             $('#questionTime').textContent = mins(exam.times[exam.index]);
         }
@@ -2978,6 +2999,9 @@ function finishExam(auto = false) {
 }
 
 async function setExamPaused(paused) {
+    if (paused && exam?.training?.allowPause === false) {
+        return;
+    }
     if (!exam || exam.stage !== 'exam' || transitionBusy || PaperdeskTiming.isPaused(exam) === paused) {
         return;
     }
@@ -3170,7 +3194,29 @@ native?.onPasteImage?.(() => {
         pasteUploadImage(uploadQuestionIndex).catch(error => toast('粘贴失败：' + error.message));
     }
 });
-function finalizeExam(){if(!exam)return;if(native?.transition){transitionExam('upload');return;}closeModal();let a=structuredClone(exam);a.stage='done';a.finishTime=new Date().toISOString();a.report='';db.attempts.push(a);db.active=null;exam=null;save();page='history';historyId=a.id;render();toast('作答已归档，可导出给 ChatGPT 批改')}
+function finalizeExam() {
+    if (!exam) {
+        return;
+    }
+    if (native?.transition) {
+        transitionExam('upload');
+        return;
+    }
+    closeModal();
+    const attempt = structuredClone(exam);
+    attempt.stage = 'done';
+    attempt.finishTime = new Date().toISOString();
+    attempt.report = '';
+    PaperdeskTraining.gradeCalculations(attempt);
+    db.attempts.push(attempt);
+    db.active = null;
+    exam = null;
+    save();
+    page = 'history';
+    historyId = attempt.id;
+    render();
+    toast(attempt.training?.kind === 'calc' ? '速练已完成' : '作答已归档，可导出给 ChatGPT 批改');
+}
 function submissionMD(attempt) {
     return PaperdeskSubmission.markdown(PaperdeskCorrections.withAttempt(db, attempt));
 }
@@ -3613,6 +3659,17 @@ document.addEventListener('click', async e => {
     const v = parts.join(':');
     try {
         switch (action) {
+            case 'trainingStart':
+                trainingView.start(v);
+                break;
+            case 'trainingSettings':
+                trainingView.configure(v);
+                break;
+            case 'trainingSkip':
+            case 'trainingNext':
+                draftView = false;
+                trainingView.navigate(action === 'trainingSkip');
+                break;
             case 'pauseExam':
                 await setExamPaused(true);
                 break;
@@ -3814,7 +3871,11 @@ case 'resetDemo': {
     break;
 }
 }}catch(err){toast('操作失败：'+err.message)}});
-function logEvent(type){if(native?.onExamEvent)return;if(!exam||exam.practice||exam.stage!=='exam'||PaperdeskTiming.isPaused(exam))return;exam.events.push({type,time:new Date().toISOString()});save();if($('#eventCount'))$('#eventCount').textContent=`考试事件 ${exam.events.length} 次`;if(exam.strict)toast('考试纪律：已记录 '+type)}window.addEventListener('blur',()=>{if(!wasBlur){wasBlur=true;logEvent('窗口失焦')}});window.addEventListener('focus',()=>{wasBlur=false});document.addEventListener('visibilitychange',()=>{if(document.hidden&&!wasBlur){wasBlur=true;logEvent('页面隐藏')}if(!document.hidden)wasBlur=false});document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement){examFull=true}else if(examFull){examFull=false;logEvent('退出全屏')}});document.addEventListener('paste',e=>{if(exam?.stage==='exam'&&exam.strict){e.preventDefault();toast('严格考试：已阻止粘贴')}},true);document.addEventListener('drop',e=>{if(exam?.stage==='exam'&&exam.strict){e.preventDefault();toast('严格考试：已阻止拖入内容')}},true);window.addEventListener('beforeunload',()=>{if(native&&exam&&transport?.latest&&(transport.pending||transport.failure)){try{const r=native.saveActiveSync(transport.latest);if(!r?.accepted)retainRecovery(transport.latest,'关闭前保存被拒绝')}catch(err){retainRecovery(transport.latest,err.message)}}else if(!native)save()});document.addEventListener('keydown', event => {
+function logEvent(type){
+    if (exam?.training?.trackFocus === false) {
+        return;
+    }
+    if(native?.onExamEvent)return;if(!exam||exam.practice||exam.stage!=='exam'||PaperdeskTiming.isPaused(exam))return;exam.events.push({type,time:new Date().toISOString()});save();if($('#eventCount'))$('#eventCount').textContent=`考试事件 ${exam.events.length} 次`;if(exam.strict)toast('考试纪律：已记录 '+type)}window.addEventListener('blur',()=>{if(!wasBlur){wasBlur=true;logEvent('窗口失焦')}});window.addEventListener('focus',()=>{wasBlur=false});document.addEventListener('visibilitychange',()=>{if(document.hidden&&!wasBlur){wasBlur=true;logEvent('页面隐藏')}if(!document.hidden)wasBlur=false});document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement){examFull=true}else if(examFull){examFull=false;logEvent('退出全屏')}});document.addEventListener('paste',e=>{if(exam?.stage==='exam'&&exam.strict){e.preventDefault();toast('严格考试：已阻止粘贴')}},true);document.addEventListener('drop',e=>{if(exam?.stage==='exam'&&exam.strict){e.preventDefault();toast('严格考试：已阻止拖入内容')}},true);window.addEventListener('beforeunload',()=>{if(native&&exam&&transport?.latest&&(transport.pending||transport.failure)){try{const r=native.saveActiveSync(transport.latest);if(!r?.accepted)retainRecovery(transport.latest,'关闭前保存被拒绝')}catch(err){retainRecovery(transport.latest,err.message)}}else if(!native)save()});document.addEventListener('keydown', event => {
     if (!exam && (event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'n') {
         event.preventDefault();
         if (!$('#overlay').innerHTML) {

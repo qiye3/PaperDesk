@@ -1924,3 +1924,40 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
     .paper-card-progress {margin-left:auto}
     .paper-card .actions {gap:4px}
 }
+
+/* 快速训练沿用原有面板与深浅色变量。 */
+.quick-training {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 18px;
+}
+.quick-card > div, .speed-body .actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.quick-card h3, .quick-card p { margin: 0; }
+.quick-card p { color: var(--sub); margin: 8px 0 14px; }
+.quick-card.rush { border-color: var(--accent); }
+.quick-card.mock h3 { line-height: 28px; }
+.quick-card > button { width: 100%; justify-content: center; }
+.training-filters { margin-bottom: 16px; flex-wrap: wrap; }
+.training-options { margin: 18px 0; }
+#trainingOptions .field { min-width: 0; }
+#overTime { color: var(--red); }
+.speed-shell .examtop strong { margin-right: auto; }
+.speed-body {
+    display: grid;
+    place-items: center;
+    overflow: auto;
+    padding: 24px;
+    grid-row: 3 / -1;
+    flex: 1;
+}
+.speed-body .panel { text-align: center; padding: 38px; width: min(640px, 100%); }
+.speed-formula { margin: 34px 0; font-size: clamp(17px, 2vw, 24px); overflow: auto; }
+.speed-body .input { text-align: center; font-size: 20px; height: 48px; }
+.speed-body .actions, .speed-body .input { width: min(320px, 100%); margin: 16px auto; }
+.examnav [data-a^="training"] { display: flex; margin-bottom: 6px; }
+.quick-card .btn.small { color: var(--sub); }

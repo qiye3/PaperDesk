@@ -7,6 +7,7 @@ window.PaperdeskAttemptsUI = {
         const outcomeIcons = {correct: 'check', partial: 'partial', incorrect: 'close', pending: 'clock'};
         const positions = new Map();
         const modes = new Map();
+        let historyKind = '';
         let correctionFilter = 'mistakes';
         let activeForm = null;
         let draftTimer;
@@ -228,7 +229,13 @@ window.PaperdeskAttemptsUI = {
         }
 
         function historyHTML() {
-            const attempts = getState().attempts;
+            const categories = {'': '全部', practice: '自由练习', calc: '计算速练', rush: '限时抢分', mock: '模拟考试'};
+            const filters = Object.entries(categories).map(([kind, label]) =>
+                `<button class="btn small ${historyKind === kind ? 'on' : ''}" data-training-filter="${kind}">${label}</button>`).join('');
+            const attempts = getState().attempts.filter(attempt => {
+                const kind = attempt.training?.kind || (attempt.practice ? 'practice' : 'mock');
+                return !historyKind || kind === historyKind;
+            });
             const records = attempts.slice().sort((left, right) => right.start - left.start).map(attempt => {
                 const result = grading.summary(attempt);
                 return `<div class="paperrow"><div class="papericon">${ic(attempt.practice ? 'book' : 'check')}</div>
@@ -237,6 +244,7 @@ window.PaperdeskAttemptsUI = {
                     ${btn('查看与批改', 'history', 'viewHistory:' + attempt.id, 'small')}${btn('订正', 'edit', 'correctAttempt:' + attempt.id, 'small')}${btn('导出', 'download', 'exportAttempt:' + attempt.id, 'small')}</div>`;
             }).join('');
             return header('历史记录', '', btn('导出全部数据', 'download', 'backup')) + `<div class="contentpage">${recoveryHTML()}
+                <div class="actions training-filters">${filters}</div>
                 ${records || `<div class="panel empty">${ic('history')}<div>还没有作答记录</div>${btn('前往试卷', 'paper', 'goPapers', 'primary')}</div>`}</div>`;
         }
 
@@ -336,6 +344,7 @@ window.PaperdeskAttemptsUI = {
             const actions = btn('返回记录', 'arrowleft', 'backHistory') + btn('导入批改', 'upload', 'importReport:' + attempt.id)
                 + (native && !attempt.practice ? btn('导入题解包', 'book', 'importSolution:' + attempt.id) : '')
                 + btn('导出作答', 'download', 'exportAttempt:' + attempt.id);
+            const retry = attempt.training?.kind === 'calc' ? btn('再来一轮', 'play', 'trainingStart:calc', 'small') : '';
             const chips = indices.map(number => {
                 const question = attempt.questions[number];
                 const grade = attempt.questionGrades?.[question.id];
@@ -358,7 +367,7 @@ window.PaperdeskAttemptsUI = {
             } else if (isCorrection) {
                 body = '<div class="empty">当前没有错题或半对题，可切换为全部题目</div>';
             }
-            return header('作答复盘', esc(attempt.title), actions) + `<section class="attempt-review">${recoveryHTML()}
+            return header('作答复盘', PaperdeskTrainingUI.summary(attempt, result, fmtTime, esc), retry + actions) + `<section class="attempt-review">${recoveryHTML()}
                 <div class="review-summary">${modeControls}<strong id="reviewTotal">${gradeText(attempt)}</strong><span id="reviewProgress">${result.gradedCount}/${result.count} 题已批</span>${correctionControls}
                     <div class="review-outcome-counts" aria-label="判定统计">${['correct', 'partial', 'incorrect'].map(value => `<span class="review-outcome-count ${value}" data-review-count="${value}" aria-label="${grading.outcomeLabels[value]} ${result.outcomes[value]} 题" title="${grading.outcomeLabels[value]}">${ic(outcomeIcons[value])}${result.outcomes[value]}</span>`).join('')}</div>
                     <span class="smallmuted">${esc(attempt.date)} · ${fmtTime(attempt.elapsed)}</span>
@@ -419,6 +428,12 @@ window.PaperdeskAttemptsUI = {
         }
 
         function bind() {
+            for (const button of document.querySelectorAll('[data-training-filter]')) {
+                button.onclick = () => {
+                    historyKind = button.dataset.trainingFilter;
+                    render();
+                };
+            }
             const attempt = currentAttempt();
             if (!attempt) {
                 return;

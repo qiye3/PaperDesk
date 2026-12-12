@@ -5,6 +5,7 @@ const Sections=require('../shared/sections.js');
 const FormDrafts = require('../shared/form-drafts.js');
 const Timing = require('../shared/exam-timing.js');
 const PaperOrder = require('../shared/paper-order.js');
+const Training = require('../shared/training.js');
 const Coding = require('../shared/coding.js');
 function createExamService(store,clock=Date.now,random=Math.random){
  let state=store.load();
@@ -14,7 +15,16 @@ function createExamService(store,clock=Date.now,random=Math.random){
  const get=()=>state;
  function persist(next){store.save(next);state=next;version++;return state}
  function persistActive(next){store.saveActive?store.saveActive(next):store.save(next);state=next;version++;return state}
- function archive(s,now){const a=s.active;a.stage='done';a.finishTime=new Date(now).toISOString();a.report=a.report||'';s.attempts.push(a);s.active=null;return s}
+ function archive(workspace, now) {
+  const attempt = workspace.active;
+  Training.gradeCalculations(attempt);
+  attempt.stage = 'done';
+  attempt.finishTime = new Date(now).toISOString();
+  attempt.report ||= '';
+  workspace.attempts.push(attempt);
+  workspace.active = null;
+  return workspace;
+ }
  function submit(workspace, now, auto) {
   const attempt = workspace.active;
   const at = auto ? attempt.deadline : now;
@@ -87,7 +97,17 @@ function createExamService(store,clock=Date.now,random=Math.random){
    }
    const next = {...state, active: {...current}};
    const attempt = next.active;
-   const count = current.questions.length;
+   const speedRound = current.training?.kind === 'calc';
+   if (speedRound && proposal.answers.length > current.questions.length) {
+    // 保存可能跨过多个尚未确认的版本，按题号补齐题目，忽略客户端传入的题干。
+    attempt.questions = current.questions.slice();
+    attempt.attachments = current.attachments.slice();
+    while (attempt.questions.length < proposal.answers.length) {
+     attempt.questions.push(Training.calculation(current.training, attempt.questions.length));
+     attempt.attachments.push([]);
+    }
+   }
+   const count = attempt.questions.length;
    if (current.stage === 'exam') {
     for (const field of ['answers', 'modes', 'marks', 'times']) {
      if (!Array.isArray(proposal[field]) || proposal[field].length !== count) {
@@ -96,7 +116,7 @@ function createExamService(store,clock=Date.now,random=Math.random){
     }
     const updateAllowed = (field, transform) => proposal[field].map((value, index) => Sections.allowed(current, index) ? transform(value, index) : current[field][index]);
     attempt.answers = updateAllowed('answers', String);
-    attempt.modes = updateAllowed('modes', mode => ['electronic', 'paper', 'mixed'].includes(mode) ? mode : 'electronic');
+    attempt.modes = speedRound ? Array(count).fill('electronic') : updateAllowed('modes', mode => ['electronic', 'paper', 'mixed'].includes(mode) ? mode : 'electronic');
     attempt.marks = updateAllowed('marks', Boolean);
     attempt.times = updateAllowed('times', (time, index) => Math.max(current.times[index] || 0, Math.min(Math.max(0, Number(time) || 0), Timing.elapsed(current, now))));
     attempt.index = Math.max(0, Math.min(count - 1, Math.trunc(Number(proposal.index) || 0)));
@@ -165,7 +185,7 @@ function createExamService(store,clock=Date.now,random=Math.random){
    attempt.answers = Array(count).fill('');
    Coding.initialize(attempt);
    attempt.drafts = Array(count).fill('');
-   attempt.modes = Array(count).fill('electronic');
+   attempt.modes = Array(count).fill(attempt.training?.defaultMode || 'electronic');
    attempt.marks = Array(count).fill(false);
    attempt.times = Array(count).fill(0);
    attempt.attachments = Array.from({length: count}, () => []);
@@ -193,6 +213,9 @@ function createExamService(store,clock=Date.now,random=Math.random){
  function recordEvent(type) {
   const now = clock();
   if (tick(now) || !state?.active || state.active.practice || state.active.stage !== 'exam' || Timing.isPaused(state.active)) {
+   return null;
+  }
+  if (state.active.training?.trackFocus === false && /窗口失焦|窗口恢复焦点|退出全屏/.test(type)) {
    return null;
   }
   const event = {id: require('node:crypto').randomUUID(), type: String(type), time: new Date(now).toISOString()};
@@ -232,6 +255,9 @@ function createExamService(store,clock=Date.now,random=Math.random){
   }
   const next = {...state, active: copy(current)};
   if (paused) {
+   if (current.training?.allowPause === false) {
+    throw Error('本场训练禁止暂停');
+   }
    next.active.pauseFullscreen = fullscreen;
   }
   Timing.setPaused(next.active, paused, now);
