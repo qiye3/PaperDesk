@@ -37,7 +37,7 @@ function simulation(now = Date.now()) {
         hud() {}, paintAll() {}, openPanel() {}, notify() {},
     });
     const run = code => vm.runInContext(code, context);
-    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'garden.js', 'post.js']) {
+    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'garden.js', 'post.js']) {
         run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
     }
     return {run, wait(minutes) {now += minutes * 60000;}};
@@ -571,4 +571,75 @@ test('书架只根据已送达来信取色，拆信不清书架，不重复获�
     assert.equal(run('farm.timber'), 1);
     assert.equal(run('shelfColors().join() === initial'), true);
     assert.equal(run('shelfColors().length'), 2);
+});
+
+test('配货合单先留鸡粮和面粉，交卷补足后最高价一单搭顺风车，全程只交付一次', () => {
+    const {run} = simulation(new Date(2026, 11, 12, 18).getTime());
+    run('farm.stock.splice(0, 4, 5, 9, 0, 6); farm.pinned = 1; farm.hold = {day: 20261212, tier: 0}');
+    run('const now = farmNow(); const draft = {...packingDraft(now), keys: ["v0","v1","v2","d0","feed","flour"]}');
+    run('farm.waybill = draft; const before = JSON.stringify(farm); const q = packingQuote(draft, now)');
+    assert.equal(run('q.gaps.join()'), '1,1');
+    assert.equal(run('dispatchPacking(draft, q, now)'), false);
+    assert.equal(run('JSON.stringify(farm)'), run('before'));
+    assert.equal(run('packingQuestions(q).map((row) => row[1]).join()'), '1,29,109');
+    run('farm.mail.push("2026-12-12/practice", "2026-12-12/rush"); farm.mail.forEach((s) => collectPost(s, false))');
+    run('const loaded = packingDraft(now); const offer = packingQuote(loaded, now); remember()');
+    assert.equal(run('offer.stops.map((stop) => stop.bonus).join()'), '0,0,29,0');
+    assert.equal(run('dispatchPacking(loaded, q, now)'), false);
+    assert.equal(run('dispatchPacking(loaded, offer, now)'), true);
+    assert.equal(run('farm.coins === 317 && farm.deliveries === 3 && farm.fert === 5 && farm.express === 0'), true);
+    assert.equal(run('farm.stock[1] === 4 && farm.stock[0] === 1 && farm.stock[6] === 0 && farm.stock[3] === 4'), true);
+    assert.equal(run('!farm.waybill && !farm.hold && farm.pinned == null && !undo.length'), true);
+    assert.equal(run('shipment(now).coins === 42 && !shipment(now).express && visitedPorts().size === 1'), true);
+    assert.equal(run('dispatchPacking(loaded, offer, now)'), false);
+    assert.equal(run('farm.coins'), 317);
+});
+
+test('配货推荐比较直售差额，保护未选委托、码头留货与扩地原料，叠加多张顺风车', () => {
+    const {run} = simulation(new Date(2026, 11, 12, 14).getTime());
+    run('const now = farmNow(); farm.stock[0] = 6; farm.stock[1] = 6; farm.pinned = 1');
+    run('const plan = (...keys) => ({...packingDraft(now), keys}); const quote = (...keys) => packingQuote(plan(...keys), now)');
+    assert.equal(run('quote("d0").gaps.join()'), '1,1');
+    assert.equal(run('quote("v1","build0").gaps.join()'), '1,1');
+    assert.equal(run('quote("v0","build0").ready'), true);
+    run('farm.hold = {day: 20261212, tier: 0}; farm.stock[8] = 4; farm.stock[6] = 4');
+    assert.equal(run('quote("v1").gaps.join()'), '1,1');
+    assert.equal(run('packingQuote({day: 20261212, tier: 1, keys: ["d1"]}, now).ready'), false);
+    run('farm.hold = null; farm.pinned = null; farm.stock[8] = 0; farm.stock[1] = 9');
+    assert.equal(run('suggestPacking(plan("flour", "feed"), now).keys.join()'), 'feed,flour,v0,v1');
+    run('farm.express = 2; farm.stock[8] = 2; const best = suggestPacking(plan("feed"), now)');
+    assert.equal(run('best.keys.join()'), 'feed,v0,v1,d1');
+    run('const offer = packingQuote(best, now); const original = farm.coins');
+    assert.equal(run('dispatchPacking(best, offer, now)'), true);
+    assert.equal(run('farm.coins === original + offer.coins && !farm.express && shipment(now).express'), true);
+    assert.equal(run('farm.stock[1] === 5 && !farm.stock[8] && farm.stock[6] === 1'), true);
+});
+
+test('配货不接受重复勾选、重复发船、换单、过期报价或库存变动，午夜保留村民单和自用选择', () => {
+    const {run, wait} = simulation(new Date(2026, 11, 12, 23, 59).getTime());
+    run('farm.stock.fill(10); const draft = {...packingDraft(farmNow()), keys: ["v1", "d0", "feed"]}');
+    run('const q = packingQuote(draft, farmNow()); farm.waybill = draft');
+    assert.equal(run('q.ready'), true);
+    for (const keys of [['v1', 'v1'], ['d0', 'd1'], ['v0', 'v7'], []]) {
+        assert.equal(run('packingQuote({...draft, keys:' + JSON.stringify(keys) + '}, farmNow()).ready'), false);
+    }
+    const unchanged = () => {
+        const before = run('JSON.stringify(farm)');
+        assert.equal(run('dispatchPacking(draft, q, farmNow())'), false);
+        assert.equal(run('JSON.stringify(farm)'), before);
+    };
+    run('const snapshot = JSON.stringify(farm); farm.stock[1]--');
+    unchanged();
+    run('farm = JSON.parse(snapshot); farm.orders[1] = 7');
+    unchanged();
+    run('farm = JSON.parse(snapshot); sendCargo(draft.day, 0, false, farmNow())');
+    unchanged();
+    run('farm = JSON.parse(snapshot); farm.express = 1');
+    unchanged();
+    run('farm = JSON.parse(snapshot)');
+    wait(2);
+    unchanged();
+    assert.equal(run('packingDraft(farmNow()).keys.join()'), 'v1,feed');
+    run('takeOrder(1)');
+    assert.equal(run('packingDraft(farmNow()).keys.join()'), 'feed');
 });

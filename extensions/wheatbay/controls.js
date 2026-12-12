@@ -70,6 +70,9 @@ function fieldQuestions() {
 }
 
 const quizModes = {
+    packing: {
+        title: '配货速算', questions: () => packingPractice, retry: 'packingQuiz', back: 'pack/open', label: '回配货桌',
+    },
     cart: {
         title: '小车速算', questions: cartQuestions, retry: 'cartQuiz', back: 'cart/resume', label: '回到小车',
     },
@@ -248,6 +251,10 @@ function handleAction(op) {
     if (!op) {
         return;
     }
+    if ($('#packing').open || op === 'pack/open') {
+        packingAction(op);
+        return;
+    }
     if (garden || op.startsWith('garden/')) {
         gardenAction(op);
         return;
@@ -417,7 +424,7 @@ document.onkeydown = (e) => {
         }
         return;
     }
-    if ($('#planting').open || $('#cart').open) {
+    if ($('#planting').open || $('#cart').open || $('#packing').open) {
         return;
     }
     if (e.key === 'Escape') {
@@ -472,6 +479,15 @@ function refreshWall() {
         paintAll();
         if ($('#cart').open) {
             checkCart(t);
+        }
+        if ($('#packing').open && packingEstimate) {
+            if (packing.day !== today(t)) {
+                const send = $('#packing [data-op="pack/send"]');
+                send.disabled = false;
+                send.textContent = '更新今日货单';
+            } else {
+                renderPacking(t);
+            }
         }
         if (['gear', 'coop', 'dock', 'bed'].includes(ledger)) {
             const scroll = $('#side').scrollTop;

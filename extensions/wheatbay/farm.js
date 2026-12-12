@@ -474,16 +474,16 @@ function fieldAction(n) {
         return true;
     }
 }
-function takeOrder(k) {
+function takeOrder(k, express = farm.express > 0) {
     const id = farm.orders[k],
         [name, req] = sheets[id];
-    if (!have(req)) {
+    if (!have(req) || (express && !farm.express)) {
         return false;
     }
     pay(req);
-    const coins = orderValue(req);
+    const coins = orderValue(req, express);
     farm.coins += coins;
-    if (farm.express > 0) {
+    if (express) {
         farm.express--;
     }
     if (farm.pinned === id) {
@@ -496,13 +496,16 @@ function takeOrder(k) {
         j = (j + 1) % sheets.length;
     }
     farm.orders[k] = j;
+    if (farm.waybill) {
+        farm.waybill.keys = farm.waybill.keys.filter((key) => key !== 'v' + id);
+    }
     track(name + ' · +' + coins + ' 枚金币');
     return true;
 }
-function orderValue(requirements) {
+function orderValue(requirements, express = farm.express > 0) {
     const goods = requirements.reduce((total, [id, quantity]) => total + quantity * value[id], 0);
     const normal = Math.ceil(goods * 1.65) + 4;
-    return farm.express ? Math.ceil(normal * 1.5) : normal;
+    return express ? Math.ceil(normal * 1.5) : normal;
 }
 // 锁定的委托只影响整批出售，玩家仍可以单卖一份。
 function surplus(id) {

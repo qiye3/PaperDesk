@@ -28,7 +28,7 @@ function claimedToday(kind, now) {
     );
 }
 
-function collectPost(stamp) {
+function collectPost(stamp, reopen = true) {
     if (!readPost().includes(stamp)) {
         return;
     }
@@ -51,7 +51,9 @@ function collectPost(stamp) {
     track(parcels[kind][0] + ' · ' + rewardLabel(kind));
     save();
     paintAll();
-    openPanel(['coop', 'bed', 'orders', 'dock', 'build'].includes(ledger) ? ledger : 'book');
+    if (reopen) {
+        openPanel(['coop', 'bed', 'orders', 'dock', 'build'].includes(ledger) ? ledger : 'book');
+    }
 }
 
 function postHTML() {

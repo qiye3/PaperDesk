@@ -204,6 +204,7 @@ function marketPanel(t) {
 function ordersPanel() {
     return (
         dockPreview(farmNow()) +
+        packingLink() +
         deliveryPost(farm.orders.map((id) => sheets[id][1]), sheets[farm.pinned]?.[1]) +
         (farm.express ? '<div class="banner">顺风车 × ' + farm.express + '　·　交付加价 50%</div>' : '') +
         farm.orders
