@@ -1,6 +1,6 @@
 {
   "name": "paperdesk",
-  "version": "4.1.1",
+  "version": "4.1.2",
   "private": true,
   "description": "Offline personal math and written exam desktop application",
   "main": "src/main/main.cjs",
@@ -44,6 +44,9 @@
     "directories": {
       "output": "dist"
     },
+    "extraResources": [
+      {"from": "scripts/paperdesk-mcp.sh", "to": "paperdesk-mcp.sh"}
+    ],
     "mac": {
       "icon": "assets/Paperdesk.icns",
       "category": "public.app-category.education",

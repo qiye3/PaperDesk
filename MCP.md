@@ -8,16 +8,15 @@ PaperDesk 提供本地 stdio MCP，使用官方 MCP SDK。MCP 连接通过私有
 
 ```toml
 [mcp_servers.paperdesk]
-command = "/Users/qiye/Applications/Paperdesk.app/Contents/MacOS/Paperdesk"
-args = ["/Users/qiye/Applications/Paperdesk.app/Contents/Resources/app.asar/src/mcp/server.cjs"]
+command = "/bin/sh"
+args = ["/Users/qiye/Applications/Paperdesk.app/Contents/Resources/paperdesk-mcp.sh"]
 startup_timeout_sec = 20
 tool_timeout_sec = 60
-
-[mcp_servers.paperdesk.env]
-ELECTRON_RUN_AS_NODE = "1"
 ```
 
-以上使用应用自带运行时，无需另外安装 Node。其他机器将两处应用路径改为实际安装位置即可。开发时在项目目录运行 `npm run mcp`，需要 Node 22.13 或更新版本。
+macOS 使用系统自带的 nc 转发每条 stdio 连接，同一用户、同一安装版本共用一个 SDK 进程。每条连接独立处理请求和取消。通信只走用户私有目录的 Unix 套接字，不监听网络端口。最后一条连接断开 30 秒后共享进程退出。升级前已建立的连接继续使用原进程，重新连接后才切换。
+
+其他机器请按实际安装位置调整路径。开发时运行 `npm run mcp`，需要 Node 22.13 或更新版本。传入以下任一参数时使用原有独立进程，避免跨工作区或权限混用。
 
 可选参数：
 
