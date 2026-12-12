@@ -37,7 +37,7 @@ function simulation(now = Date.now()) {
         hud() {}, paintAll() {}, openPanel() {}, notify() {},
     });
     const run = code => vm.runInContext(code, context);
-    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'pickup.js', 'sowing.js', 'aftercrop.js', 'garden.js', 'post.js']) {
+    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'pickup.js', 'sowing.js', 'aftercrop.js', 'garden.js', 'terrace.js', 'terrace-move.js', 'post.js']) {
         run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
     }
     return {run, wait(minutes) {now += minutes * 60000;}};
@@ -896,4 +896,87 @@ test('田边练习只在时间合适时出现，不练习也能离线收成', ()
     wait(480);
     assert.equal(run('check().ready.join()'), '88');
     assert.equal(run('gather(88); !farm.mail.length && farm.stock[5]===1'), true);
+});
+
+test('灯塔花台独立报价，选用建材箱只抵一次，撤销后恢复空台图纸和院子', () => {
+    const {run} = simulation();
+    run('storeGarden(drawStroke({}, [130], 5, 2, 0)); farm.timber = 1; const original = JSON.stringify(farm)');
+    assert.equal(run('deckPatterns.map((_, i) => gardenQuote(deckPattern(i), false, true).due).join()'), '106,176,225,88');
+    assert.equal(run('buildGarden(deckPattern(1), true, true)'), false);
+    assert.equal(run('JSON.stringify(farm) === original && !undo.length'), true);
+    run('storeGarden({}, true); farm = JSON.parse(JSON.stringify(farm))');
+    assert.equal(run('buildGarden(restoreGarden(true).draft, true, true)'), true);
+    assert.equal(run('farm.coins === 60 && !farm.timber && !!farm.deck && !farm.deckDraft'), true);
+    assert.equal(run('gardenQuote(deckPattern(0), false, true).due'), 18);
+    assert.equal(run('buildGarden({}, false, true)'), false);
+    run('farm = JSON.parse(undo.pop())');
+    assert.equal(run('!farm.deck && farm.coins === 108 && farm.timber === 1 && farm.gardenDraft[130].b === 5'), true);
+    assert.equal(run('JSON.stringify(farm.deckDraft)'), '{}');
+});
+
+test('花台二十格与田地分开，不可播种或引水，花廊不跨边，长椅可单独搬回田边', () => {
+    const {run} = simulation();
+    assert.equal(run('deckTiles.length === 20 && deckTiles.every(n => !canUse(n) && deckHit(...coords(n)) === n)'), true);
+    assert.equal(run('deckHit(deckX + 5, deckZ)'), -1);
+    assert.equal(run("tool = 'b5'; fieldAction(256)"), false);
+    run('buildGarden({}, false, true); const original = JSON.stringify(farm)');
+    assert.equal(run("['s0', 'water', 'b0', 'b2', 'b9', 'b10'].some(t => {tool = t; return fieldAction(256)})"), false);
+    assert.equal(run("moveFrom = 125; tool = 'move'; fieldAction(256)"), false);
+    assert.equal(run("const walk = n => drawStroke({}, [n], 'walk', 1, 0, true); Object.keys(walk(260)).length"), 0);
+    assert.equal(run('Object.keys(walk(257)).length'), 3);
+    assert.equal(run('gardenQuote(walk(257), false)'), null);
+    assert.equal(run('JSON.stringify(farm) === original'), true);
+    assert.equal(run('buildGarden(deckPattern(0), false, true)'), true);
+    assert.equal(run("moveFrom = 290; tool = 'move'; fieldAction(140) && !item(290) && item(140).b === benchId"), true);
+    assert.equal(run("moveFrom = 140; tool = 'move'; fieldAction(290) && !item(140) && item(290).b === benchId"), true);
+    assert.equal(run('farm.coins'), 2);
+});
+
+test('庭院搬家保留选留物件、原有主路、占用的花台和另一张草图，撤销时整组复原', () => {
+    const {run} = simulation();
+    run("farm.coins = 200; buildGarden(drawStroke({}, [140], 'walk', 2, 0), false)");
+    run('farm.cells[123] = {b:5}; storeGarden(drawStroke({}, [123], 4, 1, 1))');
+    run('const original = JSON.stringify(farm); const plan = deckTransfer(89, [139])');
+    assert.equal(run('Object.values(plan).map(c => c.from).join()'), '140,141');
+    assert.equal(run('garden = {deck:true, draft:plan}; !gardenCell(140) && gardenCell(308).b === benchId'), true);
+    assert.equal(run('garden.compare = true; gardenCell(140).b === archId && !gardenCell(308)'), true);
+    assert.equal(run('garden = null; JSON.stringify(farm) === original'), true);
+    run('storeGarden(plan, true); farm = JSON.parse(JSON.stringify(farm))');
+    assert.equal(run('buildGarden(restoreGarden(true).draft, false, true)'), true);
+    assert.equal(run('farm.coins'), 200 - 58 - 88);
+    assert.equal(run('!item(140) && !item(141) && item(308).style === 2 && item(307).b === archId'), true);
+    assert.equal(run('item(123).b === 5 && farm.gardenDraft[123].b === 4 && item(139).b === 6 && item(138).b === 3'), true);
+    assert.equal(run('Object.keys(deckTransfer(88)).length'), 0);
+    run('farm = JSON.parse(undo.pop())');
+    assert.equal(run('!farm.deck && !item(307) && item(140).b === archId && restoreGarden(true).draft[308].from === 141'), true);
+    assert.equal(run('farm.coins'), 142);
+});
+
+test('花台搬迁按来源去重，重涂不再次收钱，来源被改建或拆除后不能沿用旧图', () => {
+    const {run} = simulation();
+    run("farm.coins = 300; buildGarden(drawStroke({}, [140], 'walk', 1, 0), false)");
+    run('const plan = deckTransfer(transferOrigin()); const bench = +Object.keys(plan).find(n => plan[n].from === 141)');
+    assert.equal(run('gardenQuote({...plan, 256:plan[bench]}, false, true)'), null);
+    run('const turned = drawStroke(plan, [bench], benchId, 2, 1, true); storeGarden(turned, true)');
+    assert.equal(run('gardenQuote(turned, false, true).due'), 88);
+    assert.equal(run('turned[bench].from === 141 && turned[bench].turn === 1'), true);
+    run('farm.cells[141].at++; delete farm.cells[139]; const original = JSON.stringify(farm)');
+    assert.equal(run('buildGarden(turned, false, true)'), false);
+    assert.equal(run('JSON.stringify(farm) === original'), true);
+    assert.equal(run('restoreGarden(true).blocked'), 2);
+    assert.equal(run('Object.values(restoreGarden(true).draft)[0].from'), 140);
+});
+
+test('再次打开花台搬家记得选区、留下的灯和已调整的椅子，保护手画的新花丛', () => {
+    const {run} = simulation();
+    run("buildGarden(drawStroke({}, [140], 'walk', 1, 0), false)");
+    run('const moved = deckTransfer(89, [139]); const changed = drawStroke(moved, [308], benchId, 2, 1, true)');
+    run('const sketch = drawStroke(changed, [256], 5, 0, 0, true); storeGarden(sketch, true)');
+    run('const {origin, skipped, fixed, revised} = transferSelection(restoreGarden(true).draft)');
+    assert.equal(run('origin'), 89);
+    assert.equal(run('skipped.join()'), '139');
+    assert.equal(run('fixed[256].b'), 5);
+    assert.equal(run('JSON.stringify({...fixed, ...deckTransfer(origin, skipped, fixed, revised)})'), run('JSON.stringify(sketch)'));
+    assert.equal(run('deckTransfer(origin, [], {308:fixed[256]})[308]'), undefined);
+    assert.equal(run('Object.keys(transferSelection(deckPattern(0)).fixed).length'), 0);
 });

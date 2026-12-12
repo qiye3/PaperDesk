@@ -183,6 +183,15 @@ function submitAnswer() {
     $('#answer input').focus();
 }
 function useAt(n) {
+    if (onDeck(n) && farm.deck) {
+        if (tool === 'hand') {
+            selected = n;
+            openPanel('cell');
+        } else if (allowed(n)) {
+            batch([n]);
+        }
+        return;
+    }
     if (!fields.includes(n)) {
         return;
     }
@@ -247,6 +256,7 @@ function batch(nodes) {
     }
 }
 function select(t) {
+    returnToFields(t);
     tool = t;
     closePanel();
     focusClear();
@@ -302,6 +312,13 @@ function handleAction(op) {
     }
     if (op === 'close') {
         closePanel();
+        return;
+    }
+    if (op === 'deck/switch' || op === 'deck/wide') {
+        if (tool !== 'move') {
+            tool = 'hand';
+        }
+        visitDeck(!deckFocus, op === 'deck/wide');
         return;
     }
     if (op === 'plan') {
@@ -482,6 +499,9 @@ let previous = '';
 let landscapePending = false;
 let village = '';
 function paintAll(cropsOnly = false) {
+    if (deckFocus && !deckVisible()) {
+        setGardenCamera(false);
+    }
     sky = light(farmNow());
     previous = stateKey();
     // 配货时只更新仓库、收货图和农时。等回到岛上，再一次性绘制最新的田地。

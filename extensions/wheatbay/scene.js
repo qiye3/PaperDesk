@@ -31,6 +31,9 @@ function model(view) {
     sun.castShadow = true;
     sun.shadow.mapSize.set(1536, 1536);
     Object.assign(sun.shadow.camera, {left: -11, right: 11, top: 11, bottom: -11, near: 0.5, far: 43});
+    if (deckVisible()) {
+        Object.assign(sun.shadow.camera, {left: -14, right: 14, top: 14, bottom: -14});
+    }
     sun.shadow.normalBias = 0.018;
     sun.shadow.bias = -0.0003;
     world.add(ambient, sun);
@@ -690,7 +693,8 @@ function model(view) {
 
     function pathTile(n, x, z, palette) {
         box(x, 0.459, z, 0.94, 0.028, 0.94, palette?.stone || '#ebcb92');
-        for (const k of beside(n)) {
+        const neighbors = onDeck(n) ? [n + 1, n - 1, n + 16, n - 16].filter(onDeck) : beside(n);
+        for (const k of neighbors) {
             const neighbor = gardenCell(k);
             if (neighbor?.b !== 3 && !neighbor?.bridge && neighbor?.b !== archId) {
                 continue;
@@ -1114,8 +1118,11 @@ function model(view) {
     const gardenLayer = editing ? new T.Group() : null;
     function buildFields(previewOnly = false) {
         const skyBlue = '#508894';
-        for (const n of all) {
-            if (editing) {
+        const drawDeck = deckVisible() && (Boolean(garden?.deck) === previewOnly);
+        const area = drawDeck ? all.concat(deckTiles) : all;
+        for (const n of area) {
+            const deck = onDeck(n);
+            if (editing && !deck) {
                 const current = item(n);
                 const editable = canUse(n) && (!current || (gardenTools.includes(current.b) && current.b !== 2));
                 if (editable !== previewOnly) {
@@ -1123,7 +1130,7 @@ function model(view) {
                 }
             }
             const [x, z] = coords(n),
-                g = tile(n);
+                g = deck ? 'g' : tile(n);
             if (g === '.') {
                 continue;
             }
@@ -1146,7 +1153,15 @@ function model(view) {
             const palette = gardenColors[c?.style];
             // 每格单独取样，修改一盏灯不会使远处整片花草跳动。
             seed = 98343 + n * 7919;
-            if (!canUse(n)) {
+            if (deck && !c) {
+                tag = -1;
+                continue;
+            }
+            if (deck && c.b === 5) {
+                box(x, 0.477, z, 0.814, 0.12, 0.811, cedar);
+                box(x, 0.53, z, 0.845, 0.053, 0.84, ivory);
+            }
+            if (!deck && !canUse(n)) {
                 for (let i = 0; i < 9; i++) {
                     shape(
                         'cone',
@@ -1259,6 +1274,15 @@ function model(view) {
         lightLayer = world;
     }
     buildFields();
+    if (deckVisible()) {
+        buildTerrace({
+            world, shape, box, pole, orb, local, glow, sailboat, clock, night, sunset,
+            towerTarget() {
+                tag = beaconId;
+            },
+        });
+        tag = -1;
+    }
     if (!editing) {
         lightStrings();
     } else {
@@ -1546,7 +1570,7 @@ function model(view) {
             (!document.hasFocus() && !dirty) ||
             (!dirty &&
                 (reduced || !$('#side').hidden || $('#waterworks').open || $('#bed-map').open || $('#cart').open ||
-                    $('#packing').open ||
+                    $('#packing').open || $('#deck-transfer').open ||
                     time - prev < (pointer ? 16 : 41)))
         ) {
             return;
@@ -1575,6 +1599,12 @@ function model(view) {
         const p = ray.ray.intersectPlane(new T.Plane(vector(0, 1, 0), -0.46), new T.Vector3());
         if (!p) {
             return -1;
+        }
+        if (deckVisible()) {
+            const slot = deckHit(p.x, p.z);
+            if (slot !== -1) {
+                return slot;
+            }
         }
         const x = Math.floor(p.x + 8),
             z = Math.floor(p.z + 6);
@@ -1614,13 +1644,13 @@ function model(view) {
         if (garden) {
             const card = $('#hover');
             cursor.visible = false;
-            card.hidden = !canUse(n) || garden.compare;
+            card.hidden = !gardenPlot(n) || garden.compare;
             if (card.hidden) {
                 return;
             }
             const stamp = gardenStamp(n);
             const available = validStamp(stamp, garden.draft);
-            Object.keys(stamp).forEach((key, i) => {
+            Object.keys(stamp).filter((key) => gardenPlot(Number(key))).forEach((key, i) => {
                 const [tx, tz] = coords(Number(key));
                 const mask = preview[i];
                 mask.visible = true;
@@ -1657,7 +1687,16 @@ function model(view) {
             return;
         }
         card.hidden = false;
-        if (n >= 210) {
+        if (n === beaconId) {
+            card.textContent = '灯塔练习';
+            cursor.visible = false;
+        } else if (onDeck(n)) {
+            card.textContent = cellName(n) + '　' + tileLabel(n, irrigation);
+            const [x, z] = coords(n);
+            cursor.position.set(x, 0.6, z);
+            cursor.visible = true;
+            cursor.material.color.set(allowed(n) ? 0xfff6b0 : 0xff8979);
+        } else if (n >= 210) {
             card.textContent = bedFlags[n - 210].name;
             cursor.visible = false;
         } else if (n >= 200) {
@@ -1693,7 +1732,8 @@ function model(view) {
     }
     const marks = [];
     function trace(n) {
-        if (!fields.includes(n) || drag.includes(n) || (garden ? !validStamp(gardenStamp(n), garden.draft) : !allowed(n))) {
+        const valid = garden ? gardenPlot(n) && validStamp(gardenStamp(n), garden.draft) : allowed(n);
+        if (!valid || drag.includes(n) || (drag.length && onDeck(drag[0]) !== onDeck(n))) {
             return;
         }
         drag.push(n);
@@ -1746,15 +1786,15 @@ function model(view) {
                 center = [
                     pointer[4][0] + u * Math.cos(az) + v * Math.sin(az),
                     pointer[4][1] - u * Math.sin(az) + v * Math.cos(az),
-                ].map((q) => Math.min(7, Math.max(-7, q)));
+                ].map((q, i) => Math.min(i === 0 && deckVisible() ? 14 : 7, Math.max(-7, q)));
             } else {
                 az = pointer[2] - dx * 0.007;
                 el = Math.min(1.48, Math.max(0.43, pointer[3] + dy * 0.005));
             }
-        } else if (!plantingTray && !garden?.compare && garden?.brush !== 'walk' && tool !== 'move' && pointer[7] < 200 && Math.hypot(dx, dy) > 5) {
+        } else if (!plantingTray && !garden?.compare && garden?.brush !== 'walk' && tool !== 'move' && (pointer[7] < 200 || onDeck(pointer[7])) && Math.hypot(dx, dy) > 5) {
             const n = tool === 'hand' ? pick(e) : hit(e),
                 last = drag.at(-1);
-            if (last !== undefined && n >= 0 && n < 192) {
+            if (last !== undefined && onDeck(last) === onDeck(n) && (onDeck(n) || (n >= 0 && n < 192))) {
                 let x = last % 16,
                     y = last >> 4;
                 while (x !== n % 16 || y !== n >> 4) {
@@ -1799,8 +1839,23 @@ function model(view) {
             return;
         }
         if (garden) {
-            if (canUse(n)) {
+            if (gardenPlot(n)) {
                 gardenPaint(batchCells.length ? batchCells : [n]);
+            }
+            return;
+        }
+        if (n === beaconId) {
+            if (!deckFocus) {
+                visitDeck(true);
+            }
+            openPanel('book');
+            return;
+        }
+        if (onDeck(n)) {
+            if (batchCells.length > 1) {
+                batch(batchCells);
+            } else {
+                useAt(n);
             }
             return;
         }
@@ -1833,7 +1888,7 @@ function model(view) {
     };
     canvas.onwheel = (e) => {
         e.preventDefault();
-        scale = Math.max(0.71, Math.min(2.65, scale * Math.exp(-e.deltaY * 0.0018)));
+        scale = Math.max(farm.deck ? 0.58 : 0.71, Math.min(3.45, scale * Math.exp(-e.deltaY * 0.0018)));
         size();
     };
 
@@ -1862,15 +1917,16 @@ function model(view) {
             const [x, z] = plot == null ? [3.7, -2.27] : coords(plot);
             return vector(x, 0.6, z).project(cam).x > 0;
         },
+        reframe() {
+            stopDrag();
+            size();
+        },
         reset() {
-            scale = 1;
-            center = [0, 0];
-            el = 0.785;
-            az = 0.23;
+            setGardenCamera(deckFocus);
             size();
         },
         zoom(k) {
-            scale = Math.min(3.45, Math.max(0.67, scale * k));
+            scale = Math.min(3.45, Math.max(farm.deck ? 0.58 : 0.67, scale * k));
             size();
         },
         snap() {

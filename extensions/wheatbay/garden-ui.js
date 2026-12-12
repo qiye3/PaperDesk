@@ -83,8 +83,12 @@ function gardenBudget(quote) {
 
 function gardenHud() {
     const {draft, style, brush, turn, compare} = garden;
-    const quote = gardenQuote(draft, garden.useBox);
+    const quote = gardenQuote(draft, garden.useBox, garden.deck);
+    const creating = garden.deck && !farm.deck;
+    const changed = creating || quote.count;
+    const saved = garden.deck ? farm.deckDraft : farm.gardenDraft;
     const balance = farm.coins - quote.due;
+    const budget = compare ? '' : gardenBudget(quote);
     const label = balance < 0 ? '差 ' + money(-balance) : '建成' + (quote.due ? money(quote.due) : '');
     const palette = gardenColors.map(({name, flower}, i) =>
         `<button data-op="garden/style/${i}" aria-pressed="${style === i}" title="${name}" aria-label="${name}">
@@ -93,7 +97,9 @@ function gardenHud() {
     const rotate = ['walk', 4, archId, benchId, 7].includes(brush);
     const arrow = ['↓', '→', '↑', '←'][turn];
     const hint = gardenName(brush) + (brush === 'walk' ? ' · 3 格' : '');
-    const plan = supports3D ? btn('garden/view', flat ? '回到岛上' : '田垄图') : '';
+    const gridLabel = garden.deck ? '平面图' : '田垄图';
+    const plan = supports3D ? btn('garden/view', flat ? '回到岛上' : gridLabel) : '';
+    const shelf = garden.deck ? gardenShelf.filter((b) => b !== 2) : gardenShelf;
     const picker = `<div class="garden-options chip">
         ${brush === 'erase' || brush === 2 ? '' : palette}
         <b>${hint}</b>${rotate ? btn('garden/turn', '旋转 ' + arrow) : ''}
@@ -102,27 +108,36 @@ function gardenHud() {
     </div>`;
     const focus = document.activeElement?.dataset.op;
     $('#design').innerHTML = `<div class="garden-top">
-        <div class="chip"><b>庭院布置</b>${plan}${btn('garden/compare', compare ? '看草图' : '看原貌', '', !quote.count)}</div>
-        <div class="chip">${money(farm.coins)}${btn('garden/save', '存图退出', '', !quote.count && !farm.gardenDraft)}
-            ${btn('garden/finish', label, 'positive', compare || !quote.count || balance < 0)}
+        <div class="chip"><b>${garden.deck ? '灯塔花台' : '庭院布置'}</b>${plan}${btn('garden/compare', compare ? '看草图' : '看原貌', '', !quote.count)}</div>
+        <div class="chip">${money(farm.coins)}${btn('garden/save', '存图退出', '', !changed && !saved)}
+            ${btn('garden/finish', label, 'positive', compare || !changed || balance < 0)}
             <button data-op="garden/cancel" aria-label="取消修改" title="取消修改">×</button></div>
     </div>
     <div class="garden-bottom">
+        ${garden.deck && !compare ? deckPatternsHTML() : ''}
         <div class="garden-subrow">${compare ? btn('garden/compare', '原貌 · 返回草图', 'positive') : picker}
-            ${!compare && quote.price >= 40 ? '<div class="garden-extra chip">' + gardenBudget(quote) + '</div>' : ''}
+            ${budget ? '<div class="garden-extra chip">' + budget + '</div>' : ''}
         </div>
-        <div class="garden-shelf chip">${gardenShelf.map(gardenBrush).join('')}</div>
+        <div class="garden-shelf chip">${shelf.map(gardenBrush).join('')}</div>
     </div>`;
     if (focus?.startsWith('garden/')) {
         $(`#design [data-op="${focus}"]`)?.focus({preventScroll: true});
     }
 }
 
-function openGarden() {
+function openGarden(deck = false) {
     select('hand');
-    const {draft, blocked} = restoreGarden();
-    garden = {draft, brush: 'walk', style: 2, turn: 0, compare: false, useBox: false, past: [], future: []};
+    const {draft, blocked} = restoreGarden(deck);
+    const preview = deck && !farm.deck && !farm.deckDraft;
+    garden = {
+        deck, draft: preview ? deckPattern(0) : draft, brush: 'walk', style: preview ? 1 : 2, turn: 0,
+        compare: false, useBox: false, past: [], future: [],
+    };
+    if (deck || deckFocus) {
+        setGardenCamera(deck);
+    }
     document.body.classList.add('designing');
+    document.body.classList.toggle('designing-deck', deck);
     if (blocked) {
         notify('跳过了 ' + blocked + ' 格已占用的地方');
     }
@@ -130,8 +145,11 @@ function openGarden() {
 }
 
 function exitGarden() {
+    if (garden.deck && !farm.deck) {
+        setGardenCamera(false);
+    }
     garden = null;
-    document.body.classList.remove('designing');
+    document.body.classList.remove('designing', 'designing-deck');
     $('#design').replaceChildren();
     focusClear();
     paintAll();
@@ -162,13 +180,17 @@ function gardenPaint(plots) {
         }
         return;
     }
-    garden.past.push(draft);
+    replaceSketch(next);
+}
+
+function replaceSketch(next) {
+    garden.past.push(garden.draft);
     if (garden.past.length > 48) {
         garden.past.shift();
     }
     garden.future = [];
     garden.draft = next;
-    if (gardenQuote(next, false).price < 40) {
+    if (gardenQuote(next, false, garden.deck).price < 40) {
         garden.useBox = false;
     }
     updateGarden();
@@ -176,27 +198,40 @@ function gardenPaint(plots) {
 
 function gardenAction(op) {
     const [, action, value] = op.split('/');
-    if (action === 'open') {
-        openGarden();
+    if (action === 'open' || action === 'deck') {
+        openGarden(action === 'deck');
         return;
     }
     if (!garden) {
         return;
     }
+    const deck = garden.deck;
+    if (deck && (action === 'move' || $('#deck-transfer').open)) {
+        transferAction(action, value);
+        return;
+    }
+    if (action === 'pattern' && deck && !garden.compare) {
+        const next = deckPattern(Number(value));
+        if (next && JSON.stringify(next) !== JSON.stringify(garden.draft)) {
+            garden.style = deckPatterns[Number(value)].style;
+            replaceSketch(next);
+        }
+        return;
+    }
     if (action === 'finish') {
-        if (!garden.compare && buildGarden(garden.draft, garden.useBox)) {
+        if (!garden.compare && buildGarden(garden.draft, garden.useBox, deck)) {
             exitGarden();
-            notify('庭院已建成');
+            notify(deck ? '花台已建成' : '庭院已建成');
         }
         return;
     }
     if (['cancel', 'save', 'mock', 'post'].includes(action)) {
         if (action !== 'cancel') {
-            storeGarden(garden.draft);
+            storeGarden(garden.draft, deck);
         }
         exitGarden();
         if (action === 'mock') {
-            goStudy('mock', 'garden');
+            goStudy('mock', deck ? 'deck' : 'garden');
         } else if (action === 'post') {
             openPanel('build');
         }
@@ -223,7 +258,7 @@ function gardenAction(op) {
         if (from.length) {
             to.push(garden.draft);
             garden.draft = from.pop();
-            if (gardenQuote(garden.draft, false).price < 40) {
+            if (gardenQuote(garden.draft, false, deck).price < 40) {
                 garden.useBox = false;
             }
         }
@@ -238,6 +273,19 @@ function gardenAction(op) {
 }
 
 function gardenKey(event) {
+    if ($('#deck-transfer').open) {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            transferAction('dismiss');
+            return;
+        }
+        const step = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -16, ArrowDown: 16}[event.key];
+        if (step) {
+            event.preventDefault();
+            $('#deck-transfer [data-op="garden/shift/' + step + '"]')?.click();
+        }
+        return;
+    }
     const cmd = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
     if (cmd && key === 'z') {

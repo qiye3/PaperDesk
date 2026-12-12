@@ -132,7 +132,7 @@ function hud() {
         '<i></i>' +
         btn('undo', '↶', 'undo', !undo.length);
     $('#batch').innerHTML =
-        `${tool === 'water' ? btn('waterall', '全部浇水', 'positive') : tool === 'hand' ? fieldRibbon(now) : tool === 'move' ? btn('hand', '取消搬迁') : tool.startsWith('s') ? btn('sowall', '播满空地', 'positive') : ''}`;
+        `${tool === 'water' ? btn('waterall', '全部浇水', 'positive') : tool === 'hand' ? (deckFocus ? deckRibbon() : fieldRibbon(now)) : tool === 'move' ? btn('hand', '取消搬迁') : tool.startsWith('s') ? btn('sowall', '播满空地', 'positive') : ''}`;
     $('#corner').innerHTML = sceneTools();
 }
 const tabTitles = {
@@ -163,7 +163,7 @@ function seedShop() {
 }
 
 function buildingShop() {
-    return gardenEntry() + irrigationEntry() + structures
+    return gardenEntry() + deckEntry() + irrigationEntry() + structures
         .map(([n, c, d], i) => {
             if ([canalId, archId, benchId].includes(i)) {
                 return '';
@@ -380,6 +380,9 @@ function hivePanel() {
 }
 
 function inspectPlot() {
+    if (onDeck(selected) && farm.deck) {
+        return deckInspect();
+    }
     const c = item(selected);
     if (!canUse(selected)) {
         return line('南岸田垄', '需要开垦', btn('farm', '扩地'));

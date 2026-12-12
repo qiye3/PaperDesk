@@ -13,6 +13,10 @@ function gardenCell(n) {
     if (garden && !garden.compare && Object.hasOwn(garden.draft, n)) {
         return garden.draft[n];
     }
+    if (garden?.deck && !garden.compare && !onDeck(n) &&
+        Object.values(garden.draft).some((spec) => spec.from === n)) {
+        return undefined;
+    }
     return item(n);
 }
 
@@ -39,33 +43,41 @@ function sameDecoration(a, b) {
     return a?.b === b?.b && a?.style === b?.style && (a?.turn || 0) === (b?.turn || 0);
 }
 
-function canDecorate(n, spec) {
-    if (!canUse(n) || !gardenTools.includes(spec?.b) || !gardenColors[spec.style] ||
+function canDecorate(n, spec, deck = false) {
+    const valid = deck ? onDeck(n) && deckTool(spec?.b) : canUse(n) && gardenTools.includes(spec?.b);
+    if (!valid || !gardenColors[spec.style] ||
         !Number.isInteger(spec.style) || !Number.isInteger(spec.turn) || spec.turn < 0 || spec.turn > 3) {
         return false;
     }
     const cell = item(n);
+    if (spec.from != null) {
+        const source = item(spec.from);
+        return deck && !cell && movableDecoration(spec.from) && source.b === spec.b &&
+            spec.version === decorationVersion(source);
+    }
     // 免费的园艺可改铺，买过的灯、拱门、长椅和木屋只允许原地翻新。
     return !cell || [3, 4, 5].includes(cell.b) || (cell.b === spec.b && cell.b !== 2);
 }
 
-function validStamp(placement, draft) {
+function validStamp(placement, draft, deck = Boolean(garden?.deck)) {
     return Object.entries(placement).every(([key, spec]) =>
-        spec === null ? Object.hasOwn(draft, key) : canDecorate(Number(key), spec),
+        spec === null ? Object.hasOwn(draft, key) : canDecorate(Number(key), spec, deck),
     );
 }
 
-function drawStroke(draft, plots, brush, style, turn) {
+function drawStroke(draft, plots, brush, style, turn, deck = Boolean(garden?.deck)) {
     const result = {...draft};
     const stroke = brush === 'walk' ? plots.slice(0, 1) : plots;
     for (const n of stroke) {
         const placement = gardenPlacement(n, brush, style, turn);
-        if (!validStamp(placement, draft)) {
+        if (!validStamp(placement, draft, deck)) {
             continue;
         }
         for (const [key, spec] of Object.entries(placement)) {
             if (!spec || sameDecoration(item(key), spec)) {
                 delete result[key];
+            } else if (draft[key]?.from != null && draft[key].b === spec.b) {
+                result[key] = {...draft[key], ...spec};
             } else {
                 result[key] = spec;
             }
@@ -74,15 +86,21 @@ function drawStroke(draft, plots, brush, style, turn) {
     return result;
 }
 
-function gardenQuote(draft, useBox) {
+function gardenQuote(draft, useBox, deck = false) {
     const entries = Object.entries(draft);
-    let price = 0;
+    const moved = new Set();
+    let price = deck && !farm.deck ? deckCost : 0;
     for (const [key, spec] of entries) {
         const n = Number(key);
-        if (String(n) !== key || !canDecorate(n, spec)) {
+        if (String(n) !== key || !canDecorate(n, spec, deck)) {
             return null;
         }
-        if (item(n)?.b !== spec.b) {
+        if (spec.from != null) {
+            if (moved.has(spec.from)) {
+                return null;
+            }
+            moved.add(spec.from);
+        } else if (item(n)?.b !== spec.b) {
             price += structures[spec.b][1];
         }
     }
@@ -90,52 +108,66 @@ function gardenQuote(draft, useBox) {
     return {price, discount, due: price - discount, count: entries.length};
 }
 
-function storeGarden(draft) {
-    if (Object.keys(draft).length) {
-        farm.gardenDraft = structuredClone(draft);
+function storeGarden(draft, deck = false) {
+    const key = deck ? 'deckDraft' : 'gardenDraft';
+    if (Object.keys(draft).length || (deck && !farm.deck)) {
+        farm[key] = structuredClone(draft);
     } else {
-        delete farm.gardenDraft;
+        delete farm[key];
     }
     save();
 }
 
-function restoreGarden() {
-    const saved = Object.entries(farm.gardenDraft || {});
+function restoreGarden(deck = false) {
+    const saved = Object.entries((deck ? farm.deckDraft : farm.gardenDraft) || {});
     const draft = {};
+    const moved = new Set();
     let blocked = 0;
     for (const [key, spec] of saved) {
         const n = Number(key);
-        if (!canDecorate(n, spec)) {
+        if (String(n) !== key || !canDecorate(n, spec, deck) || moved.has(spec.from)) {
             blocked++;
         } else if (!sameDecoration(item(n), spec)) {
+            if (spec.from != null) {
+                moved.add(spec.from);
+            }
             draft[n] = spec;
         }
     }
     return {draft, blocked};
 }
 
-function buildGarden(draft, useBox) {
-    const quote = gardenQuote(draft, useBox);
-    if (!quote?.count || quote.due > farm.coins || (useBox && !quote.discount)) {
+function buildGarden(draft, useBox, deck = false) {
+    const quote = gardenQuote(draft, useBox, deck);
+    const platform = deck && !farm.deck;
+    if (!quote || (!quote.count && !platform) || quote.due > farm.coins || (useBox && !quote.discount)) {
         return false;
     }
     // 撤销建成后仍能打开刚才那张草图继续调整。
-    farm.gardenDraft = structuredClone(draft);
+    const sketch = deck ? 'deckDraft' : 'gardenDraft';
+    farm[sketch] = structuredClone(draft);
     remember();
+    if (platform) {
+        farm.deck = true;
+    }
     const now = farmNow();
     for (const [key, spec] of Object.entries(draft)) {
         const {b, style, turn} = spec;
-        const old = item(key);
+        const old = item(spec.from ?? key);
         const at = old?.b === b ? old.at : now;
+        if (spec.from != null) {
+            delete farm.cells[spec.from];
+        }
         farm.cells[key] = {b, style, turn, at};
     }
     farm.coins -= quote.due;
     if (quote.discount) {
         farm.timber--;
     }
-    delete farm.gardenDraft;
+    delete farm[sketch];
     const expense = quote.due ? ' · 花费 ' + quote.due + ' 枚金币' : '';
-    track('庭院布置 ' + quote.count + ' 格' + expense + (quote.discount ? ' · 建材箱 −1' : ''));
+    const action = platform ? '灯塔花台落成' : (deck ? '花台布置 ' : '庭院布置 ') + quote.count + ' 格';
+    track(action + expense + (quote.discount ? ' · 建材箱 −1' : ''));
     save();
     return true;
 }
@@ -143,14 +175,14 @@ function buildGarden(draft, useBox) {
 // 每盏灯只看东、南两个方向，遇到下一盏灯或高建筑停下，避免跨过屋顶和重复连线。
 function gardenWires() {
     const pairs = [];
-    for (const n of fields) {
+    for (const n of deckVisible() ? fields.concat(deckTiles) : fields) {
         if (gardenCell(n)?.b !== 6) {
             continue;
         }
         for (const step of [1, 16]) {
             for (let span = 1; span <= 5; span++) {
                 const k = n + step * span;
-                if (!canUse(k)) {
+                if (onDeck(n) ? !onDeck(k) : !canUse(k)) {
                     break;
                 }
                 const b = gardenCell(k)?.b;

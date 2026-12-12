@@ -5,6 +5,9 @@ let supports3D = true;
 
 function tileLabel(index, network) {
     const cell = gardenCell(index);
+    if (onDeck(index)) {
+        return cell ? structures[cell.b][0] : '空台';
+    }
     if (!canUse(index)) {
         return '未开垦';
     }
@@ -29,7 +32,7 @@ function planTile(index, network) {
     const cell = gardenCell(index);
     const classes = ['plot'];
     let symbol = '';
-    if (!canUse(index)) {
+    if (!canUse(index) && !onDeck(index)) {
         classes.push('uncleared');
     } else if (cell?.crop) {
         symbol = ico(cell.id);
@@ -55,8 +58,10 @@ function planTile(index, network) {
     const owner = bedAt(index);
     const name = owner === -1 ? '' : bedFlags[owner].name + ' · ';
     const dot = owner === -1 ? '' : `<i class="field-dot" style="--flag:${bedFlags[owner].color}"></i>`;
+    const x = index % 16 + (onDeck(index) ? 1 : -1);
+    const y = onDeck(index) ? ((index - deckStart) >> 4) + 1 : (index >> 4) - 4;
     return `<button class="${classes.join(' ')}" title="${cellName(index)} · ${name}${tileLabel(index, network)}"
-        data-plot="${index}" style="grid-column:${(index % 16) - 1};grid-row:${(index >> 4) - 4}">
+        data-plot="${index}" style="grid-column:${x};grid-row:${y}">
         ${symbol}${dot}<small>${cellName(index)}</small></button>`;
 }
 
@@ -74,7 +79,9 @@ function shadePair(building, index) {
 
 function drawPlan(view) {
     const network = waterNetwork();
-    view.innerHTML = '<div id="plan">' + fields.map((n) => planTile(n, network)).join('') + '</div>';
+    const area = deckFocus ? deckTiles : fields;
+    const cells = area.map((n) => planTile(n, network)).join('');
+    view.innerHTML = `<div id="plan" class="${deckFocus ? 'deck-plan' : ''}">${cells}</div>`;
     const grid = $('#plan');
     grid.onclick = (event) => {
         const target = event.target.closest('[data-plot]');
@@ -120,7 +127,7 @@ function drawPlan(view) {
     }
     return {
         isOnRight(plot) {
-            return plot != null && plot % 16 >= 8;
+            return plot != null && plot % 16 >= (deckFocus ? 2 : 8);
         },
         dispose() {
             grid.remove();
@@ -137,14 +144,15 @@ function switchPlan() {
 }
 
 function sceneTools() {
+    const travel = farm.deck ? btn('deck/switch', deckFocus ? '回田' : '花台') : '';
     if (flat) {
-        return supports3D ? btn('plan', '回到岛上') : '';
+        return travel + (supports3D ? btn('plan', '回到岛上') : '');
     }
     return (
-        btn('zoomout', '−') +
+        travel + btn('zoomout', '−') +
         btn('fit', '⌖') +
         btn('zoomin', '＋') +
-        btn('plan', '田垄图') +
+        btn('plan', deckFocus ? '平面图' : '田垄图') +
         btn('photo', '相机') +
         btn('full', '观景')
     );

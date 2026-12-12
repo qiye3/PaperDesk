@@ -95,7 +95,7 @@ function projectCost(project) {
 
 // 只给下一次主动进岛留一个位置。考试期间宿主会卸载农场，不运行计时器，也不接收题目。
 function goStudy(kind, place = ledger) {
-    const visit = {place, kind};
+    const visit = {place: deckFocus && place === 'book' ? 'beacon' : place, kind};
     if (place === 'sowing') {
         visit.choices = pickup.sowing;
     } else if (place === 'bed') {
@@ -133,7 +133,14 @@ function returnToFarm(visit) {
         hud();
     } else if (place === 'bed' && Number.isInteger(bed) && farm.beds[bed]?.plots.some(bedSoil)) {
         visitFlag(bed);
-    } else if (place === 'cell' && fields.includes(plot) && item(plot)?.b === benchId) {
+    } else if (place === 'deck' && farm.deckDraft) {
+        openGarden(true);
+    } else if (place === 'beacon' && farm.deck) {
+        visitDeck(true);
+    } else if (place === 'cell' && (fields.includes(plot) || (farm.deck && onDeck(plot))) && item(plot)?.b === benchId) {
+        if (onDeck(plot)) {
+            visitDeck(true);
+        }
         selected = plot;
         openPanel('cell');
     } else if (place === 'dock') {

@@ -10,7 +10,7 @@ function paintGardenGrid(grid) {
         );
     };
     const mark = (n) => {
-        if (!canUse(n) || garden.compare) {
+        if (!gardenPlot(n) || garden.compare) {
             return;
         }
         const stamp = gardenStamp(n);
@@ -20,7 +20,7 @@ function paintGardenGrid(grid) {
         });
     };
     const extend = (n) => {
-        if (!canUse(n) || drag.includes(n) || (garden.brush === 'walk' && drag.length)) {
+        if (!gardenPlot(n) || drag.includes(n) || (garden.brush === 'walk' && drag.length)) {
             return;
         }
         const start = drag.at(-1);
@@ -31,7 +31,7 @@ function paintGardenGrid(grid) {
                 x += Math.sign(n % 16 - x);
                 y += Math.sign((n >> 4) - y);
                 const k = y * 16 + x;
-                if (canUse(k) && !drag.includes(k)) {
+                if (gardenPlot(k) && !drag.includes(k)) {
                     drag.push(k);
                     mark(k);
                 }

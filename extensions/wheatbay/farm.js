@@ -176,8 +176,14 @@ const sheets = [
         ],
     ],
 ];
-const coords = (n) => [(n % 16) - 7.5, (n >> 4) - 5.5],
-    cellName = (n) => String.fromCharCode(65 + (n % 16)) + ((n >> 4) + 1);
+function coords(n) {
+    return onDeck(n) ? [deckX + (n % 16) + 0.5, deckZ + ((n - deckStart) >> 4) + 0.5] :
+        [(n % 16) - 7.5, (n >> 4) - 5.5];
+}
+function cellName(n) {
+    const row = (onDeck(n) ? n - deckStart : n) >> 4;
+    return (onDeck(n) ? '台 ' : '') + String.fromCharCode(65 + (n % 16)) + (row + 1);
+}
 const bounds = [
     '................',
     '...ssssssssss...',
@@ -393,6 +399,9 @@ function water(n, now = farmNow()) {
     return false;
 }
 function allowed(n) {
+    if (onDeck(n)) {
+        return deckActionAllowed(n);
+    }
     if (!canUse(n)) {
         return false;
     }
