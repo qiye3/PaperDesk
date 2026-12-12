@@ -37,7 +37,7 @@ function simulation(now = Date.now()) {
         hud() {}, paintAll() {}, openPanel() {}, notify() {},
     });
     const run = code => vm.runInContext(code, context);
-    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'ride.js', 'pickup.js', 'sowing.js', 'aftercrop.js', 'garden.js', 'terrace.js', 'terrace-move.js', 'post.js']) {
+    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'granary.js', 'ride.js', 'pickup.js', 'sowing.js', 'aftercrop.js', 'garden.js', 'terrace.js', 'terrace-move.js', 'post.js']) {
         run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
     }
     return {run, wait(minutes) {now += minutes * 60000;}};
@@ -1054,4 +1054,86 @@ test('车站不推荐会错过换港的练习，速算采用开题时报价，�
     wait(5);
     assert.equal(run('quiz.map(task=>task[1]).join()'), '143,19,106');
     assert.equal(run('JSON.stringify(farm) === original && !farm.express'), true);
+});
+
+test('谷仓分麦按两台磨坊实际开工时间预排，收蛋再喂，离线取货只取现货一次', () => {
+    const {run, wait} = simulation(new Date(2026, 11, 12, 9, 30).getTime());
+    assert.equal(run('const t = farmNow(); const starter = grainPlan(grainChoice(t), t); starter.wheat'), 3);
+    assert.equal(run('starter.collect'), 2);
+    assert.equal(run('farm.stock[1] = 12; const draft = grainPlan({bags:3, meal:0}, t); farm.jobs.length'), 0);
+    assert.equal(run('draft.milling.map(job => (job.done - t) / MIN).join()'), '8,8,16');
+    wait(0.5);
+    assert.equal(run('startGrain(draft, farmNow())'), true);
+    assert.equal(run('startGrain(draft, farmNow())'), false);
+    assert.equal(run('[farm.jobs.length, farm.stock[1], farm.stock[6], farm.stock[8]].join()'), '3,5,3,0');
+    assert.equal(run('grainPlan({bags:0, meal:0}, farmNow())'), null);
+    assert.equal(run('grainPlan({bags:4, meal:-1}, farmNow())'), null);
+    assert.equal(run('grainPlan({bags:-1, meal:-1}, farmNow())'), null);
+    assert.equal(run('const first = grainOutput(farmNow()); grainLesson(first, farmNow(), 5, false)'), null);
+    assert.equal(run('grainLesson(first, farmNow(), 15, false).flour'), 2);
+    assert.equal(run('grainLesson(first, farmNow(), 30, false).eggs'), 2);
+    wait(7.99);
+    assert.equal(run('grainOutput(farmNow()).ready'), 0);
+    wait(0.01);
+    assert.equal(run('const ready = grainOutput(farmNow()); takeGrain(ready, farmNow())'), true);
+    assert.equal(run('takeGrain(ready, farmNow())'), false);
+    assert.equal(run('[farm.stock[8], farm.jobs.length, farm.coop.eggs].join()'), '2,1,2');
+    run('farm.stock[2] = 2; enqueue(2, farmNow())');
+    wait(1440);
+    assert.equal(run('takeGrain(grainOutput(farmNow()), farmNow())'), true);
+    assert.equal(run('[farm.stock[8], farm.stock[6], farm.coop, farm.jobs[0].i, farm.stock[10]].join()'), '3,5,0,2,0');
+});
+
+test('分麦按配货与建造留货，缺麦只收够用的田块，旧计划不能多扣', () => {
+    const {run} = simulation();
+    run("const t = farmNow(); farm.beds = emptyBeds(); farm.pinned = 1; farm.waybill = {day: today(t), keys:['v1', 'build0', 'feed']}");
+    assert.equal(run('grainDemand(t).reserve[1]'), 8);
+    assert.equal(run('const draft = grainPlan({bags:1, meal:-1}, t); draft.short[0].join()'), '1,7');
+    assert.equal(run('startGrain(draft, t)'), false);
+    assert.equal(run('const target = grainHarvest(draft,t); target.plots.length'), 7);
+    run('farm.cells[82].rich = true');
+    assert.equal(run('gatherGrain(draft, target, t)'), false);
+    assert.equal(run('const rich = grainHarvest(draft,t); rich.plots.length'), 6);
+    assert.equal(run('gatherGrain(draft, rich, t)'), true);
+    assert.equal(run('gatherGrain(draft, rich, t)'), false);
+    assert.equal(run('farm.stock[1]'), 10);
+    run("const plan = grainPlan(draft, t); farm.waybill.keys.push('flour')");
+    assert.equal(run('startGrain(plan, t)'), false);
+    assert.equal(run('farm.stock[1]'), 10);
+    assert.equal(run('farm.waybill.keys.pop(); startGrain(plan, t)'), true);
+    assert.equal(run('farm.stock[1]'), 8);
+});
+
+test('谷仓放养计入果树和堆肥，保护配货原料，跨日不推荐赶船练习', () => {
+    const {run, wait} = simulation(new Date(2026, 11, 12, 23, 55).getTime());
+    run('const t = farmNow(); const request = {bags: 1, meal: 1}');
+    assert.equal(run('grainPlan(request, t)'), null);
+    run("farm.cells[124] = {b: pastureId}; farm.pinned = 0; farm.hold = {day:today(t),tier:0}");
+    assert.equal(run('grainPlan(request, t).short.some(([id]) => id === 0)'), true);
+    run('farm.stock[0] = 10; farm.stock[1] = 12');
+    assert.equal(run('const plan = grainPlan(request, t); plan.late'), true);
+    assert.equal(run('plan.feeding.eggs'), 4);
+    assert.equal(run('startGrain(plan, t)'), true);
+    assert.equal(run('grainLesson(grainOutput(t), t, 15, true)'), null);
+    assert.equal(run('grainLesson(grainOutput(t), t, 15, false).flour'), 1);
+    wait(8);
+    run('const old = grainOutput(farmNow())');
+    wait(112);
+    assert.equal(run('takeGrain(old, farmNow())'), false);
+    assert.equal(run('takeGrain(grainOutput(farmNow()), farmNow())'), true);
+    assert.equal(run('[farm.stock[6],farm.fert,farm.stock[0]].join()'), '7,3,9');
+});
+
+test('谷仓为未排产的面包备料，已在磨坊和鸡舍中的产量不再重复分麦', () => {
+    const {run} = simulation();
+    run("const t = farmNow(); farm.level = 2; farm.orders = [8,5,0]; farm.pinned = 8; farm.stock[1] = 12");
+    assert.equal(run('grainChoice(t).bags'), 2);
+    run("farm.waybill = {day:today(t), keys:['v5','v0']}; enqueue(0,t)");
+    assert.equal(run('grainDemand(t).flour'), 2);
+    assert.equal(run('grainDemand(t).eggs'), 1);
+    assert.equal(run('startGrain(grainPlan(grainChoice(t),t),t)'), true);
+    assert.equal(run('grainDemand(t).eggs + grainDemand(t).flour'), 0);
+    run('farm.jobs = []; farm.stock[8] = 2; enqueue(1,t)');
+    assert.equal(run('grainDemand(t).flour'), 1);
+    assert.equal(run('grainDemand(t).eggs'), 0);
 });

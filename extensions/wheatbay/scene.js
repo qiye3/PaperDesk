@@ -1543,7 +1543,7 @@ function model(view) {
             (!document.hasFocus() && !dirty) ||
             (!dirty &&
                 (reduced || !$('#side').hidden || $('#waterworks').open || $('#bed-map').open || $('#cart').open ||
-                    $('#packing').open || $('#deck-transfer').open ||
+                    $('#packing').open || $('#granary').open || $('#deck-transfer').open ||
                     time - prev < (pointer ? 16 : 41)))
         ) {
             return;

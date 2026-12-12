@@ -76,6 +76,9 @@ function packingGapAction(quote, now) {
         return '';
     }
     const [id] = plan.missing[0];
+    if (id === 6 || id === 8) {
+        return btn('grain/open', '去分麦 ›');
+    }
     if (id === 7) {
         return btn('build', '去看蜂箱');
     }

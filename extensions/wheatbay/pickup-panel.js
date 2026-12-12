@@ -44,6 +44,7 @@ function pickupList(plan, now, order, keep) {
     }).join('');
     const missing = plan.missing.map(([id, count]) => {
         const action = id < minutes.length ? btn('pickup/sow/' + id, '补种')
+            : id === 6 || id === 8 ? btn('grain/open', '去分麦')
             : crafts.some(([, product]) => product === id) ? btn('gear', '去工坊') : rawSource(id);
         return `<div class="pickup-row"><span>${ico(id)}</span>
             <b>${cropNames[id]}还差 ${count} 份</b>${action}</div>`;

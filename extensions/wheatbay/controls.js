@@ -281,6 +281,10 @@ function handleAction(op) {
         packingAction(op);
         return;
     }
+    if ($('#granary').open || op === 'grain/open') {
+        grainAction(op);
+        return;
+    }
     if (garden || op.startsWith('garden/')) {
         gardenAction(op);
         return;
@@ -481,7 +485,7 @@ document.onkeydown = (e) => {
         }
         return;
     }
-    if ($('#planting').open || $('#cart').open || $('#packing').open) {
+    if ($('#planting').open || $('#cart').open || $('#packing').open || $('#granary').open) {
         return;
     }
     if (e.key === 'Escape') {
@@ -521,9 +525,9 @@ function paintAll(cropsOnly = false) {
     }
     sky = light(farmNow());
     previous = stateKey();
-    // 配货时只更新仓库、收货图和农时。等回到岛上，再一次性绘制最新的田地。
+    // 配货和分麦时只更新仓库、收货图和农时。等回到岛上，再一次性绘制最新的田地。
     const deferred = landscapePending;
-    landscapePending = Boolean(lens && $('#packing').open);
+    landscapePending = Boolean(lens && ($('#packing').open || $('#granary').open));
     if (landscapePending) {
         hud();
         return;
@@ -553,7 +557,11 @@ function refreshWall() {
     if ($('#remaining') && drill) {
         $('#remaining').textContent = Math.ceil((drill.deadline - t) / 1000);
     }
-    if (!drag && previous !== stateKey()) {
+    const changed = !drag && previous !== stateKey();
+    if (granary && $('#granary').open && (changed || t >= granary.nextLesson || farm.last !== Math.floor(t / MIN))) {
+        refreshGranary(t);
+    }
+    if (changed) {
         paintAll(true);
         if ($('#cart').open) {
             checkCart(t);

@@ -12,14 +12,14 @@ function restoreWorkshop() {
     });
 }
 
-function jobsAt(bench) {
-    return farm.jobs.filter((job) => job.bench === bench);
+function jobsAt(bench, queue = farm.jobs) {
+    return queue.filter((job) => job.bench === bench);
 }
 
-function nextOpening(now) {
+function nextOpening(now, queue = farm.jobs) {
     let earliest = null;
     for (const bench of benches.keys()) {
-        const jobs = jobsAt(bench);
+        const jobs = jobsAt(bench, queue);
         if (jobs.length === slotsPerBench) {
             continue;
         }

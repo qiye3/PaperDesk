@@ -22,7 +22,9 @@ function fieldRibbon(now) {
     stubble = freeStubble(stubble);
     const extra = stubble.length && farm.coins > 0 ?
         btn('row/open', ico('seed') + '再种一茬', 'sow-next') : '';
-    return cartButton(now, extra);
+    const grain = stubble.some((n) => farm.history[n] === 1) && farm.stock[1]
+        ? btn('grain/open', grainSack() + '分麦子') : '';
+    return cartButton(now, extra + grain);
 }
 
 function packTime(ms) {

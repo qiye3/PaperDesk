@@ -244,7 +244,8 @@ function workshopPanel(now) {
               )
             : '';
     const workshop = schedulePanel(now) + freightLink + '<h3>加工配方</h3>' + recipes;
-    return coopSummary(now) + workshop;
+    const granaryLink = btn('grain/open', grainSack() + '风车谷仓<span>磨面 · 喂鸡 ›</span>', 'packing-link');
+    return granaryLink + coopSummary(now) + workshop;
 }
 
 function projectPanel() {
