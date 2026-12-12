@@ -6,6 +6,15 @@
         root.PaperdeskMistakes = factory(root.PaperdeskCorrections, root.PaperdeskGrading);
     }
 })(globalThis, (corrections, grading) => {
+    const personal = [
+        {id: 'cause-no-idea', name: '没有思路'},
+        {id: 'cause-avoidance', name: '畏难跳过'},
+    ];
+    const inferred = new Map([
+        ['知识理解', 'cause-understanding'], ['计算错误', 'cause-calculation'],
+        ['审题偏差', 'cause-conditions'], ['时间分配', 'cause-timing'],
+        ['步骤不完整', 'cause-incomplete'], ['解题思路', 'cause-modeling'],
+    ]);
     const defaults = [
         {id: 'cause-understanding', name: '概念理解'},
         {id: 'cause-conditions', name: '条件遗漏'},
@@ -13,9 +22,36 @@
         {id: 'cause-calculation', name: '推导计算'},
         {id: 'cause-incomplete', name: '解答不完整'},
         {id: 'cause-timing', name: '时间分配'},
+        ...personal,
     ];
     const identity = (attemptId, questionId) => 'mistake:' + JSON.stringify([attemptId, questionId]);
-    const categories = state => state.mistakeCategories ?? defaults;
+    function categories(state) {
+        const list = state.mistakeCategories ?? defaults;
+        if (!Array.isArray(list) || state.mistakeCategoriesV2 || list === defaults) {
+            return list;
+        }
+        return [...list, ...personal.filter(extra => !list.some(item => item?.id === extra.id || item?.name === extra.name))];
+    }
+
+    function editableCategories(state) {
+        if (!state.mistakeCategories || !state.mistakeCategoriesV2) {
+            state.mistakeCategories = structuredClone(categories(state));
+            state.mistakeCategoriesV2 = true;
+        }
+    }
+
+    // 手动保存优先，包括主动选为未分类的记录。多选时只把失分计入首个分类。
+    function overrides(state) {
+        const names = new Map(categories(state).map(category => [category.id, category.name]));
+        // 默认分类沿用诊断中的名称，避免一次人工确认把同类失分拆成两行。
+        for (const [cause, id] of inferred) {
+            if (names.get(id) === defaults.find(item => item.id === id)?.name) {
+                names.set(id, cause);
+            }
+        }
+        return new Map((state.mistakes || []).filter(item => item.kind === 'attempt')
+            .map(item => [item.id, {cause: names.get(item.categoryIds[0]) || '待确认', evidence: item.note || '手动分类'}]));
+    }
     const correctionId = record => corrections.identity(record.attemptId, record.questionId);
 
     function attemptSource(state, attempt, question) {
@@ -35,6 +71,7 @@
         const completed = new Set((state.corrections || []).filter(record => record.completed).map(record => record.id));
         const questions = new Map([...state.questions, ...(state.trash || [])].map(question => [question.id, question]));
         const results = [];
+        const valid = new Set(categories(state).map(item => item.id));
         for (const attempt of state.attempts) {
             attempt.questions.forEach((question, index) => {
                 const id = identity(attempt.id, question.id);
@@ -44,6 +81,12 @@
                     return;
                 }
                 const metadata = record || attemptSource(state, attempt, question);
+                const diagnosis = attempt.questionGrades?.[question.id]?.diagnosis;
+                const suggested = inferred.get(diagnosis?.cause);
+                if (!record && valid.has(suggested)) {
+                    metadata.categoryIds = [suggested];
+                    metadata.automatic = true;
+                }
                 results.push({...metadata, question, attempt, index, completed: completed.has(correctionId(metadata))});
             });
         }
@@ -99,7 +142,7 @@
 
     function save(state, target, categoryIds, note, uid, now = new Date().toISOString()) {
         const selected = validateSelection(state, categoryIds);
-        state.mistakeCategories ??= structuredClone(defaults);
+        editableCategories(state);
         state.mistakes ??= [];
         let record = state.mistakes.find(item => item.id === target.recordId);
         if (!record && target.kind === 'attempt') {
@@ -137,7 +180,7 @@
 
     function addCategory(state, name, uid) {
         const value = categoryName(state, name);
-        state.mistakeCategories ??= structuredClone(defaults);
+        editableCategories(state);
         const category = {id: uid('cause'), name: value};
         state.mistakeCategories.push(category);
         return category;
@@ -145,7 +188,7 @@
 
     function renameCategory(state, id, name) {
         const value = categoryName(state, name, id);
-        state.mistakeCategories ??= structuredClone(defaults);
+        editableCategories(state);
         state.mistakeCategories.find(category => category.id === id).name = value;
     }
 
@@ -153,7 +196,7 @@
         if (destination === id || destination && !categories(state).some(category => category.id === destination)) {
             throw Error('请选择其他目标分类');
         }
-        state.mistakeCategories ??= structuredClone(defaults);
+        editableCategories(state);
         state.mistakeCategories = state.mistakeCategories.filter(category => category.id !== id);
         for (const record of state.mistakes || []) {
             record.categoryIds = [...new Set(record.categoryIds.flatMap(categoryId => {
@@ -206,6 +249,12 @@
     }
 
     function validate(state) {
+        const progress = state.settings?.reviewProgress;
+        if (progress !== undefined && (!progress || typeof progress !== 'object' || Array.isArray(progress)
+            || Object.values(progress).some(item => !Number.isInteger(item?.stage) || item.stage < 0 || item.stage > 5
+                || typeof item.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.date)))) {
+            throw Error('复习日期或进度无效');
+        }
         const taxonomy = categories(state);
         if (!Array.isArray(taxonomy)) {
             throw Error('错因分类须为数组');
@@ -240,5 +289,5 @@
         }
     }
 
-    return {categories, identity, correctionId, entries, forQuestion, save, addCategory, renameCategory, removeCategory, removeRecord, filter, validate};
+    return {categories, overrides, identity, correctionId, entries, forQuestion, save, addCategory, renameCategory, removeCategory, removeRecord, filter, validate};
 });

@@ -1,6 +1,6 @@
 /* 错因列表和分类；保存分类时只刷新入口，保留正在编辑的订正节点。 */
 window.PaperdeskMistakesUI = {
-    create({getState, getPage, mutate, render, header, openModal, closeModal, toast, esc, ic, uid, viewAttempt, viewManual, viewQuestionHistory}) {
+    create({getState, getPage, mutate, mutateSettings, mdHTML, render, header, openModal, closeModal, toast, esc, ic, uid, viewAttempt, viewManual, viewQuestionHistory}) {
         const model = PaperdeskMistakes;
         let conditions = {category: 'all', progress: 'pending', source: 'all', query: '', from: '', to: ''};
         let listPage = 0;
@@ -18,7 +18,7 @@ window.PaperdeskMistakesUI = {
 
         function categoryChips(record) {
             const names = new Map(model.categories(getState()).map(category => [category.id, category.name]));
-            return record.categoryIds.map(id => `<span class="mistake-chip">${esc(names.get(id))}</span>`).join('')
+            return record.categoryIds.map(id => `<span class="mistake-chip">${record.automatic ? 'AI · ' : ''}${esc(names.get(id))}</span>`).join('')
                 || '<span class="smallmuted">未分类</span>';
         }
 
@@ -83,7 +83,10 @@ window.PaperdeskMistakesUI = {
             }
             const selected = new Set(record?.categoryIds || []);
             const checkboxes = model.categories(getState()).map(category => `<label class="mistake-category-choice"><input type="checkbox" value="${esc(category.id)}" ${selected.has(category.id) ? 'checked' : ''}>${esc(category.name)}</label>`).join('');
-            openModal('记录错因', `<div class="mistake-category-options">${checkboxes}</div>
+            const suggestion = record?.automatic ? record.attempt.questionGrades[record.questionId].diagnosis : null;
+            const hint = suggestion ? `<p class="smallmuted">AI 建议 · ${esc(suggestion.evidence)}</p>` : '';
+            openModal('记录错因', `${hint}<div class="mistake-category-options">${checkboxes}</div>
+                <p class="smallmuted">可多选，失分统计计入列表中首个选中的分类。没有思路和畏难跳过仅由你确认。</p>
                 <label class="field"><span>具体错误（可选）</span><textarea id="mistakeNote" rows="3" placeholder="例如：使用定理前没有检查适用条件">${esc(record?.note || '')}</textarea></label>
                 ${record && (getState().mistakes || []).some(item => item.id === record.id) ? `<button class="btn small danger" data-mistake-delete>${record.kind === 'manual' ? '删除这条记录' : '清除错因'}</button>` : ''}`, () => {
                 const categoryIds = [...document.querySelectorAll('.mistake-category-options input:checked')].map(input => input.value);
@@ -156,9 +159,71 @@ window.PaperdeskMistakesUI = {
                 ${ic(category.id === 'all' ? 'flag' : 'folder')}<span class="folder-name">${esc(category.name)}</span><span class="count">${counts.get(category.id) || 0}</span></button>`).join('');
         }
 
+        function reviewButton() {
+            const {items, done, next} = PaperdeskReview.queue(getState(), undefined, entries());
+            const label = items.length ? '今日复习 · ' + items.length + ' 题' : done ? '今日复习已完成' : '今日暂无复习';
+            const hint = !items.length && next ? '下次复习 ' + next : '每天最多 5 题，优先复习反复出错的基础题';
+            return `<button class="btn" data-review-due title="${esc(hint)}" ${items.length ? '' : 'disabled'}>${ic('clock')}${label}</button>`;
+        }
+
+        function reviewQuestion(question) {
+            const options = (question.options || []).map((option, index) =>
+                `<div class="daily-option"><span>${String.fromCharCode(65 + index)}.</span><div>${mdHTML(option)}</div></div>`).join('');
+            return mdHTML(question.stem || '') + options + (question.subquestions || []).map(reviewQuestion).join('');
+        }
+
+        function openReview() {
+            const state = getState();
+            const {items, done} = PaperdeskReview.queue(state, undefined, entries());
+            if (!items.length || state.active) {
+                return;
+            }
+            const {record, repeats} = items[0];
+            const {question, attempt} = record;
+            const grade = attempt?.questionGrades?.[question.id];
+            const correction = PaperdeskCorrections.get(state, record.attemptId, record.questionId);
+            const notes = [
+                ['我的错因', record.note], ['我的订正', correction?.content],
+                ['参考答案', question.solution], ['解题提示', question.explain],
+                ['批改意见', grade?.comment], ['下次注意', grade?.diagnosis?.advice],
+            ].filter(([, text]) => text);
+            const feedback = notes.map(([label, text]) =>
+                `<h4>${label}</h4><div class="doc">${mdHTML(text)}</div>`).join('');
+            openModal('今日复习 · ' + (done + 1) + ' / ' + (done + items.length), `
+                <div class="spaced-review">
+                    <div class="smallmuted">${esc(record.date)} · ${esc(record.title)} · 累计 ${repeats} 次错误记录</div>
+                    <h3>${esc(question.title)}</h3><div class="doc">${reviewQuestion(question)}</div>
+                    <p class="smallmuted">先回想关键步骤，再展开核对。自评只调整复习日期，不改变原成绩。</p>
+                    <details><summary>核对思路与错因</summary>
+                        <div class="mistake-row-categories">${categoryChips(record)}</div>
+                        ${feedback || '<p>暂无参考答案，请按自己的掌握情况自评。</p>'}
+                        <div class="actions">
+                            <button class="btn" data-memory="again">还不熟 · 明天再看</button>
+                            <button class="btn primary" data-memory="remember">记住了</button>
+                        </div>
+                    </details>
+                    <p class="smallmuted">复习间隔为 1、3、7、14、30 天。今天最多复习 5 题，随时可以退出。</p>
+                </div>`, null, '', true);
+            document.getElementById('modalCancel').textContent = '稍后继续';
+            for (const button of document.querySelectorAll('[data-memory]')) {
+                button.onclick = () => {
+                    let nextDate;
+                    if (!mutateSettings(next => {
+                        nextDate = PaperdeskReview.rate(next, record.id, button.dataset.memory === 'remember');
+                    })) {
+                        return;
+                    }
+                    closeModal();
+                    render();
+                    toast(nextDate ? '本题下次复习 · ' + nextDate : '本题已完成全部复习');
+                    openReview();
+                };
+            }
+        }
+
         function pageHTML() {
             const optionHTML = (options, value) => options.map(([id, label]) => `<option value="${esc(id)}" ${id === value ? 'selected' : ''}>${esc(label)}</option>`).join('');
-            return header('错因', '', '') + `<div class="mistakes-workspace">
+            return header('错因', '', reviewButton()) + `<div class="mistakes-workspace">
                 <aside id="mistakeCategoriesPane" class="mistake-categories" aria-label="错因分类"><div class="navlabel">错误分类</div><div id="mistakeCategoryList">${categoriesHTML()}</div></aside>
                 <section class="mistakes-main"><div class="mistake-filters">
                     <div class="search"><span>${ic('search')}</span><input id="mistakeQuery" value="${esc(conditions.query)}" placeholder="搜索题目或具体错误" aria-label="搜索错因记录"></div>
@@ -255,6 +320,7 @@ window.PaperdeskMistakesUI = {
 
         function bind() {
             const root = document.querySelector('.mistakes-workspace');
+            document.querySelector('[data-review-due]').onclick = openReview;
             root.querySelector('#mistakeQuery').oninput = event => {
                 conditions.query = event.target.value;
                 listPage = 0;

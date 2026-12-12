@@ -25,7 +25,7 @@ window.PaperdeskAnalyticsUI = function ({getState, esc, opts, btn, render, heade
             return `<section class="panel daily-plan"><div><h3>今日推荐已完成</h3><p>${esc(done.title)}</p></div>
                 ${btn('查看复盘', 'history', 'viewHistory:' + esc(done.id))}</section>`;
         }
-        const key = 'paperdesk-recommendation-v1';
+        const key = 'paperdesk-recommendation-v2';
         if (plan?.recommendedDate !== date) {
             try {
                 const stored = JSON.parse(localStorage.getItem(key));
@@ -42,7 +42,7 @@ window.PaperdeskAnalyticsUI = function ({getState, esc, opts, btn, render, heade
                 }
             }
         }
-        const title = plan.kind === 'calc' ? '计算速练' : (plan.level || '') + '限时抢分 · ' + plan.pressure;
+        const title = plan.kind === 'calc' ? '计算速练' : (plan.level || '') + '限时抢分 · 只抽新题';
         const consent = plan.kind === 'rush' && window.paperdesk?.gradingModels
             ? '<label class="daily-consent" title="提交题目、参考答案、正式作答和附件、计时与回访摘要至 Codex，消耗登录额度"><input type="checkbox" id="recommendAI">交卷后自动批改</label>' : '';
         return `<section class="panel daily-plan"><div><h3>今日推荐 · ${esc(plan.minutes)} 分钟${esc(title)}</h3>
@@ -90,7 +90,7 @@ window.PaperdeskAnalyticsUI = function ({getState, esc, opts, btn, render, heade
         }
         const filters = `<select id="analysisDays" class="select" aria-label="时间范围">${opts([[7, '最近 7 天'], [30, '最近 30 天'], [0, '全部时间']], days)}</select>
             <select id="analysisFolder" class="select" aria-label="知识目录">${opts([['', '全部目录'], ...[...paths].sort().map(p => [p, p])], folder)}</select>`;
-        const {metrics, sessions, losses} = model.summarize(model.history(state, days), folder);
+        const {metrics, sessions, losses} = model.summarize(model.history(state, days), folder, state);
         const cards = Object.entries(labels).map(([key, label]) => {
             const [n, d] = metrics[key];
             const sample = key === 'score' ? d / 100 + ' 场完整评分'

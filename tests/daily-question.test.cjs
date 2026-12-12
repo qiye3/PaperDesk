@@ -54,7 +54,7 @@ test('目录包含子目录，难度和新题/复习偏好生效，范围为空�
     assert.equal(daily.choose(state, '2026-12-05'), null);
 });
 
-test('避开近期作答和每日分配的题目，新题优先并定期穿插复习', () => {
+test('未做过的题始终优先，不因连续练习而强制复习', () => {
     const state = fixture();
     const question = protocol.expand([state.questions[0]])[0];
     state.attempts.push({id: 'recent', practice: true, title: '练习', questions: [question], start: new Date(2026, 11, 2).getTime()});
@@ -62,7 +62,9 @@ test('避开近期作答和每日分配的题目，新题优先并定期穿插�
     daily.get(state, '2026-12-03').attemptId = 'day-1';
     daily.choose(state, '2026-12-04', () => 0).attemptId = 'day-2';
     const third = daily.choose(state, '2026-12-05', () => 0);
-    assert.equal(third.questionId, 'review');
+    assert.equal(third.questionId, 'new-b');
+    state.attempts.push({id: 'second', practice: true, questions: [state.questions[1]], start: 1});
+    assert.equal(daily.choose(state, '2026-12-06', () => 0).questionId, 'review');
 });
 
 test('已收录题目按来源关联作答和评分，复习不混入别的试卷同名题号', () => {

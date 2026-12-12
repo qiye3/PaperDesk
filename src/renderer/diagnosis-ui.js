@@ -1,6 +1,8 @@
 /* 只在打开复盘弹窗时生成统计，不为每次输入重新计算整卷。 */
-window.PaperdeskDiagnosisUI = function (attempt, esc, mdHTML) {
-    const {rows, phases, groups} = PaperdeskDiagnosis.analyze(attempt);
+window.PaperdeskDiagnosisUI = function (attempt, esc, mdHTML, state) {
+    const overrides = PaperdeskMistakes.overrides(state);
+    const {rows, phases, groups} = PaperdeskDiagnosis.analyze(attempt, id =>
+        overrides.get(PaperdeskMistakes.identity(attempt.id, id)));
     const number = value => Math.round(value * 100) / 100;
     function time(seconds) {
         if (!Number.isFinite(seconds)) {

@@ -7,7 +7,7 @@
         root.PaperdeskDiagnosis = api;
     }
 })(globalThis, () => {
-    const causes = ['知识理解', '计算错误', '审题偏差', '时间分配', '步骤不完整', '待确认'];
+    const causes = ['知识理解', '计算错误', '审题偏差', '时间分配', '步骤不完整', '解题思路', '待确认'];
 
     function timing(attempt, index) {
         const row = attempt.behavior?.rows?.[index];
@@ -22,7 +22,7 @@
         };
     }
 
-    function analyze(attempt) {
+    function analyze(attempt, override = () => null) {
         const elapsed = attempt.elapsed;
         const boundary = attempt.minutes * 60 * 0.8;
         const phases = [Math.min(elapsed, boundary), Math.max(0, elapsed - boundary)].map(seconds =>
@@ -48,8 +48,9 @@
             }
             const loss = scored ? question.score - grade.score : null;
             if (loss > 0) {
-                const diagnosis = grade.diagnosis;
-                const cause = causes.includes(diagnosis?.cause) ? diagnosis.cause : '待确认';
+                const manual = override(question.id);
+                const diagnosis = manual || grade.diagnosis;
+                const cause = manual?.cause || (causes.includes(diagnosis?.cause) ? diagnosis.cause : '待确认');
                 const group = groups.get(cause) || {cause, loss: 0, items: []};
                 group.loss += loss;
                 group.items.push({index, loss, evidence: diagnosis?.evidence, advice: diagnosis?.advice});

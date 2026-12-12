@@ -2008,3 +2008,9 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
     .analysis-page .metric-grid {grid-template-columns: repeat(2, minmax(0, 1fr))}
     .daily-plan {flex-wrap: wrap}
 }
+
+.spaced-review details {border-top: 1px solid var(--line); padding: 14px 0}
+.spaced-review summary {color: var(--accent); font-weight: 600; cursor: pointer}
+.spaced-review h4 {margin: 16px 0 6px}
+.spaced-review .actions {margin: 16px 0; justify-content: flex-end}
+.spaced-review .mistake-row-categories {margin-top: 12px}

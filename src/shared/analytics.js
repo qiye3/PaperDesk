@@ -1,11 +1,11 @@
 // 从原始场次按需汇总。未评分、未计时和无法判断是否空白的题目不补零。
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) {
-        module.exports = factory(require('./daily-question.js'));
+        module.exports = factory(require('./daily-question.js'), require('./mistakes.js'));
     } else {
-        root.PaperdeskAnalytics = factory(root.PaperdeskDaily);
+        root.PaperdeskAnalytics = factory(root.PaperdeskDaily, root.PaperdeskMistakes);
     }
-})(globalThis, daily => {
+})(globalThis, (daily, mistakes) => {
     function dateOf(attempt) {
         if (attempt.date) {
             return attempt.date;
@@ -26,7 +26,8 @@
             .sort((a, b) => dateOf(b).localeCompare(dateOf(a)) || (b.start || 0) - (a.start || 0));
     }
 
-    function summarize(attempts, folder = '') {
+    function summarize(attempts, folder = '', state = {}) {
+        const overrides = mistakes.overrides(state);
         const metrics = {
             score: [0, 0], basic: [0, 0], calculation: [0, 0],
             efficiency: [0, 0], blank: [0, 0], over: [0, 0],
@@ -75,7 +76,8 @@
                     metrics.basic[0] += full;
                 }
                 if (grade.score < question.score) {
-                    const cause = grade.diagnosis?.cause || '待确认';
+                    const manual = overrides.get(mistakes.identity(attempt.id, question.id));
+                    const cause = manual?.cause || grade.diagnosis?.cause || '待确认';
                     losses.set(cause, (losses.get(cause) || 0) + question.score - grade.score);
                     calculationErrors += Number(cause === '计算错误');
                 }
@@ -110,16 +112,19 @@
 
     function recommend(state, date) {
         const recent = history(state).slice(0, 5);
-        const {metrics, calculationErrors} = summarize(recent);
+        const {metrics, calculationErrors} = summarize(recent, '', state);
         const {basic, calculation, blank, over, score} = metrics;
-        const plan = {recommendedDate: date, kind: 'rush', minutes: 15, pressure: '标准', level: '', strategy: '随机'};
-        const available = state.questions.filter(q => !q.deletedAt && q.minutes > 0);
+        const plan = {recommendedDate: date, kind: 'rush', minutes: 15, pressure: '标准', level: '', strategy: '优先未做'};
+        const practiced = daily.practiceHistory({...state, papers: state.papers || []});
+        const dailyId = daily.get(state, date)?.questionId;
+        const available = state.questions.filter(q => !q.deletedAt && q.minutes > 0 && q.id !== dailyId
+            && daily.isNew(q, daily.latestPractice(q, practiced)));
         const hasBasic = available.some(q => q.level > 0 && q.level <= 2 && q.minutes <= 15);
         const prefix = '最近 ' + recent.length + ' 场，';
         if (!available.length || calculationErrors >= 3 || (calculation[1] >= 5 && calculation[0] < calculation[1] * 0.8)) {
             plan.kind = 'calc';
             plan.minutes = 5;
-            plan.reason = !available.length ? '无需选题，先做一轮热身。' : calculationErrors >= 3
+            plan.reason = !available.length ? '暂无其他新题，换一组新生成的计算题。' : calculationErrors >= 3
                 ? prefix + calculationErrors + ' 题因计算失分。'
                 : prefix + '速练答对 ' + calculation[0] + ' / ' + calculation[1] + ' 题。';
             plan.goal = '先稳住准确率，提交前核对符号和数量级。';

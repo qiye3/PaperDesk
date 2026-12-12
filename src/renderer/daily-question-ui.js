@@ -99,7 +99,7 @@ window.PaperdeskDailyUI = {
             const options = (rows, value) => rows.map(([id, label]) => `<option value="${id}" ${id === value ? 'selected' : ''}>${label}</option>`).join('');
             openModal('每日一题设置', `<label class="field"><span>知识目录</span>${folderPickerHTML('dailyFolder', settings.folder === 'all' ? '' : settings.folder, {allowRoot: true, canCreate: false, rootLabel: '全部题库'})}</label>
                 <label class="field"><span>难度</span><select id="dailyLevel">${options([['all', '全部难度'], ...[1, 2, 3, 4, 5].map(level => [String(level), 'L' + level])], settings.level)}</select></label>
-                <label class="field"><span>选题偏好</span><select id="dailyMode">${options([['mixed', '新题为主，穿插复习'], ['new', '只选未做过的'], ['review', '复习未掌握和错题']], settings.mode)}</select></label>
+                <label class="field"><span>选题偏好</span><select id="dailyMode">${options([['mixed', '新题优先，无新题时复习'], ['new', '只选未做过的'], ['review', '复习未掌握和错题']], settings.mode)}</select></label>
                 ${settingsHTML()}
                 <p class="smallmuted">今日题目一经选定就会固定。选题偏好从下次抽题起生效。</p>`, () => {
                 const selected = {

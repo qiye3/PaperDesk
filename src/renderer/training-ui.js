@@ -4,7 +4,7 @@ window.PaperdeskTrainingUI = (() => {
     const defaults = {
         calc: {minutes: 5, topic: '', difficulty: '', instant: false},
         rush: {
-            minutes: 15, pressure: '紧张', strategy: '随机', folder: '', tag: '', level: '',
+            minutes: 15, pressure: '紧张', strategy: '优先未做', folder: '', tag: '', level: '',
             defaultMode: 'electronic', elapsed: true, remind: true, suggest: true,
         },
     };
@@ -118,6 +118,10 @@ window.PaperdeskTrainingUI = (() => {
                 beginExam([model.calculation(rules, 0)], '计算速练 · ' + (rules.topic || '混合计算') + ' · ' + (rules.difficulty || '混合难度'),
                     rules.minutes, false, false, null, false, '', rules);
                 return;
+            }
+            if (recommendation) {
+                rules.newOnly = true;
+                rules.strategy = '优先未做';
             }
             rules.autoGrade = rules.autoGrade ? PaperdeskAI.preferences(getState()) : null;
             let draw = model.draw(getState(), rules);

@@ -46,6 +46,11 @@
                 remember(JSON.stringify([source.paperKey, source.sourceQuestionId, source.partId]), at, wrong);
             }
         }
+        for (const record of state.mistakes || []) {
+            if (record.kind === 'manual' && record.libraryQuestionId) {
+                remember('library:' + record.libraryQuestionId, Date.parse(record.createdAt) || 0, true);
+            }
+        }
         return history;
     }
 
@@ -64,6 +69,10 @@
         return {at: practiced[0].at, wrong: practiced.some(record => record.at === practiced[0].at && record.wrong)};
     }
 
+    function isNew(question, previous) {
+        return !previous && (!question.status || question.status === '未练习');
+    }
+
     function candidates(state, date) {
         const settings = config(state);
         const history = practiceHistory(state);
@@ -79,7 +88,7 @@
             }
             const previous = latestPractice(question, history);
             const review = previous?.wrong || ['未掌握', '部分掌握', '值得重做'].includes(question.status);
-            if (settings.mode === 'new' && previous || settings.mode === 'review' && !review) {
+            if (settings.mode === 'new' && !isNew(question, previous) || settings.mode === 'review' && !review) {
                 continue;
             }
             pool.push({question, previous, review, recent: recentIds.has(question.id) || Boolean(previous && previous.at >= recentStart.getTime())});
@@ -93,21 +102,11 @@
             return existing;
         }
         const pool = candidates(state, date);
-        const fresh = pool.filter(candidate => !candidate.recent);
-        const available = fresh.length ? fresh : pool;
-        const startedDays = (state.dailyQuestions || []).filter(record => record.date < date && record.attemptId).length;
-        const reviewTurn = startedDays % 3 === 2;
-        const rank = candidate => {
-            if (reviewTurn && candidate.review) {
-                return 0;
-            }
-            if (!candidate.previous) {
-                return 1;
-            }
-            return candidate.review ? 2 : 3;
-        };
-        const bestRank = Math.min(...available.map(rank));
-        const preferred = available.filter(candidate => rank(candidate) === bestRank);
+        // 只有当前范围没有新题时，混合模式才回退到旧题。
+        const unseen = pool.filter(item => isNew(item.question, item.previous));
+        const available = unseen.length ? unseen : pool;
+        const fresh = available.filter(item => !item.recent);
+        const preferred = fresh.length ? fresh : available;
         if (!preferred.length) {
             return null;
         }
@@ -149,5 +148,5 @@
         }
     }
 
-    return {localDate, config, get, attemptFor, practiceHistory, latestPractice, candidates, choose, validate};
+    return {localDate, config, get, attemptFor, practiceHistory, latestPractice, isNew, candidates, choose, validate};
 });

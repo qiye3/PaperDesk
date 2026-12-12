@@ -42,6 +42,8 @@ test('长短卷等权、无时长导入卷和未批题不拉低成绩，纸笔�
 
 test('推荐按表现调整，题库为空仍能直接速练', () => {
     const state = {questions: sample().questions, attempts: [sample(), sample()]};
+    assert.equal(recommend(state, 'today').kind, 'calc');
+    state.questions.push({id: 'new', minutes: 3, level: 1});
     assert.equal(recommend(state, 'today').minutes, 10);
     state.attempts = [sample({training: {kind: 'calc'}}), sample({training: {kind: 'calc'}}), sample({training: {kind: 'calc'}})];
     assert.equal(recommend(state, 'today').kind, 'calc');

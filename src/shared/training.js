@@ -24,12 +24,14 @@
     }
 
     function draw(state, rules, random = Math.random) {
-        const history = rules.strategy === '随机' ? null : daily.practiceHistory(state);
+        const history = rules.strategy === '随机' && !rules.newOnly ? null : daily.practiceHistory(state);
+        const dailyId = rules.newOnly ? daily.get(state, daily.localDate())?.questionId : null;
         const pool = state.questions.filter(question => eligible(question, rules)).map(question => {
             const previous = history && daily.latestPractice(question, history);
-            const preferred = rules.strategy === '优先错题' ? previous?.wrong : !previous;
-            return {question, rank: random() + (preferred ? 0 : 1)};
-        });
+            const unseen = daily.isNew(question, previous);
+            const preferred = !history || (rules.strategy === '优先错题' ? previous?.wrong : unseen);
+            return {question, unseen, rank: random() + (preferred ? 0 : 1)};
+        }).filter(item => !rules.newOnly || (item.unseen && item.question.id !== dailyId));
         pool.sort((left, right) => left.rank - right.rank);
         const target = rules.minutes * pressure[rules.pressure];
         const questions = [];

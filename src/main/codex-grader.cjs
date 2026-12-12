@@ -107,7 +107,7 @@ async function prepare(attempt, directory, signal, {historical = false} = {}) {
         '缺少应有的纸笔附件、图片难以辨认或证据不足时 score 填 null，在 comment 说明待核实之处，不能猜测。',
         'comment 用中文 Markdown 说明评分依据、错误位置和正确做法。report 简要总结共性错因和下次训练建议，不自行汇总总分。',
         '先按正式答案判分，耗时、跳题、回访均不影响分数。满分 cause 为无失分，evidence 和 advice 留空。',
-        '每道失分题只选一个最有证据的主因。evidence 用一句话指出答案中的具体依据，advice 给出下一场可执行的一个动作。',
+        '每道失分题只选一个最有证据的主因。方法选择或建模有误归为解题思路。evidence 用一句话指出答案中的具体依据，advice 给出下一场可执行的一个动作。',
         '空白、未评分或原因证据不足选待确认。不能仅凭耗时或空白推测知识不足、逃避、会做或时间不够。不得从纸笔题无电子输入推断未作答。',
         'timing 单位秒，扣除暂停。firstAt 首次选中时刻，firstStay 首次停留，seconds 累计选中时间（可能包含离开窗口），returns 回访次数，skipAfter 首次空答切走时已停留秒数。firstInput、lastEdit 为首次电子输入和末次编辑时刻。null 表示无记录。',
         'report 结合题号、实际得分与节奏，指出最值得调整的一处并给出下场的时间安排。缺少记录时不推测。',
