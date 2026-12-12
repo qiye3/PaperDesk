@@ -1933,7 +1933,7 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
     gap: 14px;
     margin-bottom: 18px;
 }
-.quick-card > div, .speed-body .actions {
+.quick-card > div {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -1947,60 +1947,71 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
 #trainingOptions .field { min-width: 0; }
 #overTime { color: var(--red); }
 .speed-shell .examtop strong { margin-right: auto; }
+.exam-shell.speed-shell { height: 100dvh; min-height: 0; }
 .speed-body {
-    display: grid;
-    place-items: center;
-    overflow: auto;
-    padding: 24px;
-    grid-row: 3 / -1;
     flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 3vh 5vw;
+    align-items: center;
+    justify-content: center;
+    gap: 3vh;
 }
-.speed-body .panel {
-    text-align: center;
-    padding: clamp(20px, 4vh, 42px) 32px;
-    width: min(720px, 100%);
-    min-width: 0;
+.speed-zoom {
+    display: flex;
+    align-items: stretch;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font-variant-numeric: tabular-nums;
 }
-.speed-topic {
-    display: inline-block;
-    padding: 4px 16px;
-    background: var(--accent-bg);
-    color: var(--accent);
-    border-radius: 20px;
-    font-weight: 600;
-    font-size: 15px;
-}
-.speed-given {
-    font-size: clamp(19px, 2.3vw, 26px);
-    color: var(--sub);
-    margin-top: 22px;
-}
-.speed-formula {
-    margin: clamp(20px, 4vh, 40px) 0;
-    font-size: clamp(38px, 5vw, 56px);
+.speed-zoom button { padding: 4px 10px; font-size: 17px; }
+.speed-zoom button:hover { background: var(--accent-bg); }
+#speedReset { width: 58px; font-size: 13px; }
+.speed-given, .speed-formula {
+    width: min(100%, calc(54vw * var(--speed-scale)));
+    min-height: 0;
     color: var(--text);
 }
-.speed-given + .speed-formula { font-size: clamp(32px, 4vw, 44px); margin-top: 14px; }
-.speed-body .formula-block, .speed-body mjx-container[jax="SVG"][display="true"] {
-    font-size: inherit;
+.speed-given { height: calc(6vh * var(--speed-scale)); color: var(--sub); }
+.speed-formula { height: calc(28vh * var(--speed-scale)); }
+.speed-given + .speed-formula { height: calc(12vh * var(--speed-scale)); }
+/* MathJax 的 SVG 通过 viewBox 等比缩放，尺寸直接跟随答题区。 */
+.speed-body .formula-block,
+.speed-body mjx-container[jax="SVG"][display="true"],
+.speed-body mjx-container svg {
+    display: block;
+    width: 100%;
+    height: 100%;
     margin: 0;
     padding: 0;
+    overflow: visible;
 }
-.speed-body .input {
+.speed-response {
+    border-top: 1px solid var(--line);
+    padding: clamp(12px, 2.5vh, 28px) 4vw;
     text-align: center;
-    font-size: 24px;
-    height: 56px;
-    border-radius: 10px;
-    border: 1px solid var(--line);
     background: var(--bg);
 }
-.speed-body .input::placeholder { font-size: 16px; color: var(--muted); }
-.speed-body .input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
-.speed-body .actions, .speed-body .input { width: min(380px, 100%); margin: 0 auto 16px; }
-.speed-body .actions .btn { height: 42px; justify-content: center; flex: 1; font-size: 15px; }
-.speed-body .actions .primary { flex: 2; }
-.speed-body kbd { border: 1px solid currentColor; padding: 0 5px; font-size: 12px; line-height: 18px; border-radius: 4px; }
-.speed-body .smallmuted { margin-bottom: 0; }
+.speed-response .actions {
+    display: flex;
+    gap: 16px;
+    justify-content: center;
+    margin-bottom: 10px;
+}
+.speed-response .input {
+    width: min(42vw, 560px);
+    height: 56px;
+    text-align: center;
+    font-size: 26px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+}
+.speed-response .input::placeholder { font-size: 18px; color: var(--muted); }
+.speed-response .input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+.speed-response .btn { height: 56px; justify-content: center; font-size: 16px; padding: 0 24px; }
+.speed-response kbd { border: 1px solid currentColor; padding: 0 5px; font-size: 12px; line-height: 18px; border-radius: 4px; }
 .choice .option-content { min-width: 0; overflow-wrap: anywhere; }
 .choice .option-content > :first-child { margin-top: 0; }
 .choice .option-content > :last-child { margin-bottom: 0; }

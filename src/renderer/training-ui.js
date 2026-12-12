@@ -109,7 +109,7 @@ window.PaperdeskTrainingUI = (() => {
             if (kind === 'calc') {
                 rules.seed = crypto.getRandomValues(new Uint32Array(1))[0];
                 beginExam([model.calculation(rules, 0)], '计算速练 · ' + (rules.topic || '混合计算'),
-                    rules.minutes, false, false, null, false, '', rules);
+                    rules.minutes, false, false, null, true, '', rules);
                 return;
             }
             const draw = model.draw(getState(), rules);
@@ -245,26 +245,61 @@ window.PaperdeskTrainingUI = (() => {
             return `${given}<div class="speed-formula">${formula(expression, true)}</div>`;
         }
 
+        function bindFormulaZoom(input) {
+            const key = 'paperdesk-speed-zoom';
+            const smaller = find('#speedSmaller');
+            const bigger = find('#speedBigger');
+            const reset = find('#speedReset');
+            let percent = Number(localStorage.getItem(key) || 100);
+
+            function applyZoom() {
+                find('.speed-body').style.setProperty('--speed-scale', percent / 100);
+                reset.textContent = percent + '%';
+                smaller.disabled = percent <= 40;
+                bigger.disabled = percent >= 200;
+            }
+
+            function chooseZoom(value) {
+                percent = value;
+                applyZoom();
+                localStorage.setItem(key, String(percent));
+                input.focus();
+            }
+
+            smaller.onclick = () => chooseZoom(percent - 10);
+            bigger.onclick = () => chooseZoom(percent + 10);
+            reset.onclick = () => chooseZoom(100);
+            applyZoom();
+        }
+
         function renderSpeed() {
             const attempt = getExam();
             const question = attempt.questions[attempt.index];
             find('#app').innerHTML = `<div class="exam-shell speed-shell">
                 <div class="titlebar"><div class="windowtitle">PaperDesk · 计算速练</div></div>
-                <div class="examtop"><strong>计算速练 · 第 ${attempt.index + 1} 题</strong>
+                <div class="examtop"><strong>计算速练 · ${esc(question.title)} · 第 ${attempt.index + 1} 题</strong>
+                    <div class="speed-zoom" role="group" aria-label="题目大小">
+                        <button id="speedSmaller" title="缩小题目" aria-label="缩小题目">−</button>
+                        <button id="speedReset" title="恢复默认大小"></button>
+                        <button id="speedBigger" title="放大题目" aria-label="放大题目">+</button>
+                    </div>
                     <span id="savedText">自动保存</span>
                     <button id="saveRecovery" class="btn small hidden" data-a="retrySave">重试保存</button>
                     <button id="exportRecoveryExam" class="btn small hidden" data-a="exportRecovery">导出恢复稿</button>
                     <span class="timer" id="examTimer">${fmtTime((attempt.deadline - examNow()) / 1000)}</span>
+                    ${btn('切换全屏', 'expand', 'fullScreen', 'small')}
                     ${btn('交卷', 'check', 'submitExam')}</div>
-                <main class="speed-body"><div class="panel">
-                    <div class="speed-topic">${esc(question.title)}</div>
-                    ${speedFormula(question)}
-                    <input class="input" id="speedInput" maxlength="128" autocomplete="off" aria-label="计算结果" placeholder="输入答案">
-                    <div class="actions"><button class="btn" id="speedSkip">跳过</button>
-                        <button class="btn primary" id="speedNext">提交并下一题 <kbd>Enter</kbd></button></div>
-                    <p class="smallmuted">支持小数、分数和四则运算 · 跳过计零分</p>
-                </div></main></div>`;
+                <main class="speed-body">${speedFormula(question)}</main>
+                <footer class="speed-response">
+                    <div class="actions">
+                        <button class="btn" id="speedSkip">跳过</button>
+                        <input class="input" id="speedInput" maxlength="128" autocomplete="off" aria-label="计算结果" placeholder="输入答案">
+                        <button class="btn primary" id="speedNext">提交并下一题 <kbd>Enter</kbd></button>
+                    </div>
+                    <div class="smallmuted">支持小数、分数和四则运算 · 跳过计零分</div>
+                </footer></div>`;
             const input = find('#speedInput');
+            bindFormulaZoom(input);
             input.value = attempt.answers[attempt.index];
             input.oninput = () => answerChanged(input.value);
             input.onkeydown = event => {
