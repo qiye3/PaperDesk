@@ -190,8 +190,7 @@ if(lock)app.whenReady().then(async()=>{
   variantJob = controller;
   try {
    const state = service.get();
-   const config = {model: state.settings.codexModel || 'gpt-6.1-sol', effort: state.settings.codexEffort || 'medium'};
-   const set = await variants.generate(state, request, config, controller.signal, () => emit('pd:variant-review'));
+   const set = await variants.generate(state, request, controller.signal, () => emit('pd:variant-review'));
    if (service.get().active || controller.signal.aborted) throw Error('生成已取消');
    return set;
   } finally {

@@ -14,45 +14,42 @@ window.PaperdeskAI = (() => {
         }
     });
 
-    function preferences(state) {
-        const selected = state.settings.codexModel;
-        const model = typeof selected === 'string' && /^gpt-[\w.-]+$/.test(selected) ? selected : 'gpt-6.1-sol';
-        const known = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
-        const effort = known.includes(state.settings.codexEffort) ? state.settings.codexEffort : 'medium';
-        return {model, effort};
-    }
+    const {purposes, preferences, update} = PaperdeskCodexSettings;
 
     function settings(state, opts) {
-        if (!enabled) {
-            return '';
-        }
-        const {model, effort} = preferences(state);
-        const choices = [...new Set([model, ...Object.keys(models)])];
-        const levels = [...new Set([...(models[model] || []), effort])];
-        return `<section class="panel"><h3>AI 自动批改与变式练习</h3>
-            <label class="field">Codex 模型<select id="codexModel">${opts(choices.map(name => [name, name]), model)}</select></label>
-            <label class="field">思考强度<select id="codexEffort">${opts(levels.map(level => [level, level]), effort)}</select></label>
-            <p>模拟考试在开考前勾选，限时抢分在训练设置中开启。完成交卷及附件补交后，题目、参考答案和正式作答会发送给 Codex，使用本机登录额度。草稿不参与批改。</p>
+        if (!enabled) return '';
+        const rows = Object.entries(purposes).map(([purpose, label]) => {
+            const {model, effort} = preferences(state, purpose);
+            const choices = [...new Set([model, ...Object.keys(models)])];
+            const levels = [...new Set([...(models[model] || []), effort])];
+            const suffix = purpose === 'grading' ? '' : purpose;
+            return `<div class="codex-purpose" data-purpose="${purpose}">
+                <strong>${label}</strong>
+                <select id="codexModel${suffix}" aria-label="${label}模型">${opts(choices.map(name => [name, name]), model)}</select>
+                <select id="codexEffort${suffix}" aria-label="${label}思考强度">${opts(levels.map(level => [level, level]), effort)}</select>
+            </div>`;
+        }).join('');
+        return `<section class="panel"><h3>AI 模型设置</h3>
+            <div class="codex-purpose smallmuted"><span>用途</span><span>Codex 模型</span><span>思考强度</span></div>
+            ${rows}
+            <p>更改对新任务生效。生成变式会分别调用出题和验题模型，消耗两次登录额度。</p>
+            <p>考前勾选自动批改后，交卷及补交完成时会发送题目、参考答案和正式作答给 Codex，消耗登录额度。草稿不参与批改。</p>
             <p>批改期间可以离开复盘页。退出应用会中断任务，重新打开后将重新请求批改。</p>
         </section>`;
     }
 
     function bindSettings(mutate, render) {
-        if (!enabled) {
-            return;
-        }
-        const model = document.getElementById('codexModel');
-        const effort = document.getElementById('codexEffort');
-        function save() {
-            mutate(state => {
-                state.settings.codexModel = model.value;
+        if (!enabled) return;
+        for (const row of document.querySelectorAll('.codex-purpose[data-purpose]')) {
+            const [model, effort] = row.querySelectorAll('select');
+            row.onchange = () => {
                 const levels = models[model.value] || [effort.value];
-                state.settings.codexEffort = levels.includes(effort.value) ? effort.value : levels[0];
-            });
-            render();
+                const fallback = levels.includes('medium') ? 'medium' : levels[0];
+                const config = {model: model.value, effort: levels.includes(effort.value) ? effort.value : fallback};
+                mutate(state => update(state, row.dataset.purpose, config));
+                render();
+            };
         }
-        model.onchange = save;
-        effort.onchange = save;
     }
 
     function consent(state, checked = false) {

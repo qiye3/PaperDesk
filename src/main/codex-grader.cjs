@@ -11,7 +11,7 @@ const executables = [
     '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
     path.join(home, '.local/bin/codex'), '/opt/homebrew/bin/codex', '/usr/local/bin/codex',
 ];
-const efforts = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+const {efforts} = require('../shared/codex-settings.js');
 
 function catalog() {
     const file = path.join(codexHome, 'models_cache.json');

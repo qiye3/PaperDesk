@@ -1,4 +1,5 @@
 const {randomUUID} = require('node:crypto');
+const {preferences} = require('../shared/codex-settings.js');
 const codex = require('./codex-grader.cjs');
 const mistakes = require('../shared/mistakes.js');
 const corrections = require('../shared/corrections.js');
@@ -92,14 +93,16 @@ function validate(rows, count, seen) {
     });
 }
 
-async function generate(state, request, config, signal, progress, invoke = codex.structured) {
+async function generate(state, request, signal, progress, invoke = codex.structured) {
     const {origin, input, files} = source(state, request);
     const {count, direction, difficulty, extra} = input;
-    const first = await invoke(config, signal, object({questions}), dir => prepare(input, files, dir, signal));
+    const generationConfig = preferences(state, 'generation');
+    const reviewConfig = preferences(state, 'review');
+    const first = await invoke(generationConfig, signal, object({questions}), dir => prepare(input, files, dir, signal));
     signal.throwIfAborted();
     const drafts = validate(first.questions, count, new Set([key(input.original.stem)]));
     progress();
-    const review = await invoke(config, signal, object({passed: {type: 'boolean'}, questions}), () => ({
+    const review = await invoke(reviewConfig, signal, object({passed: {type: 'boolean'}, questions}), () => ({
         images: [],
         prompt: [common, '你是独立验题人。逐题先根据题干独立解题，再核对候选答案、解析、评分、条件是否充分唯一、难度和重复性。',
             '修正有误之处后返回完整的 ' + count + ' 题。无法确认正确或无法消除重复则 passed=false。',

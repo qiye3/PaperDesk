@@ -2029,3 +2029,12 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
 }
 .variant-row .smallmuted {margin-top: 5px}
 .detailfooter:has([data-a^="variant:"]), .mistake-row-actions {flex-wrap: wrap}
+
+.codex-purpose {
+    display: grid;
+    grid-template-columns: 5em minmax(0, 1.6fr) minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+    margin-top: 10px;
+}
+.codex-purpose select {width: 100%; min-width: 0}

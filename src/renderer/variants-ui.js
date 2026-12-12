@@ -40,7 +40,8 @@ window.PaperdeskVariantsUI = {
             const pool = ref.attemptId ? state.attempts.find(a => a.id === ref.attemptId)?.questions : state.questions;
             const question = pool?.find(q => q.id === ref.questionId);
             if (!question) return toast('原题已不存在');
-            const {model, effort} = PaperdeskAI.preferences(state);
+            const generation = PaperdeskAI.preferences(state, 'generation');
+            const review = PaperdeskAI.preferences(state, 'review');
             openModal('生成变式', `<p>${esc(question.title)}</p>
                 <div class="grid2">
                 <label class="field">练习方向<select id="variantDirection">${options(['同类巩固','方法迁移','难度提升','自由探索'], preset.direction)}</select></label>
@@ -48,7 +49,7 @@ window.PaperdeskVariantsUI = {
                 <label class="field">题量<select id="variantCount">${options([1,3,5,10], preset.count || 3)}</select></label>
                 <label class="field">补充要求<input id="variantExtra" maxlength="500" placeholder="例如结合量化金融场景" value="${esc(preset.extra || '')}"></label></div>
                 <label class="pilltoggle"><input type="checkbox" id="variantHistory" ${preset.history === false ? '' : 'checked'}>针对历史错因</label>
-                <p class="smallmuted">${esc(model)} · ${esc(effort)}。出题和独立验题共两次 Codex 请求，消耗登录额度。发送原题、参考答案与补充要求。勾选后附相关错因${ref.attemptId ? '及本次该题的正式作答、附件和批注' : ''}，不含草稿。</p>
+                <p class="smallmuted">出题 ${generation.model} · ${generation.effort}　验题 ${review.model} · ${review.effort}<br>共两次 Codex 请求，消耗登录额度。发送原题、参考答案与补充要求。勾选后附相关错因${ref.attemptId ? '及本次该题的正式作答、附件和批注' : ''}，不含草稿。</p>
                 ${timing(preset.minutes)}`, () => {
                 const request = {questionId: ref.questionId, attemptId: ref.attemptId, direction: $('#variantDirection').value, difficulty: $('#variantDifficulty').value,
                     count: Number($('#variantCount').value), history: $('#variantHistory').checked,
