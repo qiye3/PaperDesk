@@ -239,6 +239,8 @@ const layout = () => {
         mail: [],
         claimed: [],
         pinned: null,
+        shipments: {},
+        hold: null,
     };
 };
 let farm = layout();
@@ -286,8 +288,8 @@ const today = (t) => {
     const d = new Date(t);
     return d.getFullYear() * 10000 + 100 * (d.getMonth() + 1) + d.getDate();
 };
-const price = (i) =>
-    Math.round(value[i] * (i === today(farmNow()) % 6 ? 1.45 : 1) * (farm.level >= 3 ? 1.2 : 1));
+const price = (i, now = farmNow()) =>
+    Math.round(value[i] * (i === today(now) % 6 ? 1.45 : 1) * (farm.level >= 3 ? 1.2 : 1));
 const have = (need) => need.every(([i, q]) => farm.stock[i] >= q);
 function pay(need) {
     need.forEach(([i, q]) => (farm.stock[i] -= q));
@@ -490,7 +492,7 @@ function orderValue(requirements) {
 // 锁定的委托只影响整批出售，玩家仍可以单卖一份。
 function surplus(id) {
     const request = sheets[farm.pinned]?.[1].find(([product]) => product === id);
-    return Math.max(0, farm.stock[id] - (request?.[1] || 0));
+    return Math.max(0, farm.stock[id] - (request?.[1] || 0) - cargoReserve(id, farmNow()));
 }
 function trade(code) {
     const [cmd, arg] = code.split('/'),

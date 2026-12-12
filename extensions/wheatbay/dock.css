@@ -1,0 +1,130 @@
+.manifest-head,
+#list button.dock-preview {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    text-align: left;
+    gap: 10px;
+    border-radius: 15px;
+    color: #244947;
+    background: linear-gradient(150deg, #def0ec, #d2e8e4);
+    padding: 12px;
+}
+#list button.dock-preview {
+    margin-bottom: 12px;
+    padding: 6px 12px;
+}
+#list button.dock-preview:hover {
+    background: #c8e4df;
+}
+.dock-preview strong {
+    margin-left: auto;
+    font-size: 22px;
+    margin-right: 6px;
+}
+.manifest-head b {
+    font-size: 17px;
+    letter-spacing: 0.05em;
+}
+.manifest-head svg,
+.dock-preview svg {
+    flex: 0 0 80px;
+}
+#list .manifest-head small,
+#list .dock-preview small {
+    margin: 2px 0 0;
+    color: #466563;
+}
+#list .dock-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 18px 0 10px;
+}
+#list .dock-top small {
+    margin: 0;
+}
+.dock-choices,
+.dispatch,
+.freight-tools {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+.dock-choices button,
+.dispatch button,
+.freight-tools button {
+    flex: 1;
+    font-size: 13px;
+    white-space: nowrap;
+}
+.dispatch {
+    margin-top: 12px;
+}
+.packed {
+    color: #4a8063;
+    padding: 6px;
+}
+.dock-receipt {
+    background: #fff4d4;
+    border-radius: 10px;
+    padding: 20px 14px;
+    margin: 14px 0 20px;
+    border-block: 1px dashed #b69253;
+}
+.dock-receipt > span {
+    display: inline-block;
+    float: right;
+    transform: rotate(-10deg);
+    color: #bb592e;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    padding: 6px;
+    border: 3px double;
+    border-radius: 6px;
+}
+.postmarks {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin-top: 10px;
+}
+.postmarks > div {
+    text-align: center;
+    border: 2px dashed #d6d5c6;
+    font: 12px/1.9 system-ui;
+    border-radius: 45%;
+    color: #83887f;
+    padding: 11px 0;
+}
+.postmarks svg {
+    height: 27px;
+    width: 32px;
+    vertical-align: middle;
+}
+.postmarks > div.visited {
+    border: 4px double;
+    color: #338079;
+    transform: rotate(-6deg);
+    font-weight: 700;
+}
+.postmarks > div.visited:nth-child(even) {
+    transform: rotate(4deg);
+    color: #b2603f;
+}
+#list button.return-dock {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 10px 0;
+    background: #dfeee7;
+    color: #245a4f;
+    font-size: 13px;
+}
+
+#side:has(.manifest-head) {
+    height: fit-content;
+    max-height: calc(100% - 195px);
+}

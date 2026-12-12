@@ -137,6 +137,7 @@ const tabTitles = {
     market: '港口集市',
     gear: '农场工坊',
     orders: '村民委托',
+    dock: '码头订货',
     farm: '麦穗湾',
     book: '田间练习',
     info: '农场日历',
@@ -189,6 +190,7 @@ function marketPanel(t) {
 
 function ordersPanel() {
     return (
+        dockPreview(farmNow()) +
         (farm.express ? '<div class="banner">顺风车 × ' + farm.express + '　·　交付加价 50%</div>' : '') +
         farm.orders
             .map((v, i) => {
@@ -225,7 +227,15 @@ function workshopPanel(now) {
         ),
     );
     const recipes = crafts.map((_, index) => recipeRow(index, opening, now)).join('');
-    const workshop = schedulePanel(now) + '<h3>加工配方</h3>' + recipes;
+    const freightLink =
+        farm.hold?.day === today(now)
+            ? btn(
+                  'dock',
+                  routeFor(now).name + ' · ' + loadNames[farm.hold.tier] + '<span>查看货单 ›</span>',
+                  'return-dock',
+              )
+            : '';
+    const workshop = schedulePanel(now) + freightLink + '<h3>加工配方</h3>' + recipes;
     return ledger === 'coop' ? coop + workshop : workshop + coop;
 }
 
@@ -292,6 +302,9 @@ function contents(id) {
     if (id === 'market') {
         return marketPanel(t);
     }
+    if (id === 'dock') {
+        return dockPanel(t);
+    }
     if (id === 'orders') {
         return ordersPanel();
     }
@@ -315,7 +328,7 @@ function contents(id) {
 function openPanel(which) {
     focusClear();
     ledger = which;
-    const title = which === 'book' && drill?.workshop ? '工坊速算' : tabTitles[which];
+    const title = which === 'book' && drill ? quizModes[drill.kind].title : tabTitles[which];
     $('#side').hidden = false;
     $('#side').scrollTop = 0;
     $('#side').innerHTML =

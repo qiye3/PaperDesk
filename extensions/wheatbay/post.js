@@ -1,7 +1,7 @@
 // 邮包按归档日和训练类型去重。既不改写作答，也不快进农场时钟。
 const parcels = {
     calc: ['磨坊的回礼', '计算速练', '堆肥 × 2'],
-    rush: ['赶集的顺风车', '限时抢分', '下一笔村民委托多得 50% 金币'],
+    rush: ['赶集的顺风车', '限时抢分', '下笔村民委托加价 50%，也可用于发船'],
     mock: ['木匠的建材箱', '模拟考试', '下一项农场工程省 40 枚金币'],
     practice: ['小满的麦袋', '题库练习', '小麦 × 2'],
 };
@@ -101,6 +101,7 @@ function welcome(event) {
         }
     }
     farm.nectar ??= 0; // 4.11.0 存档首次进入时从空蜜槽开始，已有蜂蜜保留。
+    farm.shipments ??= {};
     restoreWorkshop();
     farm.mail = [...new Set([...farm.mail, ...desk.letters])];
     init();

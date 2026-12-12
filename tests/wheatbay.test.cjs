@@ -25,8 +25,7 @@ test('交卷奖励按本地日期和训练类型去重，不计旧记录、空�
     ]);
 });
 
-function simulation() {
-    let now = Date.now();
+function simulation(now = Date.now()) {
     const context = vm.createContext({
         Date: class extends Date {
             static now() {
@@ -37,7 +36,7 @@ function simulation() {
         hud() {}, paintAll() {}, openPanel() {}, notify() {},
     });
     const run = code => vm.runInContext(code, context);
-    for (const file of ['farm.js', 'workshop.js', 'post.js']) {
+    for (const file of ['farm.js', 'workshop.js', 'freight.js', 'post.js']) {
         run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
     }
     return {run, wait(minutes) {now += minutes * 60000;}};
@@ -145,4 +144,61 @@ test('旧存档的在制品保持原定时间，跨日按实际队列出题', ()
     assert.equal(run('enqueue(0, farmNow()); (farm.jobs[2].done - farmNow()) / MIN'), 11);
     wait(3);
     assert.equal(run('collectReady(farmNow()); farm.stock[8]'), 1);
+});
+
+test('港口与村民留货相加，跨日自动释放港口份额，不接受昨日发船请求', () => {
+    const {run, wait} = simulation(new Date(2026, 11, 12, 23, 59).getTime());
+    run('farm.stock[1] = 10; farm.stock[0] = 5; farm.pinned = 1; farm.hold = {day: today(farmNow()), tier: 0}');
+    assert.equal(run('surplus(1)'), 3);
+    wait(2);
+    assert.equal(run('surplus(1)'), 6);
+    assert.equal(run('sendCargo(20261212, 0, false, farmNow())'), false);
+    assert.equal(run('farm.stock[1] + farm.stock[0]'), 15);
+    assert.equal(run('Object.keys(farm.shipments).length'), 0);
+});
+
+test('港口工坊按船货缺口排产，不重复计算在制品、待取及仓库存货', () => {
+    const {run, wait} = simulation(new Date(2026, 11, 12, 9).getTime());
+    run('currentLoad(farmNow()); manifestTab = 1; farm.stock[1] = 12; farm.stock[6] = 2');
+    assert.equal(run('prepareCargo(8, farmNow())'), true);
+    assert.equal(run('prepareCargo(8, farmNow())'), true);
+    assert.equal(run('prepareCargo(8, farmNow())'), false);
+    assert.equal(run('cargoItem(8, 2, farmNow()).working'), 2);
+    wait(8);
+    assert.equal(run('cargoItem(8, 2, farmNow()).ready'), 2);
+    assert.equal(run('prepareCargo(8, farmNow())'), false);
+    assert.equal(run('sendCargo(20261212, 1, false, farmNow())'), false);
+    run('collectReady(farmNow())');
+    assert.equal(run('prepareCargo(8, farmNow())'), false);
+    assert.equal(run('farm.stock[1]'), 8);
+    assert.equal(run('sendCargo(20261212, 1, false, farmNow())'), true);
+    assert.equal(run('farm.stock[8] + farm.stock[6]'), 0);
+});
+
+test('一日一船，顺风车仅在选中且成功发船时消耗，回信记录与快照算式一致', () => {
+    const {run} = simulation(new Date(2026, 11, 12, 9).getTime());
+    run('farm.express = 2; farm.stock[1] = 12; farm.stock[0] = 4; const order = currentLoad(farmNow())');
+    assert.equal(run('sendCargo(20261212, 2, true, farmNow())'), false);
+    assert.equal(run('farm.express'), 2);
+    const price = run('cargoPrice(order, true)');
+    assert.equal(run('freightQuestions(farmNow())[1][1] + freightQuestions(farmNow())[2][1]'), price);
+    assert.equal(run('sendCargo(20261212, 0, true, farmNow())'), true);
+    assert.equal(run('sendCargo(20261212, 0, true, farmNow())'), false);
+    assert.equal(run('farm.express'), 1);
+    assert.equal(run('farm.coins'), 108 + price);
+    assert.equal(run('shipment(farmNow()).coins'), price);
+});
+
+test('航线按日历连续轮换，跨月和夏令时不跳港', () => {
+    const {run} = simulation();
+    assert.equal(run('new Set(Array.from({length:6}, (_, day) => routeFor(new Date(2026, 2, 6 + day, 12)).name)).size'), 6);
+    assert.equal(run('routeFor(new Date(2026, 11, 31)).name !== routeFor(new Date(2027, 0, 1)).name'), true);
+});
+
+test('跨午夜生成的货单题只按开题时的市价结算', () => {
+    const {run, wait} = simulation(new Date(2026, 11, 13, 23, 59).getTime());
+    run('const started = farmNow(); const initial = freightQuestions(started)');
+    wait(2);
+    assert.notEqual(run('price(0, started)'), run('price(0)'));
+    assert.equal(run('JSON.stringify(freightQuestions(started)) === JSON.stringify(initial)'), true);
 });

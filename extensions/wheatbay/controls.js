@@ -69,16 +69,39 @@ function fieldQuestions() {
     ];
 }
 
-function startQuiz(workshop = false) {
+const quizModes = {
+    field: {title: '田间速算', questions: fieldQuestions, retry: 'begin', back: 'orders', label: '看看委托'},
+    workshop: {
+        title: '工坊速算',
+        questions: workshopQuestions,
+        retry: 'workshopQuiz',
+        back: 'gear',
+        label: '回到工坊',
+    },
+    freight: {
+        title: '码头速算',
+        questions: freightQuestions,
+        retry: 'freightQuiz',
+        back: 'dock',
+        label: '回到码头',
+    },
+};
+
+function startQuiz(kind) {
     const now = farmNow();
+    if (drill && now >= drill.deadline) {
+        endQuiz();
+    }
     $('#toast').hidden = true;
-    drill = {
-        step: 0,
-        responses: [],
-        workshop,
-        deadline: now + 45000,
-        questions: workshop ? workshopQuestions(now) : fieldQuestions(),
-    };
+    if (!drill) {
+        drill = {
+            step: 0,
+            responses: [],
+            kind,
+            deadline: now + 45000,
+            questions: quizModes[kind].questions(now),
+        };
+    }
     openPanel('book');
     $('#answer input').focus();
 }
@@ -91,7 +114,7 @@ function endQuiz() {
         farm.fert++;
         farm.quiz[day] = true;
         undo = [];
-        track('田间速算 · 堆肥 +1');
+        track(quizModes[drill.kind].title + ' · 堆肥 +1');
         save();
         hud();
     }
@@ -103,7 +126,7 @@ function endQuiz() {
             return line(formula + ' = ' + answer, question, note);
         })
         .join('');
-    const workshop = drill.workshop;
+    const mode = quizModes[drill.kind];
     drill = null;
     if (ledger === 'book') {
         const score = correct + ' / 3' + (earned ? '　堆肥 +1' : '');
@@ -112,9 +135,9 @@ function endQuiz() {
             score +
             '</h2>' +
             review +
-            btn(workshop ? 'workshopQuiz' : 'begin', '再来一次') +
+            btn(mode.retry, '再来一次') +
             ' ' +
-            (workshop ? btn('gear', '回到工坊') : btn('orders', '看看委托')) +
+            btn(mode.back, mode.label) +
             (farm.fert ? btn('compost', '去施肥', 'positive') : '');
     }
 }
@@ -224,17 +247,22 @@ function handleAction(op) {
         openPanel('book');
         return;
     }
-    if (op === 'workshopQuiz') {
-        if (drill) {
-            openPanel('book');
-        } else {
-            startQuiz(true);
-        }
+    if (op.startsWith('dock/')) {
+        dockAction(op);
         return;
     }
-    if (op === 'begin') {
-        startQuiz();
+    if (op === 'dock') {
+        if (ledger !== 'book') {
+            manifestDay = 0;
+        }
+        openPanel('dock');
         return;
+    }
+    for (const [kind, mode] of Object.entries(quizModes)) {
+        if (mode.retry === op) {
+            startQuiz(kind);
+            return;
+        }
     }
     if (op === 'undo') {
         if (undo.length) {
@@ -329,7 +357,7 @@ document.onkeydown = (e) => {
 };
 function stateKey() {
     return [
-        new Date(farmNow()).getMonth(),
+        today(farmNow()),
         light(farmNow()),
         productionState(farmNow()),
         ...Object.values(farm.cells).map((c) =>
@@ -358,14 +386,14 @@ function refreshWall() {
     }
     if (!drag && previous !== stateKey()) {
         paintAll();
-        if (ledger === 'gear' || ledger === 'coop') {
+        if (['gear', 'coop', 'dock'].includes(ledger)) {
             const scroll = $('#side').scrollTop;
             openPanel(ledger);
             $('#side').scrollTop = scroll;
         }
     }
     if (
-        (['market', 'gear', 'coop'].includes(ledger) || (ledger === 'book' && !drill)) &&
+        (['market', 'gear', 'coop', 'orders', 'dock'].includes(ledger) || (ledger === 'book' && !drill)) &&
         $('#list')?.dataset.day !== String(today(t))
     ) {
         openPanel(ledger);
@@ -374,6 +402,16 @@ function refreshWall() {
         $('#wall').textContent = clockText(t);
     }
     if (farm.last !== Math.floor(t / MIN)) {
+        if (ledger === 'dock') {
+            const scroll = $('#side').scrollTop;
+            const expanded = $('#list details')?.open;
+            openPanel('dock');
+            const stamps = $('#list details');
+            if (expanded && stamps) {
+                stamps.open = true;
+            }
+            $('#side').scrollTop = scroll;
+        }
         if (ledger === 'gear' || ledger === 'coop') {
             const opening = nextOpening(t);
             if (opening && opening.start === t) {

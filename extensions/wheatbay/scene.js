@@ -423,6 +423,78 @@ function model(view) {
         });
     }
 
+    function buildCargoBoat() {
+        const receipt = shipment(farmNow());
+        const crossing = 15000;
+        if (
+            receipt &&
+            (farmNow() - receipt.at >= crossing || matchMedia('(prefers-reduced-motion: reduce)').matches)
+        ) {
+            return;
+        }
+        const boat = new T.Group();
+        world.add(boat);
+        function piece(type, x, y, z, width, height, depth, color) {
+            const part = moving(type, x, y, z, width, height, depth, color);
+            boat.add(part);
+            if (!receipt) {
+                part.userData.destination = 206;
+                targets.push(part);
+            }
+            return part;
+        }
+        piece('pot', 0, 0.16, 0, 0.85, 0.32, 0.36, '#9f4930').rotation.z = pi;
+        piece('tube', 0, 0.31, 0, 0.86, 0.055, 0.37, ivory);
+        piece('box', 0, 0.36, 0, 1.16, 0.06, 0.54, cedar);
+        piece('box', -0.28, 0.57, 0, 0.51, 0.42, 0.54, ivory);
+        piece('box', -0.28, 0.64, 0, 0.53, 0.16, 0.55, '#33616a');
+        piece('box', -0.28, 0.815, 0, 0.65, 0.07, 0.64, '#267476');
+        piece('tube', -0.4, 0.96, 0, 0.06, 0.27, 0.06, dark);
+        piece('tube', 0.05, 0.84, 0, 0.025, 1.03, 0.025, wood);
+        piece('box', -0.1, 1.24, 0, 0.3, 0.16, 0.035, '#ea9630');
+        for (const side of [-1, 1]) {
+            piece('box', 0.28, 0.52, side * 0.13, 0.32, 0.28, 0.24, '#d99446');
+            piece('box', 0.28, 0.56, side * 0.13, 0.33, 0.045, 0.25, wood);
+        }
+        clock.push((time) => {
+            const progress = receipt ? Math.max(0, (farmNow() - receipt.at) / crossing) : 0;
+            boat.visible = progress < 1;
+            if (!boat.visible) {
+                return;
+            }
+            // 船尾朝栈桥，向西出港。重绘时按实际发船时间恢复船位。
+            const turn = Math.min(1, progress * 3);
+            boat.position.set(
+                -2.25 - progress * progress * 14 + 0.04 * Math.cos(time * 0.7),
+                0.045 + 0.032 * Math.sin(time * 1.7),
+                5.74 + turn * 0.58 + 0.035 * Math.sin(time * 0.56),
+            );
+            boat.rotation.set(0.03 * Math.cos(time), pi + 0.24 * (1 - turn), 0.04 * Math.sin(time * 1.55));
+        });
+    }
+
+    function buildPier() {
+        tag = 206;
+        for (let j = 0; j < 8; j++) {
+            box(-0.65, 0.24, 4.44 + j * 0.18, 1.26, 0.11, 0.17, cedar);
+        }
+        for (const side of [-1, 1]) {
+            for (let j = 0; j < 3; j++) {
+                pole(-0.65 + side * 0.52, 0.216, 4.46 + 0.61 * j, 0.071, 0.62, wood);
+            }
+        }
+        const destinations = visitedPorts();
+        if (destinations.size) {
+            pole(-0.12, 1.05, 4.56, 0.038, 1.62, wood);
+            for (let i = 0; i < destinations.size; i++) {
+                const tint = [roof, lime, ivory, '#469a9d', '#a783c9', '#cc825e'][i];
+                box(0.03, 1.74 - i * 0.18, 4.56, 0.32, 0.13, 0.026, tint);
+            }
+        }
+        tag = -1;
+        buildCargoBoat();
+    }
+
     const season = Math.floor(((new Date(farmNow()).getMonth() + 10) % 12) / 3);
     const foliage = ['#efa3ac', '#76ad45', '#de773b', '#a8ceba'][season];
     function canopy(x, z, k) {
@@ -888,14 +960,7 @@ function model(view) {
         }
         sailboat(-6.45, 4.8, 0.83, 0.4);
         sailboat(6.8, 4.13, 0.6, 0.55);
-        for (let j = 0; j < 8; j++) {
-            box(-0.65, 0.24, 4.44 + j * 0.18, 1.26, 0.11, 0.17, cedar);
-        }
-        for (let k of [-1, 1]) {
-            for (let j = 0; j < 3; j++) {
-                pole(-0.65 + k * 0.52, 0.216, 4.46 + 0.61 * j, 0.071, 0.62, wood);
-            }
-        }
+        buildPier();
         // 来信在码头直接可见。
         if (readPost().length) {
             tag = 205;
@@ -1013,7 +1078,7 @@ function model(view) {
     function pick(e) {
         const n = hit(e);
         const top = ray.intersectObjects(targets, false)[0];
-        const tag = top ? top.object.userData.ids[top.instanceId] : -1;
+        const tag = top ? (top.object.userData.destination ?? top.object.userData.ids[top.instanceId]) : -1;
         if (tool === 'hand' && (tag >= 200 || (canUse(tag) && item(tag)))) {
             return tag;
         }
@@ -1041,7 +1106,7 @@ function model(view) {
         }
         card.hidden = false;
         if (n >= 200) {
-            card.textContent = ['风车工坊', '农舍', '鸡舍', '集市', '栈桥来信'][n - 201];
+            card.textContent = ['风车工坊', '农舍', '鸡舍', '集市', '栈桥来信', '码头订货'][n - 201];
             cursor.visible = false;
         } else {
             const c = item(n);
@@ -1169,7 +1234,7 @@ function model(view) {
         }
         const n = old[7];
         if (n >= 200) {
-            openPanel(['gear', 'farm', 'coop', 'market', 'book'][n - 201]);
+            openPanel(['gear', 'farm', 'coop', 'market', 'book', 'dock'][n - 201]);
             return;
         }
         if (batchCells.length > 1) {
