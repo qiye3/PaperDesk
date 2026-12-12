@@ -22,6 +22,12 @@ function rewardLabel(kind) {
     return parcels[kind][2];
 }
 
+function claimedToday(kind, now) {
+    return farm.claimed.some((stamp) =>
+        stamp.endsWith('/' + kind) && Number(stamp.slice(0, 10).replaceAll('-', '')) === today(now),
+    );
+}
+
 function collectPost(stamp) {
     if (!readPost().includes(stamp)) {
         return;
@@ -45,7 +51,7 @@ function collectPost(stamp) {
     track(parcels[kind][0] + ' · ' + rewardLabel(kind));
     save();
     paintAll();
-    openPanel(ledger === 'coop' || ledger === 'bed' ? ledger : 'book');
+    openPanel(['coop', 'bed', 'orders', 'dock'].includes(ledger) ? ledger : 'book');
 }
 
 function postHTML() {

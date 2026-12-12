@@ -136,6 +136,7 @@ function dockPanel(now) {
         heading +
         `<div class="dock-top"><b>今天可发一船</b><small>当地零点换单</small></div>
         <div class="dock-choices">${choices}</div>
+        ${deliveryPost([goods], pinned ? goods : null)}
         ${goods.map((goodsRow) => cargoRow(goodsRow, now)).join('')}
         <div class="dispatch">${normal}${express}</div>
         <div class="freight-tools">${dockButton('hold', pinned ? '取消留货' : '为这单留货')}

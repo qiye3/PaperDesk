@@ -330,35 +330,41 @@ function flowersInReach(hive) {
 }
 
 // 每个田块独立结算一次，覆盖重叠和施肥增产均不重复产蜜。
-function collectNectar(plot) {
-    if (!isFlower(plot) || !by(plot, 1)) {
-        return;
+function cropYield(n) {
+    const c = item(n);
+    if (c.b === 2) {
+        return {id: 13, amount: 2, nectar: 0};
     }
-    farm.nectar++;
+    const nectar = isFlower(n) && by(n, 1) ? 1 : 0;
+    return {id: c.id, amount: 1 + Number(c.rich || 0), nectar};
+}
+
+function gather(n) {
+    return gatherAt(n, farmNow());
+}
+
+function gatherAt(n, now) {
+    const c = item(n);
+    if (due(c) > now) {
+        return false;
+    }
+    const {id, amount, nectar} = cropYield(n);
+    farm.stock[id] += amount;
+    if (c.b === 2) {
+        c.at = now;
+        return true;
+    }
+    farm.nectar += nectar;
     if (farm.nectar === nectarPerJar) {
         farm.stock[7]++;
         farm.nectar = 0;
     }
-}
-
-function gather(n) {
-    const c = item(n);
-    if (!finished(c)) {
-        return false;
-    }
-    if (c.b === 2) {
-        farm.stock[13] += 2;
-        c.at = farmNow();
-        return true;
-    }
-    farm.stock[c.id] += 1 + Number(c.rich || 0);
-    collectNectar(n);
     farm.history[n] = c.id;
     if (c.id === 2 && (c.round || 0) < 2) {
         farm.cells[n] = {
             crop: true,
             id: 2,
-            at: wet(n) ? farmNow() : null,
+            at: wet(n) ? now : null,
             time: 30 * MIN,
             round: (c.round || 0) + 1,
         };

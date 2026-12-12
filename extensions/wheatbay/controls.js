@@ -70,6 +70,9 @@ function fieldQuestions() {
 }
 
 const quizModes = {
+    cart: {
+        title: '小车速算', questions: cartQuestions, retry: 'cartQuiz', back: 'cart/resume', label: '回到小车',
+    },
     field: {title: '田间速算', questions: fieldQuestions, retry: 'begin', back: 'orders', label: '看看委托'},
     workshop: {
         title: '工坊速算',
@@ -249,6 +252,10 @@ function handleAction(op) {
         planIrrigation(op);
         return;
     }
+    if (op.startsWith('cart/')) {
+        cartAction(op);
+        return;
+    }
     if (op === 'bedMap' || op === 'bedEdit') {
         openBedMap(op === 'bedMap' ? farm.lastBed ?? 0 : activeBed);
         return;
@@ -402,7 +409,7 @@ document.onkeydown = (e) => {
         }
         return;
     }
-    if ($('#planting').open) {
+    if ($('#planting').open || $('#cart').open) {
         return;
     }
     if (e.key === 'Escape') {
@@ -455,6 +462,9 @@ function refreshWall() {
     }
     if (!drag && previous !== stateKey()) {
         paintAll();
+        if ($('#cart').open) {
+            checkCart(t);
+        }
         if (['gear', 'coop', 'dock', 'bed'].includes(ledger)) {
             const scroll = $('#side').scrollTop;
             openPanel(ledger);

@@ -56,7 +56,7 @@ function nest(now) {
     return {...batch, ready: now >= batch.done};
 }
 
-function collectNest(now) {
+function collectNest(now, announce = true) {
     const batch = nest(now);
     if (!batch?.ready) {
         return false;
@@ -64,9 +64,11 @@ function collectNest(now) {
     farm.stock[6] += batch.eggs;
     farm.fert += batch.compost;
     farm.coop = 0;
-    const message = '鸡蛋 +' + batch.eggs + (batch.compost ? '　堆肥 +' + batch.compost : '');
-    track(message);
-    notify(message);
+    if (announce) {
+        const message = '鸡蛋 +' + batch.eggs + (batch.compost ? '　堆肥 +' + batch.compost : '');
+        track(message);
+        notify(message);
+    }
     return true;
 }
 

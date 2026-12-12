@@ -1008,6 +1008,7 @@ function model(view) {
     buildFieldFlags();
     canalRipples();
     farmWell();
+    buildCart();
     // 四只鸡共用三组几何体。走动时只更新实例矩阵，喙下探时脚仍落在草地上。
     function buildFlock() {
         const birds = [];
@@ -1068,6 +1069,39 @@ function model(view) {
                 mesh.instanceMatrix.needsUpdate = true;
             }
         });
+    }
+
+    // 农舍前的木车和清单共用收成来源，车斗里的颜色跟着当下能收的货物变化。
+    function buildCart() {
+        tag = 208;
+        const rows = cartSources(farmNow());
+        const products = rows.flatMap((row) => cartGoods(row.amounts).map(([id]) => id));
+        local(-1.83, 0.473, -1.49, -0.16, 0.91, () => {
+            box(0, 0.21, 0, 0.92, 0.083, 0.545, wood);
+            for (const side of [-1, 1]) {
+                box(0, 0.345, side * 0.26, 0.93, 0.221, 0.053, '#bf5732');
+                box(0, 0.458, side * 0.26, 0.97, 0.044, 0.062, '#f8b353');
+                box(side * 0.43, 0.35, 0, 0.05, 0.24, 0.53, cedar);
+                box(0.682, 0.32, side * 0.191, 0.56, 0.051, 0.056, wood, 0, 0, 0.31);
+                for (const x of [-0.314, 0.314]) {
+                    shape('tube', x, 0.166, side * 0.31, 0.172, 0.088, 0.172, dark, pi / 2);
+                    shape('tube', x, 0.166, side * 0.366, 0.11, 0.037, 0.11, cedar, pi / 2);
+                    shape('tube', x, 0.166, side * 0.39, 0.039, 0.031, 0.039, lime, pi / 2);
+                }
+            }
+            if (products.length) {
+                for (let j = 0; j < 6; j++) {
+                    const id = products[j % products.length];
+                    const x = (j % 3 - 1) * 0.26;
+                    const z = j < 3 ? -0.1 : 0.1;
+                    shape('round', x, j < 3 ? 0.54 : 0.45, z, 0.137, 0.163, 0.137, colors[id]);
+                    if (id < 6 || id === 13) {
+                        box(x + 0.016, j < 3 ? 0.701 : 0.611, z, 0.109, 0.037, 0.043, '#5e922b', 0, j, 0.53);
+                    }
+                }
+            }
+        });
+        tag = -1;
     }
 
     function buildVillage() {
@@ -1242,7 +1276,7 @@ function model(view) {
             document.hidden ||
             (!document.hasFocus() && !dirty) ||
             (!dirty &&
-                (reduced || !$('#side').hidden || $('#waterworks').open || $('#bed-map').open ||
+                (reduced || !$('#side').hidden || $('#waterworks').open || $('#bed-map').open || $('#cart').open ||
                     time - prev < (pointer ? 16 : 41)))
         ) {
             return;
@@ -1320,7 +1354,7 @@ function model(view) {
             card.textContent = bedFlags[n - 210].name;
             cursor.visible = false;
         } else if (n >= 200) {
-            card.textContent = ['风车工坊', '农舍', '鸡舍', '集市', '栈桥来信', '码头订货', '农舍引水'][n - 201];
+            card.textContent = ['风车工坊', '农舍', '鸡舍', '集市', '栈桥来信', '码头订货', '农舍引水', '收成小车'][n - 201];
             cursor.visible = false;
         } else {
             const c = item(n);
@@ -1455,6 +1489,10 @@ function model(view) {
         const n = old[7];
         if (n >= 210) {
             visitFlag(n - 210);
+            return;
+        }
+        if (n === 208) {
+            openCart();
             return;
         }
         if (n === 207) {

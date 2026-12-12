@@ -128,7 +128,7 @@ function hud() {
         '<i></i>' +
         btn('undo', '↶', 'undo', !undo.length);
     $('#batch').innerHTML =
-        `${tool === 'water' ? btn('waterall', '全部浇水', 'positive') : tool === 'hand' && fields.some((n) => finished(item(n))) ? btn('harvestall', '收获成熟作物', 'positive') : tool === 'move' ? btn('hand', '取消搬迁') : tool.startsWith('s') ? btn('sowall', '播满空地', 'positive') : ''}`;
+        `${tool === 'water' ? btn('waterall', '全部浇水', 'positive') : tool === 'hand' ? cartButton(now) : tool === 'move' ? btn('hand', '取消搬迁') : tool.startsWith('s') ? btn('sowall', '播满空地', 'positive') : ''}`;
     $('#corner').innerHTML = sceneTools();
 }
 const tabTitles = {
@@ -200,6 +200,7 @@ function marketPanel(t) {
 function ordersPanel() {
     return (
         dockPreview(farmNow()) +
+        deliveryPost(farm.orders.map((id) => sheets[id][1]), sheets[farm.pinned]?.[1]) +
         (farm.express ? '<div class="banner">顺风车 × ' + farm.express + '　·　交付加价 50%</div>' : '') +
         farm.orders
             .map((v, i) => {
@@ -240,6 +241,7 @@ function workshopPanel(now) {
 
 function projectPanel() {
     return (
+        btn('cart/open', ico('basket') + '收成小车', 'cart-open') +
         (farm.timber ? '<div class="banner">建材箱 × ' + farm.timber + '　·　工程减免 40 金币</div>' : '') +
         projects
             .map(([nm, c, req, d], i) =>

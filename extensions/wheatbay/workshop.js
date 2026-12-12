@@ -94,7 +94,7 @@ function cancelPending(index, now) {
     return true;
 }
 
-function collectReady(now) {
+function collectReady(now, announce = true) {
     const before = farm.stock.slice();
     const ready = farm.jobs.filter((job) => job.done <= now);
     if (!ready.length) {
@@ -104,9 +104,11 @@ function collectReady(now) {
         farm.stock[crafts[job.i][1]]++;
     }
     farm.jobs = farm.jobs.filter((job) => job.done > now);
-    const summary = gainLabel(before);
-    track('工坊取货 · ' + summary);
-    notify(summary);
+    if (announce) {
+        const summary = gainLabel(before);
+        track('工坊取货 · ' + summary);
+        notify(summary);
+    }
     return true;
 }
 

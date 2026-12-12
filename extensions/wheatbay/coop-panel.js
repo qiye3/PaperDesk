@@ -87,9 +87,7 @@ function grainSupply(now) {
     if (farm.stock[1] >= 2) {
         return '';
     }
-    const sent = farm.claimed.some((stamp) =>
-        stamp.endsWith('/practice') && Number(stamp.split('/')[0].replaceAll('-', '')) === today(now),
-    );
+    const sent = claimedToday('practice', now);
     const sow = btn('s1', '种小麦', '', farm.coins < seedPrice[1]);
     const study = sent ? '' : btn('desk/practice', '做道新题');
     return line('补充小麦', sent ? '仓库 × ' + farm.stock[1] : '今日题库练习可收两份小麦', sow + study);

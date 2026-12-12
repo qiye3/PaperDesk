@@ -37,7 +37,7 @@ function simulation(now = Date.now()) {
         hud() {}, paintAll() {}, openPanel() {}, notify() {},
     });
     const run = code => vm.runInContext(code, context);
-    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'post.js']) {
+    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'post.js']) {
         run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
     }
     return {run, wait(minutes) {now += minutes * 60000;}};
@@ -410,4 +410,74 @@ test('分田按每格历史轮作，报价跨过成熟时刻或钱不够时整�
     assert.equal(run('farm.coins'), 2);
     assert.equal(run('farm.stock[0]'), 2);
     assert.equal(run('item(85)'), undefined);
+});
+
+test('小车按田旗收货，叠加堆肥和跨田花蜜，保留晚收田并可整车撤销', () => {
+    const {run, wait} = simulation();
+    run('farm.beds = emptyBeds(); farm.beds[0].plots = [82, 83, 84]; farm.beds[2].plots = [88, 89, 104]');
+    run('farm.nectar = 4; item(88).rich = true; farm.coop = 0; farm.cells[124] = {b: 9}');
+    run('feedFlock(2, farmNow())'); // 缺南瓜，不产生收成
+    assert.equal(run('farm.coop'), 0);
+    run('farm.stock[4] = 1; feedFlock(2, farmNow()); farm.stock[1] = 4; enqueue(0, farmNow())');
+    wait(60 * 13);
+    run('farm = JSON.parse(JSON.stringify(farm)); const original = JSON.stringify(farm)');
+    run('const rows = cartSources(farmNow()); const pick = new Set(rows.map(row => row.key)); pick.delete("bed0")');
+    run('const plan = cartPlan(rows, pick); const before = farm.stock.slice()');
+    assert.equal(run('plan.amounts[6]'), 7);
+    assert.equal(run('plan.amounts[3]'), 7);
+    assert.equal(run('plan.amounts[8]'), 1);
+    assert.equal(run('plan.compost'), 2);
+    assert.equal(run('plan.amounts[7]'), 2);
+    assert.equal(run('plan.nectar'), 2);
+    assert.equal(run('plan.amounts[13]'), 2);
+    assert.equal(run('original === JSON.stringify(farm)'), true);
+    assert.equal(run('unloadCart(plan, farmNow())'), true);
+    assert.equal(run('plan.amounts.every((q, i) => farm.stock[i] === before[i] + q)'), true);
+    assert.equal(run('farm.fert'), 4);
+    assert.equal(run('farm.nectar'), 2);
+    assert.equal(run('farm.coins'), 108);
+    assert.equal(run('finished(item(82)) && item(117).round === 1 && item(117).at === farmNow()'), true);
+    assert.equal(run('farm.jobs.length || farm.coop'), 0);
+    assert.equal(run('unloadCart(plan, farmNow())'), false);
+    assert.equal(run('farm.fieldBook.length'), 2);
+    assert.equal(run('undo.length'), 1);
+    assert.equal(run('undo.pop() === original'), true);
+});
+
+test('小车只拿已完工的一批，下一批到点或田里新成熟时不按旧清单结算', () => {
+    const {run, wait} = simulation();
+    run('farm.beds = emptyBeds(); farm.stock[1] = 8; for (let i = 0; i < 3; i++) enqueue(0, farmNow())');
+    run('const take = key => cartPlan(cartSources(farmNow()), new Set([key]))');
+    run("const field = take('field'); const original = JSON.stringify(farm)");
+    wait(1);
+    assert.equal(run('unloadCart(field, farmNow())'), false);
+    assert.equal(run('unloadCart(take("none"), farmNow())'), false);
+    assert.equal(run('original === JSON.stringify(farm)'), true);
+    assert.equal(run('undo.length'), 0);
+    wait(7);
+    assert.equal(run("unloadCart(take('mill'), farmNow())"), true);
+    assert.equal(run('farm.stock[8]'), 2);
+    assert.equal(run('farm.jobs.length'), 1);
+    assert.equal(run('farm.jobs[0].done - farmNow()'), 480000);
+    assert.equal(run('nest(farmNow()).ready'), true);
+    assert.equal(run('finished(item(82))'), true);
+});
+
+test('小车用本地日期预估留货，跨日换港与速算快照不改库存或消耗顺风车', () => {
+    const {run, wait} = simulation(new Date(2026, 11, 12, 23, 59).getTime());
+    run('farm.beds = emptyBeds(); farm.pinned = 1; farm.express = 1; farm.hold = {day: today(farmNow()), tier: 1}');
+    run('const plan = cartPlan(cartSources(farmNow()), new Set(["field", "coop"])); const original = JSON.stringify(farm)');
+    run('const offers = cartOffers(plan, farmNow()); const village = offers.find(x => x.name === sheets[1][0])');
+    assert.equal(run('village.stored'), false);
+    assert.equal(run('village.missing.length'), 0);
+    assert.equal(run('village.coins === orderValue(sheets[1][1])'), true);
+    assert.equal(run('offers.find(x => x.tier === 1).missing.join()'), '8,2');
+    run('const cartPractice = plan.goods.filter(([id]) => id === 5 || id === 1); const q = cartQuestions(farmNow())');
+    const sale = run('cartValue(cartPractice, farmNow())');
+    assert.equal(run('q[2][1]'), Math.abs(sale - 55));
+    wait(2);
+    assert.notEqual(run('cartValue(cartPractice, farmNow())'), sale);
+    assert.equal(run('q[2][1]'), Math.abs(sale - 55));
+    assert.equal(run('cartOffers(plan, farmNow()).find(x => x.tier != null).held'), false);
+    assert.equal(run('original === JSON.stringify(farm)'), true);
 });
