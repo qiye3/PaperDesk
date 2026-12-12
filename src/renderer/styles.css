@@ -2188,3 +2188,60 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
     .examgrid .tutor-log {grid-column: 1; grid-row: 2 / 6; max-height: 230px}
     .review-grid.tutor-open {display: grid}
 }
+
+/* 训练分析 · 知识掌握与能力画像 */
+.analysis-tabs {display: inline-flex; padding: 3px; background: var(--side); border-radius: 9px; gap: 2px}
+.analysis-page > .analysis-tabs {margin-bottom: 16px}
+.analysis-tabs button, .skill-name, .skill-attempt {
+    cursor: pointer; background: transparent; color: var(--sub); border: 0; font-size: 13px; text-align: left;
+}
+.analysis-tabs button {padding: 7px 16px; border-radius: 7px; white-space: nowrap}
+.analysis-tabs button[aria-pressed=true] {color: var(--accent); background: var(--panel); font-weight: 600; box-shadow: 0 1px 4px #15254317}
+.analysis-tabs button:hover, .skill-name:hover, .skill-attempt:hover {color: var(--accent)}
+.skill-tools {display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap}
+.skill-tools input {border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; border-radius: 8px; padding: 8px 12px; width: min(42%, 290px)}
+.skills .skill-note, .skill-note {color: var(--sub); font-size: 12px; margin: 14px 0; line-height: 1.7}
+.skill-row, .skill-attempt, .compare-row {
+    display: grid; align-items: center; gap: 10px; font-size: 13px; padding: 10px; border-top: 1px solid var(--line);
+}
+.skill-row {grid-template-columns: minmax(0, 1fr) 9% 14% 13% 14% 104px; min-height: 52px}
+.skill-head {font-size: 12px; color: var(--sub); background: var(--bg); min-height: 36px}
+.skill-row small {color: var(--muted)}
+.skill-name {display: flex; align-items: center; padding: 0; gap: 10px; color: var(--text); font-weight: 550}
+.skill-name b {font-size: 18px; color: var(--accent)}
+.skill-name[aria-expanded=true] b {transform: rotate(90deg)}
+.skill-name span, .skill-attempt strong {white-space: nowrap; overflow: hidden; text-overflow: ellipsis}
+.skill-status {border-radius: 5px; background: var(--side); color: var(--sub); font-size: 12px; padding: 4px 8px}
+.skill-status.weak {color: var(--amber); background: color-mix(in srgb,var(--amber) 10%, transparent)}
+.skill-status.good {color: var(--green); background: color-mix(in srgb,var(--green) 10%, transparent)}
+.skill-status.normal {color: var(--accent); background: var(--accent-bg)}
+.skill-detail {overflow: auto; max-height: 330px; padding: 12px; background: var(--bg); color: var(--sub); font-size: 12px; border-radius: 8px}
+.skill-detail > div {margin-bottom: 10px}
+.skill-attempt {width: 100%; grid-template-columns: 86px 1fr 11% 14% 12% 12% 10px; font-size: 12px; min-width: 570px}
+.skill-more {margin: 14px auto 0; display: block}
+.skill-profile {display: grid; grid-template-columns: minmax(300px, 2fr) minmax(370px, 3fr); gap: 22px; align-items: center}
+.skill-profile .skill-note {text-align: center; margin-bottom: 0}
+.skill-radar {display: block; width: min(100%, 410px); margin: auto; stroke: var(--line); fill: none}
+.skill-radar text {text-anchor: middle; stroke: none; fill: var(--sub); font-size: 13px}
+.skill-radar .radar-fill {fill: var(--accent-bg); fill-opacity: .74; stroke: var(--accent); stroke-width: 2}
+.skill-radar .radar-value {stroke: var(--accent); stroke-width: 2}
+.skill-radar circle {fill: var(--accent); stroke: var(--panel)}
+.skill-axis {display: grid; grid-template-columns: 70px minmax(0,1fr) 74px; align-items: center; font-size: 13px; padding: 10px 0; gap: 8px}
+.skill-axis + .skill-axis {border-top: 1px solid var(--line)}
+.skill-axis span, .compare-row {color: var(--sub)}
+.skill-axis small {display: block; margin-top: 4px; color: var(--muted)}
+.skill-axis b {text-align: right; color: var(--accent)}
+.skill-compare {margin-top: 16px}
+.skill-compare .analysis-heading {margin-bottom: 14px}
+.compare-row {grid-template-columns: 1.3fr 1fr 1fr; overflow-wrap: anywhere}
+.compare-row strong {color: var(--text); font-weight: 550}
+@container (max-width: 800px) {
+    .skill-profile {grid-template-columns: minmax(0,1fr)}
+    .skill-radar {max-width: 315px}
+    .skill-row {grid-template-columns: minmax(0,1fr) 38px 66px 68px 75px 94px; padding-inline: 1px; font-size: 12px; gap: 5px}
+    .skill-name {font-size: 12px; gap: 4px}
+    .skill-tools button {padding: 6px 10px}
+}
+
+
+.skill-row .skill-reason {display: block; margin-top: 6px; font-size: 11px; color: var(--sub); line-height: 1.4}

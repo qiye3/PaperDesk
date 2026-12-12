@@ -1,5 +1,7 @@
 /* 历史筛选和推荐均在本机计算。只在点击开始时抽题。 */
-window.PaperdeskAnalyticsUI = function ({getState, esc, opts, btn, render, header, start}) {
+window.PaperdeskAnalyticsUI = function ({getState, esc, opts, btn, render, header, start, beginExam, review}) {
+    const skills = PaperdeskMasteryUI({esc, beginExam, start, review});
+    let tab = 'overview';
     const model = PaperdeskAnalytics;
     let days = 30;
     let folder = '';
@@ -108,7 +110,7 @@ window.PaperdeskAnalyticsUI = function ({getState, esc, opts, btn, render, heade
 
     function page() {
         const state = getState();
-        const all = model.history(state);
+        const all = tab === 'overview' ? model.history(state) : [...state.attempts, {questions: state.questions}];
         const paths = new Set();
         for (const attempt of all) {
             for (const question of attempt.questions) {
@@ -123,6 +125,14 @@ window.PaperdeskAnalyticsUI = function ({getState, esc, opts, btn, render, heade
         }
         const filters = `<select id="analysisDays" class="select" aria-label="时间范围">${opts([[7, '最近 7 天'], [30, '最近 30 天'], [0, '全部时间']], days)}</select>
             <select id="analysisFolder" class="select" aria-label="知识目录">${opts([['', '全部目录'], ...[...paths].sort().map(p => [p, p])], folder)}</select>`;
+        const tabs = `<div class="analysis-tabs" aria-label="分析视图">${[['overview','训练概览'],['knowledge','知识掌握'],['profile','能力画像']]
+            .map(([key, label]) => `<button data-analysis-tab="${key}" aria-pressed="${tab === key}">${label}</button>`).join('')}</div>`;
+        if (tab !== 'overview') {
+            const rows = PaperdeskMastery.records(state, days, folder);
+            const body = tab === 'knowledge' ? skills.knowledge(state, rows, folder) : skills.profile(rows);
+            return header('训练分析', rows.length + ' 次作答 · 含自由练习', filters)
+                + `<div class="contentpage analysis-page">${tabs}${body}</div>`;
+        }
         const {metrics, sessions, losses} = model.summarize(model.history(state, days), folder, state);
         const cards = Object.entries(labels).map(([key, label]) => {
             const [n, d] = metrics[key];
@@ -138,6 +148,7 @@ window.PaperdeskAnalyticsUI = function ({getState, esc, opts, btn, render, heade
         const count = sessions.filter(row => row.metrics[metric][1]).length;
         return header('训练分析', sessions.length + ' 场考试与训练 · 不含自由练习', filters) + `
             <div class="contentpage analysis-page">
+                ${tabs}
                 <div class="metric-grid" aria-label="选择趋势指标">${cards}</div>
                 <div class="analysis-charts">
                     <section class="panel"><div class="analysis-heading"><h3>${labels[metric]}趋势</h3><span>${count} 场</span></div>
@@ -170,6 +181,13 @@ window.PaperdeskAnalyticsUI = function ({getState, esc, opts, btn, render, heade
             folder = event.target.value;
             render();
         };
+        document.querySelectorAll('[data-analysis-tab]').forEach(button => {
+            button.onclick = () => {
+                tab = button.dataset.analysisTab;
+                render();
+            };
+        });
+        if (tab === 'knowledge') skills.bind(render);
         const plot = document.querySelector('.plot-scroll');
         if (plot) {
             plot.scrollLeft = plot.scrollWidth;
@@ -189,5 +207,5 @@ window.PaperdeskAnalyticsUI = function ({getState, esc, opts, btn, render, heade
         }
     }
 
-    return {page, bind, recommendation, launch};
+    return {page, bind, recommendation, launch, clear: skills.clear};
 };
