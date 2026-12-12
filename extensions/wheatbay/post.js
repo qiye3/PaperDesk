@@ -100,6 +100,7 @@ function welcome(event) {
             return;
         }
     }
+    farm.nectar ??= 0; // 4.11.0 存档首次进入时从空蜜槽开始，已有蜂蜜保留。
     farm.mail = [...new Set([...farm.mail, ...desk.letters])];
     init();
 }

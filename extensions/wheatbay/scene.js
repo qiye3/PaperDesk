@@ -458,7 +458,34 @@ function model(view) {
             );
         }
     }
-    function hive(x, z) {
+    let flyingBees = 0;
+    function beeFlight(origin, destination) {
+        const [x, z] = coords(origin);
+        const [targetX, targetZ] = coords(destination);
+        const phase = flyingBees++ * 2.4;
+        const bee = new T.Group();
+        const body = moving('rock', 0, 0, 0, 0.084, 0.065, 0.115, '#ffb62e');
+        const stripe = moving('rock', 0, 0, 0.016, 0.087, 0.067, 0.041, '#5e3926');
+        const wings = [-1, 1].map((side) =>
+            moving('rock', side * 0.073, 0.067, 0, 0.08, 0.024, 0.056, '#f8ffff'),
+        );
+        bee.add(body, stripe, ...wings);
+        world.add(bee);
+        clock.push((time) => {
+            const flight = time * 1.2 + phase;
+            const progress = (1 - Math.cos(flight)) / 2;
+            const arc = Math.sin(flight);
+            bee.position.set(
+                x + (targetX - x) * progress + 0.14 * arc,
+                1.26 + 0.35 * progress + 0.28 * arc * arc + 0.035 * Math.sin(5 * time),
+                z + (targetZ - z) * progress + 0.13 * Math.cos(2 * flight),
+            );
+            bee.rotation.y = Math.atan2(targetX - x, targetZ - z) + Math.PI * progress;
+            wings[0].rotation.z = Math.sin(time * 21) * 0.62;
+            wings[1].rotation.z = -wings[0].rotation.z;
+        });
+    }
+    function hive(plot, x, z) {
         for (let i = 0; i < 4; i++) {
             box(x, 0.66 + i * 0.129, z, 0.56, 0.12, 0.46, i === 1 ? ivory : '#ecaa35');
         }
@@ -466,15 +493,13 @@ function model(view) {
         for (let s of [-1, 1]) {
             box(x + s * 0.17, 1.152, z, 0.42, 0.059, 0.58, '#418879', 0, 0, -s * 0.51);
         }
-        for (let i = 0; i < 4; i++) {
-            const b = moving('rock', x, 1.24, z, 0.049, 0.046, 0.062, '#ffc22f');
-            clock.push((t) =>
-                b.position.set(
-                    x + 0.66 * Math.sin(t * 1.6 + i * 1.67),
-                    1.18 + 0.24 * Math.cos(t * 3.7 + i),
-                    z + 0.55 * Math.cos(t * 1.4 + i * 2),
-                ),
-            );
+        // 只让蜜蜂飞向进入花期的田，限制同屏数量。
+        if (night || flyingBees >= 8) {
+            return;
+        }
+        const blossoms = flowersInReach(plot).filter((neighbor) => growth(item(neighbor)) >= 0.625);
+        for (const flower of blossoms.slice(0, Math.min(3, 8 - flyingBees))) {
+            beeFlight(plot, flower);
         }
     }
     function grow(n, x, z, c) {
@@ -723,7 +748,7 @@ function model(view) {
                     });
                 }
             } else if (c.b === 1) {
-                hive(x, z);
+                hive(n, x, z);
             } else if (c.b === 2) {
                 fruit(x, z, 0.91);
                 if (finished(c)) {

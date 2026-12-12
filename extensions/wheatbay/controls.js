@@ -24,6 +24,18 @@ function orderProblem() {
     ];
 }
 
+function beeProblem() {
+    const plots = flowersInReach(selected).length;
+    const harvest = plots || 1 + Math.floor(Math.random() * 8);
+    const inventory = farm.nectar;
+    const label = plots ? '这座蜂箱周围的' : '假设在蜂箱旁种了';
+    return [
+        `已存 ${inventory} 份花蜜。${label} ${harvest} 格花，每格产一份。每 ${nectarPerJar} 份酿一罐，一共能装满几罐？`,
+        Math.floor((inventory + harvest) / nectarPerJar),
+        `⌊(${inventory} + ${harvest}) ÷ ${nectarPerJar}⌋`,
+    ];
+}
+
 function startQuiz() {
     const chosen = item(selected);
     const crop = chosen?.crop ? chosen.id : today(farmNow()) % minutes.length;
@@ -48,7 +60,7 @@ function startQuiz() {
                 harvest * sale,
                 `(${quantity} + ${extra}) × ${sale}`,
             ],
-            orderProblem(),
+            chosen?.b === 1 ? beeProblem() : orderProblem(),
         ],
     };
     openPanel('book');
@@ -126,6 +138,7 @@ function useAt(n) {
     batch([n]);
 }
 function batch(nodes) {
+    const nectarBefore = farm.nectar;
     const before = farm.stock.slice(),
         amount = farm.coins;
     remember();
@@ -139,7 +152,10 @@ function batch(nodes) {
         undo.pop();
         return;
     }
-    const msg = gainLabel(before);
+    let msg = gainLabel(before);
+    if (nectarBefore !== farm.nectar) {
+        msg += `　花蜜 ${farm.nectar}/${nectarPerJar}`;
+    }
     if (msg) {
         notify(msg);
         track(msg);
@@ -318,7 +334,7 @@ function refreshWall() {
         paintAll();
     }
     if (
-        (ledger === 'market' || (ledger === 'book' && !drill)) &&
+        (['market', 'gear', 'coop'].includes(ledger) || (ledger === 'book' && !drill)) &&
         $('#list')?.dataset.day !== String(today(t))
     ) {
         openPanel(ledger);

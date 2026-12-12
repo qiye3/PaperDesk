@@ -38,7 +38,7 @@ const colors = [
 ];
 const structures = [
     ['喷灌器', 55, '周围八格自动浇水，覆盖范围随位置变化。'],
-    ['蜂箱', 90, '两格以内的薰衣草与向日葵多收一份。收花时同时收蜜。'],
+    ['蜂箱', 90, '收获周围两格的薰衣草或向日葵时，每格积一份花蜜。全岛每五份酿成一罐。'],
     ['苹果树', 40, '每 3 小时结两颗苹果，成熟后保留。'],
     ['小路', 0, '相邻小路会自动连接。'],
     ['栅栏', 0, '沿相邻地块自动连接。'],
@@ -233,6 +233,7 @@ const layout = () => {
         quiz: {},
         last: 0,
         fieldBook: [],
+        nectar: 0,
         express: 0,
         timber: 0,
         mail: [],
@@ -311,6 +312,29 @@ function syncWater() {
         }
     }
 }
+const nectarPerJar = 5;
+
+function isFlower(plot) {
+    const cell = item(plot);
+    return cell?.crop && (cell.id === 3 || cell.id === 5);
+}
+
+function flowersInReach(hive) {
+    return fields.filter((plot) => range(plot, hive) <= 2 && isFlower(plot));
+}
+
+// 每个田块独立结算一次，覆盖重叠和施肥增产均不重复产蜜。
+function collectNectar(plot) {
+    if (!isFlower(plot) || !by(plot, 1)) {
+        return;
+    }
+    farm.nectar++;
+    if (farm.nectar === nectarPerJar) {
+        farm.stock[7]++;
+        farm.nectar = 0;
+    }
+}
+
 function gather(n) {
     const c = item(n);
     if (!finished(c)) {
@@ -321,11 +345,8 @@ function gather(n) {
         c.at = farmNow();
         return true;
     }
-    const flower = (c.id === 5 || c.id === 3) && by(n, 1);
-    farm.stock[c.id] += 1 + Number(flower) + Number(c.rich || 0);
-    if (flower) {
-        farm.stock[7]++;
-    }
+    farm.stock[c.id] += 1 + Number(c.rich || 0);
+    collectNectar(n);
     farm.history[n] = c.id;
     if (c.id === 2 && (c.round || 0) < 2) {
         farm.cells[n] = {

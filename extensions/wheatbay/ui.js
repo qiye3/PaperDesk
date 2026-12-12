@@ -205,6 +205,13 @@ function ordersPanel() {
     );
 }
 
+function recipeCost(product, ingredients) {
+    const raw = ingredients.reduce((sum, [id, count]) => sum + count * price(id), 0);
+    const margin = price(product) - raw;
+    const caption = margin >= 0 ? '加工多卖' : '直接卖原料多得';
+    return `<small>按今日价，${caption} ${Math.abs(margin)} 金币</small>`;
+}
+
 function workshopPanel(t) {
     return (
         line(
@@ -231,7 +238,7 @@ function workshopPanel(t) {
             .map(([nm, o, need, m], i) =>
                 line(
                     ico(o) + nm + ' · ' + m + ' 分',
-                    inv(need, true),
+                    inv(need, true) + recipeCost(o, need),
                     [1, 4].includes(i) && farm.level < 2
                         ? btn('farm', '建烘焙坊')
                         : btn('job/' + i, '开工', '', farm.jobs.length >= 2 || !have(need)),
@@ -337,6 +344,24 @@ function closePanel() {
     $('#side').hidden = true;
     $('#side').replaceChildren();
 }
+function hivePanel() {
+    const flowers = flowersInReach(selected);
+    const ready = flowers.filter((plot) => finished(item(plot))).length;
+    const remaining = nectarPerJar - farm.nectar;
+    const drops = Array.from(
+        {length: nectarPerJar},
+        (_, index) => `<i class="drop ${index < farm.nectar ? 'filled' : ''}"></i>`,
+    ).join('');
+    return (
+        line('蜂箱', `周围有 ${flowers.length} 格花，${ready} 格可采`, btn('move', '搬迁')) +
+        `<div class="honeycomb">${drops}<b>再采 ${remaining} 格酿一罐</b></div>` +
+        line(ico(7) + '蜂蜜 × ' + farm.stock[7], '全岛蜂箱合酿', btn('gear', '做香草蜜')) +
+        btn('study', '算算能酿几罐', 'positive') +
+        ' ' +
+        btn('seed', '种花')
+    );
+}
+
 function inspectPlot() {
     const c = item(selected);
     if (!canUse(selected)) {
@@ -371,7 +396,10 @@ function inspectPlot() {
             btn('study', '田间练习', 'positive')
         );
     }
-    const [name, cost, d] = structures[c.b];
+    if (c.b === 1) {
+        return hivePanel();
+    }
+    const [name, , d] = structures[c.b];
     return (
         line(name, d, btn('move', '搬迁')) +
         (c.b === 2 ? line('苹果', live(due(c)), btn('one', '采收', '', !finished(c))) : '') +

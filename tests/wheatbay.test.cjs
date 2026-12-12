@@ -77,3 +77,16 @@ test('模拟考试建材抵扣一次，满级后可折现', () => {
     run("farm.level = projects.length; farm.mail.push('2026-12-13/mock'); collectPost(farm.mail[1])");
     assert.equal(run('farm.coins'), 108 - 45 + 40);
 });
+
+test('相邻重叠蜂箱按田格产蜜，施肥增花，余量留到下一茬', () => {
+    const {run} = simulation();
+    run('farm.cells[123] = {b: 1}; farm.cells[104].rich = true');
+    assert.equal(run('flowersInReach(122).length'), 8);
+    assert.equal(run('[88, 89, 104, 105].forEach(gather); farm.nectar'), 4);
+    assert.equal(run('farm.stock[7]'), 0);
+    assert.equal(run('farm.stock[3]'), 5);
+    assert.equal(run('gather(120); gather(121); farm.stock[7]'), 1);
+    assert.equal(run('farm.nectar'), 1);
+    assert.equal(run('gather(93); farm.nectar'), 2);
+    assert.equal(run('delete farm.cells[123]; gather(109); farm.nectar'), 2);
+});

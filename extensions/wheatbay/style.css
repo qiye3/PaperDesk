@@ -394,3 +394,28 @@ summary {
         padding: 3px;
     }
 }
+
+.honeycomb {
+    display: flex;
+    align-items: center;
+    background: #f7edcf;
+    border-radius: 14px;
+    padding: 12px 15px;
+    margin: 3px 0 15px;
+    gap: 3px;
+    color: #755125;
+}
+.honeycomb .drop {
+    width: 23px;
+    height: 25px;
+    margin: 0;
+    background: #e7d6a5;
+    clip-path: polygon(50% 0, 99% 25%, 99% 75%, 50% 100%, 1% 75%, 1% 25%);
+}
+.honeycomb .filled {
+    background: linear-gradient(150deg, #ffd850, #db7419);
+}
+.honeycomb b {
+    margin-left: 10px;
+    font-size: 13px;
+}
