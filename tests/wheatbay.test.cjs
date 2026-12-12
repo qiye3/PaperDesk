@@ -37,7 +37,7 @@ function simulation(now = Date.now()) {
         hud() {}, paintAll() {}, openPanel() {}, notify() {},
     });
     const run = code => vm.runInContext(code, context);
-    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'pickup.js', 'garden.js', 'post.js']) {
+    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'pickup.js', 'sowing.js', 'garden.js', 'post.js']) {
         run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
     }
     return {run, wait(minutes) {now += minutes * 60000;}};
@@ -734,4 +734,98 @@ test('训练出发仅带回岛位置，不改当前进度或记录任何题目�
     assert.equal(run('out[1].save'), undefined);
     run('const activeBed = 2; goStudy("calc","bed")');
     assert.equal(run('JSON.parse(out[2].save).visit.bed'), 2);
+});
+
+function sowingExample(time = new Date(2026, 11, 12, 10).getTime()) {
+    const world = simulation(time);
+    const {run} = world;
+    run('farm.beds = emptyBeds(); farm.cells = {}; farm.stock.fill(0); farm.stock[6] = 1');
+    run('const d = {...packingDraft(farmNow()), keys:["v0","v1","v2","d0","feed"]}; farm.waybill = d');
+    run('const quote = () => packingQuote(d, farmNow()); const plan = () => pickupPlan(quote(), farmNow())');
+    run('const opts = saved => sowingChoices(plan(), saved); const trial = o => sowingPlan(plan(), o, farmNow())');
+    run('const plant = (o, batch) => commitSowing(d, quote(), plan(), o, batch, farmNow())');
+    return world;
+}
+
+test('按单补种合计留粮和码头需求，兼顾轮作、温室与花蜜，收齐后仍由玩家送出', () => {
+    const {run, wait} = sowingExample();
+    run('farm.cells[99] = {b:8}; farm.cells[122] = {b:1}; farm.history[82] = 1');
+    run('const plain = opts(); const rich = opts({enrich:true}); const original = JSON.stringify(farm)');
+    assert.equal(run('seedNeeds(plan()).join()'), '0,4,1,8,3,2');
+    assert.equal(run('trial(plain).cost'), 44);
+    run('const preview = trial(rich)');
+    assert.equal(run('preview.seeds.length === 12 && preview.cost === 33 && preview.feed.length === 2'), true);
+    assert.equal(run('preview.seeds[0].n === 82 && preview.seeds[0].rotate && preview.seeds[0].auto'), true);
+    assert.equal(run('preview.seeds[0].time'), 76.5 * 60000);
+    assert.equal(run('trial(opts({anchor:120,ids:[3]})).seeds.every(seed=>seed.nectar)'), true);
+    assert.equal(run('original === JSON.stringify(farm) && !undo.length'), true);
+    wait(1);
+    assert.equal(run('plant(rich,preview)'), true);
+    assert.equal(run('item(82).at'), run('farmNow()'));
+    assert.equal(run('farm.coins === 75 && !farm.fert && !plan().dry.length && !plan().missing.length'), true);
+    assert.equal(run('plant(rich,preview)'), false);
+    assert.equal(run('farm = JSON.parse(undo.pop()); JSON.stringify(farm) === original'), true);
+    run('plant(rich, preview)');
+    wait(5);
+    assert.equal(run('runPickup(d,quote(),plan(),"take",farmNow())'), true);
+    assert.equal(run('farm.stock[0] === 4 && farm.stock[1] === 0 && !farm.deliveries'), true);
+    wait(72);
+    assert.equal(run('runPickup(d,quote(),plan(),"take",farmNow())'), true);
+    assert.equal(run('quote().ready && !shipment(farmNow())'), true);
+    assert.equal(run('dispatchPacking(d,quote(),farmNow())'), true);
+    assert.equal(run('farm.stock[1] === 1 && farm.deliveries === 3'), true);
+});
+
+test('按单补种优先照料已有幼苗，待浇水的同茬只计一次，不用题库也能开工', () => {
+    const {run} = sowingExample();
+    run('d.keys = ["v1"]; farm.cells[82] = {id:1,crop:true,at:null,time:25*MIN}');
+    run('farm.cells[83] = {id:1,crop:true,at:farmNow()-MIN,time:25*MIN}');
+    run('farm.cells[84] = {id:0,crop:true,at:null,time:5*MIN}; farm.coins = 0');
+    run('const options = opts({enrich:true}); const batch = trial(options)');
+    assert.equal(run('batch.feed.length === 2 && !batch.seeds.length && batch.waterPlots.join()==="82"'), true);
+    assert.equal(run('sowingFinish(plan(),batch,1,farmNow()) - farmNow()'), 25 * 60000);
+    assert.equal(run('plant(options,batch)'), true);
+    assert.equal(run('!farm.fert && !farm.coins && item(82).rich && item(83).rich && item(84).at===null'), true);
+    assert.equal(run('plan().finish - farmNow()'), 25 * 60000);
+    assert.equal(run('farm.mail.length + farm.claimed.length'), 0);
+});
+
+test('按单补种保护草图、建筑与田旗，允许借空地，缺钱时只种预览中的一批', () => {
+    const {run} = sowingExample();
+    run('d.keys = ["v1"]; fields.filter(canUse).forEach(n=>farm.cells[n]={b:3})');
+    run('delete farm.cells[82]; delete farm.cells[83]; delete farm.cells[84]; farm.beds[2].plots=[83,84]');
+    run('farm.gardenDraft={82:{b:11,style:1}}; farm.coins=4; const old=JSON.stringify(farm)');
+    assert.equal(run('opts({anchor:83}).anchor'), null);
+    assert.equal(run('trial(opts()).seeds.length'), 0);
+    assert.equal(run('plant(opts(),trial(opts()))'), false);
+    assert.equal(run('old === JSON.stringify(farm)'), true);
+    run('const options = opts({borrow:true,anchor:84}); const batch = trial(options)');
+    assert.equal(run('batch.seeds.length===1 && batch.seeds[0].n===84 && batch.cost===3 && batch.missing.join()==="1,3"'), true);
+    assert.equal(run('plant(options,batch)'), true);
+    assert.equal(run('!item(82) && !item(83) && item(84).id===1 && item(85).b===3 && farm.coins===1'), true);
+    assert.equal(run('farm.beds[2].plots.join()==="83,84" && !canUse(148)'), true);
+    assert.equal(run('plan().missing.join()'), '1,3');
+});
+
+test('按单补种不接受旧的施肥时机、被占用的地块、超预算或过期码头货单', () => {
+    const {run, wait} = sowingExample(new Date(2026, 11, 12, 23, 56).getTime());
+    run('farm.cells[82] = {id:3,crop:true,at:farmNow(),time:MIN}; const options = opts({enrich:true})');
+    run('const batch = trial(options); const q = quote(); const p = plan(); const old = JSON.stringify(farm)');
+    const reject = () => {
+        const before = run('JSON.stringify(farm)');
+        assert.equal(run('commitSowing(d,q,p,options,batch,farmNow())'), false);
+        assert.equal(run('JSON.stringify(farm)'), before);
+        assert.equal(run('undo.length'), 0);
+    };
+    run('farm.cells[batch.seeds[0].n] = {b:1}');
+    reject();
+    run('farm=JSON.parse(old); farm.coins=1');
+    reject();
+    run('farm=JSON.parse(old)');
+    wait(1);
+    reject();
+    assert.equal(run('trial(options).feed.some(row=>row.n===82)'), false);
+    wait(3);
+    assert.equal(run('plant(options,trial(options))'), false);
+    assert.equal(run('old === JSON.stringify(farm)'), true);
 });

@@ -155,7 +155,7 @@ const line = (s, d, actions) =>
     `<div class="line"><div><b>${s}</b><small>${d}</small></div><div class="actions">${actions}</div></div>`;
 function seedShop() {
     return (
-        bedEntry() +
+        bedEntry() + seedShopLink() +
         `<div class="seedgrid">${minutes.map((m, i) => btn('s' + i, ico(i) + `<b>${cropNames[i]}</b><small>${timeText(m * MIN)}${i === 2 ? ' · 三茬' : ''}</small>${money(seedPrice[i])}`, 'seedCard', seedPrice[i] > farm.coins)).join('')}</div>` +
         (!farm.coins ? btn('relief', '领取一枚播种币', 'positive') : '') +
         `<details><summary>耕种规则</summary><p>播种后浇一次水即可，换种其他作物能省 15% 时间。成熟后等待采收。番茄再收两茬，每茬 30 分钟，每次重新浇水。堆肥使本茬多收一份。</p></details>`

@@ -65,12 +65,17 @@ function packingGapAction(quote, now) {
     if (!quote.gaps.length) {
         return '';
     }
-    const rows = cartSources(now);
-    const ready = cartPlan(rows, new Set(rows.map((row) => row.key)));
-    if (quote.gaps.some(([id]) => ready.amounts[id])) {
+    const plan = pickupPlan(quote, now);
+    if (seedNeeds(plan).length) {
+        return btn('pickup/sow', '按单补种 ›');
+    }
+    if (plan.stops.some((row) => row.ready)) {
         return btn('cart/open', '去采收 ›');
     }
-    const [id] = quote.gaps[0];
+    if (!plan.missing.length) {
+        return '';
+    }
+    const [id] = plan.missing[0];
     if (id === 7) {
         return btn('build', '去看蜂箱');
     }
@@ -195,6 +200,13 @@ function openPacking(now) {
             pickup = null;
             packingEstimate = null;
             dialog.replaceChildren();
+            if (landscapePending) {
+                if (document.hidden) {
+                    previous = '';
+                } else {
+                    paintAll();
+                }
+            }
         }
     };
     dialog.showModal();
@@ -218,7 +230,7 @@ function packingAction(op) {
     if (!op.startsWith('pack/') && !op.startsWith('pickup/') && !op.startsWith('claim/')) {
         dialog.close();
         if (op.startsWith('desk/')) {
-            goStudy(op.slice(5), pickup ? 'pickup' : 'packing');
+            goStudy(op.slice(5), pickup?.sowing ? 'sowing' : pickup ? 'pickup' : 'packing');
         } else if (op === 'dock') {
             manifestDay = packing.day;
             manifestTab = packing.tier;
@@ -243,7 +255,11 @@ function packingAction(op) {
     }
     if (op.startsWith('claim/')) {
         collectPost(op.slice(6), false);
-        refreshPacking(now);
+        if (pickup?.sowing) {
+            showSowing(now);
+        } else {
+            refreshPacking(now);
+        }
         return;
     }
     let note = '';

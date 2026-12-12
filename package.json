@@ -1,6 +1,6 @@
 {
   "name": "paperdesk",
-  "version": "4.11.10",
+  "version": "4.11.11",
   "private": true,
   "description": "Offline personal math and written exam desktop application",
   "main": "src/main/main.cjs",

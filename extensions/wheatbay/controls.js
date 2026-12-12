@@ -337,6 +337,10 @@ function handleAction(op) {
         }
         return;
     }
+    if (op === 'sowOrder') {
+        openShopOrder();
+        return;
+    }
     if (op === 'sowall') {
         closePanel();
         confirmPlanting();
@@ -456,9 +460,16 @@ function stateKey() {
     ].join('-');
 }
 let previous = '';
+let landscapePending = false;
 function paintAll() {
     sky = light(farmNow());
     previous = stateKey();
+    // 配货时只更新仓库、收货图和农时。等回到岛上，再一次性绘制最新的田地。
+    landscapePending = Boolean(lens && $('#packing').open);
+    if (landscapePending) {
+        hud();
+        return;
+    }
     lens?.dispose(true);
     lens = flat ? drawPlan($('#land')) : model($('#land'));
     hud();
@@ -488,7 +499,7 @@ function refreshWall() {
         }
     }
     if (
-        (['market', 'gear', 'coop', 'orders', 'dock'].includes(ledger) || (ledger === 'book' && !drill)) &&
+        (['market', 'gear', 'coop', 'orders', 'dock', 'seed'].includes(ledger) || (ledger === 'book' && !drill)) &&
         $('#list')?.dataset.day !== String(today(t))
     ) {
         openPanel(ledger);
@@ -498,6 +509,9 @@ function refreshWall() {
     }
     if (farm.last !== Math.floor(t / MIN)) {
         if (pickup && $('#packing').open && packing.day === today(t)) {
+            if (pickup.sowing) {
+                refreshSowingClock(t);
+            }
             const study = $('#pickup-study');
             if (study) {
                 const lessons = pickupLessons(pickup.plan, t);

@@ -43,7 +43,8 @@ function pickupList(plan, now, order, keep) {
             <strong>${time}</strong></button>`;
     }).join('');
     const missing = plan.missing.map(([id, count]) => {
-        const action = crafts.some(([, product]) => product === id) ? btn('gear', '去工坊') : rawSource(id);
+        const action = id < minutes.length ? btn('pickup/sow/' + id, '补种')
+            : crafts.some(([, product]) => product === id) ? btn('gear', '去工坊') : rawSource(id);
         return `<div class="pickup-row"><span>${ico(id)}</span>
             <b>${cropNames[id]}还差 ${count} 份</b>${action}</div>`;
     }).join('');
@@ -140,6 +141,16 @@ function showPickup(now, notice = '') {
 
 function pickupAction(op, now) {
     const [, action, key] = op.split('/');
+    if (action === 'sow') {
+        pickup ??= {focus: null};
+        pickup.sowing = key == null ? {} : {ids: [Number(key)]};
+        showSowing(now);
+        return;
+    }
+    if (pickup?.sowing) {
+        sowingAction(action, key, now);
+        return;
+    }
     if (action === 'open') {
         pickup = {focus: null};
     } else if (!pickup) {
@@ -179,6 +190,8 @@ function refreshPacking(now) {
         $('#pickup-study')?.replaceChildren();
         const footer = $('#packing .cart-actions');
         footer.innerHTML = '<b>已过零点，码头换单</b>' + btn('pack/update', '更新今日货单', 'positive');
+    } else if (pickup?.sowing) {
+        refreshSowing(now);
     } else if (pickup) {
         showPickup(now);
     } else {

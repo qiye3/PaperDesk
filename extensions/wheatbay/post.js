@@ -97,7 +97,9 @@ function projectCost(project) {
 // 只给下一次主动进岛留一个位置。考试期间宿主会卸载农场，不运行计时器，也不接收题目。
 function goStudy(kind, place = ledger) {
     const visit = {place, kind};
-    if (place === 'bed') {
+    if (place === 'sowing') {
+        visit.choices = pickup.sowing;
+    } else if (place === 'bed') {
         visit.bed = activeBed;
     } else if (place === 'dock') {
         visit.day = manifestDay;
@@ -114,12 +116,15 @@ function returnToFarm(visit) {
         return;
     }
     const {place, kind, plot, bed, tier, day} = visit;
-    if (place === 'packing' || place === 'pickup') {
+    if (place === 'packing' || place === 'pickup' || place === 'sowing') {
         const now = farmNow();
         const expired = farm.waybill?.day !== today(now) && farm.waybill?.keys.some((key) => key.startsWith('d'));
         openPacking(now);
         if (expired) {
             renderPacking(now, '已换今日货单');
+        } else if (place === 'sowing' && seedNeeds(pickupPlan(packingEstimate, now)).length) {
+            pickup = {focus: null, sowing: visit.choices || {}, training: kind};
+            showSowing(now);
         } else if (place === 'pickup' && packingEstimate.stops.length) {
             pickup = {focus: null, training: kind};
             showPickup(now);
