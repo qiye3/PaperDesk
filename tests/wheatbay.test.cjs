@@ -27,6 +27,7 @@ test('交卷奖励按本地日期和训练类型去重，不计旧记录、空�
 
 function simulation(now = Date.now()) {
     const context = vm.createContext({
+        structuredClone,
         Date: class extends Date {
             static now() {
                 return now;
@@ -36,7 +37,7 @@ function simulation(now = Date.now()) {
         hud() {}, paintAll() {}, openPanel() {}, notify() {},
     });
     const run = code => vm.runInContext(code, context);
-    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'workshop.js', 'coop.js', 'freight.js', 'post.js']) {
+    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'post.js']) {
         run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
     }
     return {run, wait(minutes) {now += minutes * 60000;}};
@@ -333,4 +334,80 @@ test('引水路径按成本选路并复用草稿，多条支渠覆盖同一格�
     assert.equal(run('quote.cost'), 36);
     assert.equal(run('new Set(quote.gained).size === quote.gained.length'), true);
     assert.equal(run('quote.gained.includes(99) || quote.gained.includes(85)'), false);
+});
+
+test('分田按相连的同种作物选择，不能占用其他田畦或未开垦地', () => {
+    const {run} = simulation();
+    run('const beds = emptyBeds(); beds[0].plots = [83, 99, 115]');
+    assert.equal(run('sameField(82, beds, 1).length'), 3);
+    assert.equal(run('sameField(82, beds, 0).length'), 9);
+    assert.equal(run('beds[1].plots = [83]; saveBeds(beds, 1, true)'), false);
+    assert.equal(run('beds[1].plots = [148]; saveBeds(beds, 1, true)'), false);
+    assert.equal(run('farm.coins'), 108);
+    assert.equal(run('undo.length'), 0);
+});
+
+test('分田收麦后轮种胡萝卜，五分钟速练可赶上收成，离线不自动扣费或循环采收', () => {
+    const {run, wait} = simulation(new Date(2026, 11, 12, 23, 59).getTime());
+    run('farm.beds = emptyBeds(); const beds = emptyBeds(); beds[0].plots = sameField(82, beds, 0)');
+    run('const plan = bedQuote(beds[0], farmNow(), true); const initial = JSON.stringify(farm)');
+    assert.equal(run('plan.harvest.length'), 9);
+    assert.equal(run('plan.cost'), 9);
+    assert.equal(run('saveBeds(beds, 0, true, plan)'), true);
+    assert.equal(run('farm.coins'), 99);
+    assert.equal(run('farm.stock[1]'), 12);
+    assert.equal(run('harvestWindow(beds[0], farmNow(), 4)'), 0);
+    assert.equal(run('harvestWindow(beds[0], farmNow(), 5)'), 9);
+    assert.equal(run('item(82).time / MIN'), 4.25);
+    assert.equal(run('saveBeds(beds, 0, true, plan)'), false);
+    wait(24 * 60);
+    run('farm = JSON.parse(JSON.stringify(farm))');
+    assert.equal(run('farm.coins'), 99);
+    assert.equal(run('farm.stock[0]'), 1);
+    assert.equal(run('bedQuote(beds[0], farmNow(), true).cost'), 27);
+    assert.equal(run('farm = JSON.parse(undo.pop()); initial === JSON.stringify(farm)'), true);
+});
+
+test('分田保留番茄后两茬和在田作物，设施不被覆盖，堆肥和花蜜正常入账', () => {
+    const {run, wait} = simulation();
+    run('const beds = emptyBeds(); beds[0].plots = [88, 117, 132, 122, 125]; farm.nectar = 4');
+    run('item(88).rich = true; const apple = item(125).at; const tomato = item(117).at');
+    run('const initial = bedQuote(beds[0], farmNow(), false)');
+    assert.equal(run('saveBeds(beds, 0, false, initial)'), true);
+    assert.equal(run('farm.stock[7]'), 1);
+    assert.equal(run('farm.stock[3]'), 2);
+    assert.equal(run('item(88).at'), null);
+    assert.equal(run('item(117).at === tomato && item(125).at === apple'), true);
+    assert.equal(run('item(132).b === 0 && item(122).b === 1'), true);
+    wait(16);
+    for (const round of [1, 2]) {
+        const cost = run('bedQuote(beds[0], farmNow(), false).cost');
+        assert.equal(cost, 0);
+        assert.equal(run('saveBeds(beds, 0, false, bedQuote(beds[0], farmNow(), false))'), true);
+        assert.equal(run('item(117).round'), round);
+        assert.equal(run('item(117).at'), run('farmNow()'));
+        wait(30);
+    }
+    assert.equal(run('bedQuote(beds[0], farmNow(), false).cost'), 1);
+    assert.equal(run('farm.stock[2]'), 2);
+});
+
+test('分田按每格历史轮作，报价跨过成熟时刻或钱不够时整批不动', () => {
+    const {run, wait} = simulation();
+    run('const beds = emptyBeds(); beds[0].plots = [85, 130, 131]; farm.history[131] = 0');
+    run('const offer = bedQuote(beds[0], farmNow(), false)');
+    assert.equal(run("offer.seeds.map(s => s.id).join(',')"), '0,1');
+    wait(1);
+    assert.equal(run('saveBeds(beds, 0, false, offer)'), false);
+    run('farm.coins = 2; const initial = JSON.stringify(farm)');
+    assert.equal(run('saveBeds(beds, 0, false, bedQuote(beds[0], farmNow(), false))'), false);
+    assert.equal(run('JSON.stringify(farm) === initial'), true);
+    assert.equal(run('saveBeds(beds, 0, false)'), true);
+    assert.equal(run('farm.coins'), 2);
+    assert.equal(run('farm.beds[0].plots.length'), 3);
+    assert.equal(run('item(130)'), undefined);
+    assert.equal(run('saveBeds(beds, 0, true, bedQuote(beds[0], farmNow(), true), true)'), true);
+    assert.equal(run('farm.coins'), 2);
+    assert.equal(run('farm.stock[0]'), 2);
+    assert.equal(run('item(85)'), undefined);
 });

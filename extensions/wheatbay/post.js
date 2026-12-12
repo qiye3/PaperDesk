@@ -45,7 +45,7 @@ function collectPost(stamp) {
     track(parcels[kind][0] + ' · ' + rewardLabel(kind));
     save();
     paintAll();
-    openPanel(ledger === 'coop' ? 'coop' : 'book');
+    openPanel(ledger === 'coop' || ledger === 'bed' ? ledger : 'book');
 }
 
 function postHTML() {
@@ -102,6 +102,7 @@ function welcome(event) {
     }
     farm.nectar ??= 0; // 4.11.0 存档首次进入时从空蜜槽开始，已有蜂蜜保留。
     farm.shipments ??= {};
+    farm.beds ??= emptyBeds();
     restoreWorkshop();
     farm.mail = [...new Set([...farm.mail, ...desk.letters])];
     init();

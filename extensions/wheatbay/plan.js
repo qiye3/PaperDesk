@@ -47,9 +47,12 @@ function planTile(index, network) {
     if (finished(cell)) {
         classes.push('ripe');
     }
-    return `<button class="${classes.join(' ')}" title="${cellName(index)} · ${tileLabel(index, network)}"
+    const owner = bedAt(index);
+    const name = owner === -1 ? '' : bedFlags[owner].name + ' · ';
+    const dot = owner === -1 ? '' : `<i class="field-dot" style="--flag:${bedFlags[owner].color}"></i>`;
+    return `<button class="${classes.join(' ')}" title="${cellName(index)} · ${name}${tileLabel(index, network)}"
         data-plot="${index}" style="grid-column:${(index % 16) - 1};grid-row:${(index >> 4) - 4}">
-        ${symbol}<small>${cellName(index)}</small></button>`;
+        ${symbol}${dot}<small>${cellName(index)}</small></button>`;
 }
 
 function previewBuilding(index) {

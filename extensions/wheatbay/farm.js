@@ -373,10 +373,10 @@ function gainLabel(before) {
         .filter(Boolean)
         .join('　');
 }
-function water(n) {
+function water(n, now = farmNow()) {
     const c = item(n);
     if (c?.crop && c.at == null) {
-        c.at = farmNow();
+        c.at = now;
         return true;
     }
     return false;
@@ -453,16 +453,7 @@ function fieldAction(n) {
         return true;
     }
     if (tool.startsWith('s')) {
-        const i = +tool.slice(1),
-            rotate = farm.history[n] != null && farm.history[n] !== i;
-        farm.cells[n] = {
-            crop: true,
-            id: i,
-            at: wet(n) ? farmNow() : null,
-            time: minutes[i] * MIN * (rotate ? 0.85 : 1) * (by(n, 8) ? 0.75 : 1),
-            rotate,
-        };
-        farm.coins -= seedPrice[i];
+        plantSeed(n, Number(tool.slice(1)), farmNow());
         return true;
     }
     if (tool.startsWith('b')) {

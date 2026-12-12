@@ -249,6 +249,22 @@ function handleAction(op) {
         planIrrigation(op);
         return;
     }
+    if (op === 'bedMap' || op === 'bedEdit') {
+        openBedMap(op === 'bedMap' ? farm.lastBed ?? 0 : activeBed);
+        return;
+    }
+    if (op.startsWith('bed/')) {
+        bedAction(op);
+        return;
+    }
+    if (op === 'bedWater') {
+        waterBed();
+        return;
+    }
+    if (op.startsWith('visitBed/')) {
+        visitFlag(Number(op.split('/')[1]));
+        return;
+    }
     if (op === 'answer') {
         submitAnswer();
         return;
@@ -372,6 +388,13 @@ document.onkeydown = (e) => {
         submitAnswer();
         return;
     }
+    if ($('#bed-map').open) {
+        if ((e.metaKey || e.ctrlKey) && e.key === 'z') {
+            e.preventDefault();
+            bedAction('bed/undo');
+        }
+        return;
+    }
     if ($('#waterworks').open) {
         if (ledger !== 'canalQuiz' && (e.metaKey || e.ctrlKey) && e.key === 'z') {
             e.preventDefault();
@@ -423,6 +446,7 @@ function refreshWall() {
     if (document.hidden) {
         return;
     }
+    refreshBedMap(t);
     if (drill && t >= drill.deadline) {
         endQuiz();
     }
@@ -431,7 +455,7 @@ function refreshWall() {
     }
     if (!drag && previous !== stateKey()) {
         paintAll();
-        if (['gear', 'coop', 'dock'].includes(ledger)) {
+        if (['gear', 'coop', 'dock', 'bed'].includes(ledger)) {
             const scroll = $('#side').scrollTop;
             openPanel(ledger);
             $('#side').scrollTop = scroll;
@@ -455,6 +479,11 @@ function refreshWall() {
             if (expanded && stamps) {
                 stamps.open = true;
             }
+            $('#side').scrollTop = scroll;
+        }
+        if (ledger === 'bed') {
+            const scroll = $('#side').scrollTop;
+            openPanel('bed');
             $('#side').scrollTop = scroll;
         }
         if (ledger === 'coop') {

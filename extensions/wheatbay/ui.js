@@ -151,6 +151,7 @@ const line = (s, d, actions) =>
     `<div class="line"><div><b>${s}</b><small>${d}</small></div><div class="actions">${actions}</div></div>`;
 function seedShop() {
     return (
+        bedEntry() +
         `<div class="seedgrid">${minutes.map((m, i) => btn('s' + i, ico(i) + `<b>${cropNames[i]}</b><small>${timeText(m * MIN)}${i === 2 ? ' · 三茬' : ''}</small>${money(seedPrice[i])}`, 'seedCard', seedPrice[i] > farm.coins)).join('')}</div>` +
         (!farm.coins ? btn('relief', '领取一枚播种币', 'positive') : '') +
         `<details><summary>耕种规则</summary><p>播种后浇一次水即可，换种其他作物能省 15% 时间。成熟后等待采收。番茄再收两茬，每茬 30 分钟，每次重新浇水。堆肥使本茬多收一份。</p></details>`
@@ -291,6 +292,9 @@ function calendarPanel(t) {
 
 function contents(id) {
     const t = farmNow();
+    if (id === 'bed') {
+        return visitBed(t);
+    }
     if (id === 'seed') {
         return seedShop();
     }
@@ -333,10 +337,12 @@ function openPanel(which) {
     }
     focusClear();
     ledger = which;
-    const title = which === 'book' && drill ? quizModes[drill.kind].title : tabTitles[which];
+    const title = which === 'bed' ? bedFlags[activeBed].name :
+        which === 'book' && drill ? quizModes[drill.kind].title : tabTitles[which];
     // 鸡舍和地块的操作栏放在另一侧，给正在观察的设施留出视野。
     const showCoop = which === 'coop' || (which === 'book' && drill?.kind === 'coop');
-    const left = showCoop ? lens.isOnRight(pasture()) : which === 'cell' && lens.isOnRight(selected);
+    const left = which === 'bed' ? lens.isOnRight(flagLocation(farm.beds[activeBed])) :
+        showCoop ? lens.isOnRight(pasture()) : which === 'cell' && lens.isOnRight(selected);
     $('#side').classList.toggle('on-left', left);
     $('#side').hidden = false;
     $('#side').scrollTop = 0;
@@ -371,8 +377,11 @@ function inspectPlot() {
     if (!canUse(selected)) {
         return line('南岸田垄', '需要开垦', btn('farm', '扩地'));
     }
+    const owner = bedAt(selected);
+    const link = owner < 0 ? '' : btn('visitBed/' + owner, bedFlags[owner].name);
     if (!c) {
         return (
+            link +
             (wet(selected) ? '<p>自动供水</p>' : '') +
             btn('seed', '选择种子', 'positive') +
             ' ' +
@@ -398,7 +407,7 @@ function inspectPlot() {
                 btn('addfert', '施肥 × 1', '', c.rich || ripe || !farm.fert),
             ) +
             (c.rotate ? '<p>轮作 · 生长期缩短 15%</p>' : '') +
-            btn('study', '田间练习', 'positive')
+            btn('study', '田间练习', 'positive') + ' ' + link
         );
     }
     if (c.b === 1) {

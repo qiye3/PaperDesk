@@ -979,7 +979,33 @@ function model(view) {
             tag = -1;
         }
     }
+    function buildFieldFlags() {
+        farm.beds.forEach((bed, index) => {
+            const n = flagLocation(bed);
+            if (n == null) {
+                return;
+            }
+            tag = 210 + index;
+            const [x, z] = coords(n);
+            const ready = bed.plots.some((k) => item(k)?.crop && finished(item(k)));
+            local(x - 0.405, 0.46, z + 0.404, -0.15, 1, () => {
+                pole(0, 0.67, 0, 0.032, 1.34, wood);
+                shape('round', 0, 1.37, 0, 0.066, 0.066, 0.066, ready ? lime : ivory);
+                for (let j = 0; j < 8; j++) {
+                    const y = 1.141 + 0.03 * Math.sin(j * 0.91);
+                    const h = 0.31 - j * 0.017;
+                    box(0.062 * j + 0.056, y, 0, 0.066, h, 0.04, bedFlags[index].color);
+                }
+                box(0.171, 1.16, 0, 0.105, 0.105, 0.052, ivory, 0, 0, pi / 4);
+                if (ready) {
+                    glow(0, 1.36, 0, 0.55);
+                }
+            });
+            tag = -1;
+        });
+    }
     buildFields();
+    buildFieldFlags();
     canalRipples();
     farmWell();
     // 四只鸡共用三组几何体。走动时只更新实例矩阵，喙下探时脚仍落在草地上。
@@ -1216,7 +1242,8 @@ function model(view) {
             document.hidden ||
             (!document.hasFocus() && !dirty) ||
             (!dirty &&
-                (reduced || !$('#side').hidden || $('#waterworks').open || time - prev < (pointer ? 16 : 41)))
+                (reduced || !$('#side').hidden || $('#waterworks').open || $('#bed-map').open ||
+                    time - prev < (pointer ? 16 : 41)))
         ) {
             return;
         }
@@ -1289,7 +1316,10 @@ function model(view) {
             return;
         }
         card.hidden = false;
-        if (n >= 200) {
+        if (n >= 210) {
+            card.textContent = bedFlags[n - 210].name;
+            cursor.visible = false;
+        } else if (n >= 200) {
             card.textContent = ['风车工坊', '农舍', '鸡舍', '集市', '栈桥来信', '码头订货', '农舍引水'][n - 201];
             cursor.visible = false;
         } else {
@@ -1423,6 +1453,10 @@ function model(view) {
             return;
         }
         const n = old[7];
+        if (n >= 210) {
+            visitFlag(n - 210);
+            return;
+        }
         if (n === 207) {
             focusClear();
             planIrrigation('canals');
