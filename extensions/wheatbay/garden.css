@@ -1,0 +1,216 @@
+#list .garden-entry {
+    width: 100%;
+    justify-content: flex-start;
+    text-align: left;
+    background: #f6e6ce;
+    gap: 12px;
+    padding: 10px 15px;
+    margin-bottom: 10px;
+}
+.garden-entry > svg {
+    width: 64px;
+    height: 51px;
+}
+#list .garden-entry small {
+    margin-top: 2px;
+}
+.garden-entry strong {
+    margin-left: auto;
+    font-size: 24px;
+}
+.designing :is(#top, #signature, #bar, #batch, #corner) {
+    display: none;
+}
+#design {
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+}
+#design .chip,
+#design button {
+    pointer-events: auto;
+}
+.garden-top,
+.garden-bottom,
+.garden-subrow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.garden-top {
+    position: absolute;
+    top: 20px;
+    left: 22px;
+    right: 22px;
+    justify-content: space-between;
+    white-space: nowrap;
+}
+.garden-top .chip {
+    padding: 6px;
+    gap: 3px;
+}
+.garden-top b {
+    padding: 0 10px;
+    font-size: 16px;
+}
+.garden-top .chip > .num {
+    padding: 0 9px;
+}
+.garden-top button {
+    padding: 8px 11px;
+    min-height: 39px;
+}
+.garden-top [data-op="garden/cancel"] {
+    font-size: 22px;
+    padding: 1px 11px;
+}
+.garden-top .positive:disabled {
+    opacity: .68;
+}
+.garden-bottom {
+    position: absolute;
+    bottom: 17px;
+    left: 50%;
+    transform: translateX(-50%);
+    flex-direction: column;
+}
+.garden-options {
+    padding: 3px 7px;
+    border-radius: 15px;
+    white-space: nowrap;
+}
+.garden-options b {
+    font-size: 13px;
+    margin: 0 8px;
+}
+.garden-options button,
+.garden-extra button {
+    font-size: 13px;
+    padding: 6px 10px;
+}
+.garden-options .step {
+    padding: 0 9px;
+    font-size: 21px;
+}
+.garden-options button[data-op^="garden/style"] {
+    padding: 3px;
+}
+.garden-options button[data-op^="garden/style"] span {
+    width: 23px;
+    height: 23px;
+    border-radius: 50%;
+    border: 2px solid white;
+}
+.garden-options button[aria-pressed="true"] span {
+    box-shadow: 0 0 0 2px #365543;
+}
+.garden-extra:empty {
+    display: none;
+}
+.garden-extra {
+    background: #fff1cb;
+    border-radius: 15px;
+}
+.garden-extra button[aria-pressed="true"] {
+    background: #416448;
+    color: #fffbed;
+}
+.garden-shelf {
+    gap: 4px;
+    padding: 7px;
+}
+.garden-shelf button {
+    position: relative;
+    flex-direction: column;
+    padding: 9px 8px 6px;
+    gap: 3px;
+    width: clamp(50px, 7vw, 73px);
+    font-size: 12px;
+    white-space: nowrap;
+}
+.garden-shelf button svg {
+    width: 37px;
+    height: 37px;
+}
+.garden-shelf [aria-pressed="true"],
+.garden-shelf [aria-pressed="true"]:hover:not(:disabled) {
+    background: #285d4c;
+    color: #fff;
+}
+.garden-shelf small {
+    position: absolute;
+    top: 0;
+    right: 0;
+    border-radius: 8px;
+    font: 650 11px/16px system-ui;
+    padding: 0 4px;
+    color: #74481b;
+    background: #ffe19a;
+}
+.designing #plan {
+    width: min(93vw, 113vh);
+    margin: 0;
+    transform: translateY(-4.8vh);
+    touch-action: none;
+}
+.plot.garden-change {
+    outline: 3px solid #fff6b3;
+    outline-offset: -3px;
+    background: #f4dda5;
+}
+#plan .plot.garden-valid {
+    box-shadow: inset 0 0 0 4px #3e7657;
+}
+#plan .plot.garden-blocked {
+    box-shadow: inset 0 0 0 4px #c65c47;
+}
+@media (max-width: 870px), (max-height: 700px) {
+    .garden-top {
+        top: 12px;
+        left: 10px;
+        right: 10px;
+    }
+    .garden-top b {
+        padding: 0 6px;
+        font-size: 14px;
+    }
+    .garden-top button {
+        padding: 5px 7px;
+        min-height: 32px;
+        font-size: 12px;
+    }
+    .garden-top .chip > .num {
+        padding: 0 4px;
+    }
+    .garden-bottom {
+        bottom: 10px;
+        gap: 5px;
+    }
+    .garden-shelf {
+        padding: 4px;
+        gap: 2px;
+    }
+    .garden-shelf button {
+        width: clamp(46px, 8.3vw, 62px);
+        font-size: 11px;
+        padding: 7px 4px 3px;
+    }
+    .garden-shelf button svg {
+        width: 31px;
+        height: 31px;
+    }
+    .garden-shelf small {
+        font-size: 10px;
+        line-height: 14px;
+    }
+}
+.bench-art {
+    width: 100%;
+    display: block;
+    border-radius: 14px;
+    margin-bottom: 12px;
+}
+#side:has(.bench-art) {
+    height: fit-content;
+    max-height: calc(100% - 195px);
+}

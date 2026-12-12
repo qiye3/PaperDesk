@@ -106,6 +106,7 @@ function model(view) {
             depthWrite: false,
             opacity: 0.83,
         });
+    let lightLayer = world;
     function glow(x, y, z, r) {
         if (!night && !sunset) {
             return;
@@ -113,7 +114,7 @@ function model(view) {
         const m = new T.Sprite(glowMat);
         m.position.copy(vector(x, y, z).applyMatrix4(frame));
         m.scale.setScalar(r * (night ? 1 : 0.45));
-        world.add(m);
+        lightLayer.add(m);
     }
     function moving(type, x, y, z, w, h, d, c, bright = false) {
         const m = new T.Mesh(geos[type], (bright ? lit : mat).clone());
@@ -125,7 +126,7 @@ function model(view) {
         world.add(m);
         return m;
     }
-    function finish() {
+    function finish(layer = world) {
         for (const [k, list] of groups) {
             const m = new T.InstancedMesh(geos[k.replace('!', '')], k.endsWith('!') ? lit : mat, list.length);
             list.forEach(([tr, c], i) => {
@@ -134,12 +135,13 @@ function model(view) {
             });
             m.castShadow = m.material === mat;
             m.receiveShadow = true;
-            if (list.some((l) => l[2] >= 0)) {
+            if (layer === world && list.some((l) => l[2] >= 0)) {
                 m.userData.ids = list.map((l) => l[2]);
                 targets.push(m);
             }
-            world.add(m);
+            layer.add(m);
         }
+        groups.clear();
     }
     // Smoothed signed coast field, with shallows shaded by distance from the beach.
     // 海岸距离场与地形固定，保留静态网格以减少每次操作的计算量。
@@ -509,14 +511,165 @@ function model(view) {
             );
         }
     }
-    function lamp(x, z) {
-        pole(x, 1, z, 0.047, 1.12, wood);
+    function lamp(x, z, palette) {
+        pole(x, 1, z, 0.047, 1.12, palette?.wood || wood);
         box(x, 1.56, z, 0.19, 0.24, 0.19, '#ffce61', 0, 0, 0, night);
-        shape('cone', x, 1.76, z, 0.23, 0.2, 0.23, dark);
+        shape('cone', x, 1.76, z, 0.23, 0.2, 0.23, palette?.roof || dark);
         glow(x, 1.59, z, 1.26);
     }
-    function pathTile(n, x, z) {
-        box(x, 0.459, z, 0.94, 0.028, 0.94, '#ebcb92');
+    function lightStrings() {
+        let halos = 0;
+        const bright = sunset || night;
+        for (const {n, k, span} of gardenWires()) {
+            const [x, z] = coords(n);
+            const [x2] = coords(k);
+            const palette = gardenColors[gardenCell(n)?.style || 0];
+            const tilt = x === x2 ? -pi / 2 : 0;
+            const fall = 0.09 + 0.035 * span;
+            const height = (t) => 1.57 - 4 * fall * t * (1 - t);
+            const count = span * 3;
+            local(x, 0, z, tilt, 1, () => {
+                for (let i = 0; i < count; i++) {
+                    const a = height(i / count);
+                    const b = height((i + 1) / count);
+                    box((i + 0.5) / 3, (a + b) / 2, 0, Math.hypot(1 / 3, b - a), 0.014, 0.014,
+                        '#63462d', 0, 0, Math.atan2(b - a, 1 / 3));
+                    if (!i) {
+                        continue;
+                    }
+                    const shade = [palette.flower, '#ffe08d', '#fff0bf'][i % 3];
+                    pole(i / 3, a - 0.034, 0, 0.013, 0.062, dark);
+                    shape('round', i / 3, a - 0.089, 0, 0.053, 0.068, 0.053, shade, 0, 0, 0, bright);
+                    if (bright && i % 2 === 1 && halos < 18) {
+                        glow(i / 3, a - 0.089, 0, 0.48);
+                        halos++;
+                    }
+                }
+            });
+        }
+    }
+
+    function gardenFence(n, x, z, c, palette) {
+        const connected = [1, -16, -1, 16].map((d) => gardenCell(n + d)?.b === 4);
+        const runs = connected.some(Boolean) ? connected : [0, 1, 2, 3].map((i) => i % 2 === (c.turn || 0) % 2);
+        // 每格只画到边界的半段。拐角、三岔和十字共用一个中心桩。
+        box(x, 0.614, z, 0.079, 0.371, 0.079, palette.trim);
+        box(x, 0.811, z, 0.107, 0.04, 0.107, palette.wood);
+        runs.forEach((run, i) => {
+            if (!run) {
+                return;
+            }
+            local(x, 0.445, z, pi * i / 2, 1, () => {
+                for (const h of [0.087, 0.217]) {
+                    box(0.25, h, 0, 0.5, 0.046, 0.035, palette.wood);
+                }
+                for (const dx of [0.16, 0.382]) {
+                    box(dx, 0.145, 0, 0.067, 0.292, 0.056, palette.trim);
+                    box(dx, 0.295, 0, 0.047, 0.047, 0.047, palette.trim, 0, 0, pi / 4);
+                }
+            });
+        });
+    }
+
+    function gardenArch(x, z, c, palette) {
+        local(x, 0.46, z, c.turn * pi / 2, 1, () => {
+            for (const side of [-1, 1]) {
+                const dx = side * 0.376;
+                for (const dz of [-0.2, 0.2]) {
+                    box(dx, 0.463, dz, 0.069, 0.926, 0.069, palette.trim);
+                    box(dx, 0.098, dz, 0.098, 0.196, 0.098, palette.wood);
+                }
+                for (let j = 0; j < 3; j++) {
+                    for (const s of [-1, 1]) {
+                        box(dx, 0.218 + j * 0.26, 0, 0.038, 0.5, 0.032, palette.wood, s * 1.01);
+                    }
+                }
+                for (let j = 0; j < 6; j++) {
+                    const h = 0.118 + j * 0.151;
+                    const u = dx + 0.046 * Math.cos(j * 1.7);
+                    orb(u, h, 0.212, 0.097, j % 2 ? '#527b37' : '#629748');
+                    if (j % 2 === 0) {
+                        orb(u + 0.013, h + 0.048, 0.282, 0.067, palette.flower);
+                    }
+                }
+            }
+            for (const dz of [-0.212, 0.212]) {
+                for (const s of [-1, 1]) {
+                    box(s * 0.216, 0.96, dz, 0.47, 0.073, 0.081, palette.trim, 0, 0, -s * 0.29);
+                }
+            }
+            for (let i = -2; i <= 2; i++) {
+                box(i * 0.195, 1.037 - Math.abs(i) * 0.054, 0, 0.067, 0.069, 0.62, palette.wood);
+            }
+            for (let j = 0; j < 13; j++) {
+                const dx = (j - 6) / 15;
+                const h = 1.089 - Math.abs(dx) * 0.27;
+                const dz = 0.146 * Math.sin(j * 1.3);
+                orb(dx, h, dz, 0.134, j % 2 ? '#83ad48' : '#639544');
+                orb(dx, h + 0.082, dz + 0.042, 0.082, j % 4 ? palette.flower : '#fff2ca');
+            }
+            box(0, 0.919, 0, 0.015, 0.137, 0.015, wood);
+            shape('round', 0, 0.842, 0, 0.067, 0.085, 0.067, '#ffce56', 0, 0, 0, night);
+            glow(0, 0.84, 0, 0.55);
+        });
+    }
+
+    function gardenBench(x, z, c, palette) {
+        local(x, 0.45, z, c.turn * pi / 2, 1, () => {
+            box(0, 0.01, 0, 0.87, 0.029, 0.56, palette.stone);
+            for (const side of [-1, 1]) {
+                const dx = side * 0.301;
+                box(dx, 0.199, 0.112, 0.045, 0.346, 0.046, dark);
+                box(dx, 0.268, -0.135, 0.045, 0.502, 0.047, dark, -0.13);
+                box(dx, 0.356, 0, 0.062, 0.038, 0.343, palette.trim);
+                box(0, 0.43 + 0.052 * side, -0.173, 0.786, 0.085, 0.045, palette.wood, -0.13);
+            }
+            for (const i of [-1, 0, 1]) {
+                box(0, 0.24, i * 0.105, 0.782, 0.045, 0.094, palette.wood);
+            }
+            box(0.164, 0.36, -0.045, 0.204, 0.207, 0.086, palette.flower, -0.36, 0, -0.13);
+            box(-0.122, 0.282, 0.062, 0.159, 0.036, 0.123, '#426d70', 0, 0.3);
+            box(-0.122, 0.305, 0.062, 0.154, 0.017, 0.119, ivory, 0, 0.3);
+            const books = shelfColors();
+            if (books.length) {
+                box(-0.219, 0.09, 0.325, 0.456, 0.17, 0.18, wood);
+                box(-0.219, 0.183, 0.325, 0.479, 0.035, 0.201, cedar);
+                books.forEach((tint, i) => {
+                    const x = -0.397 + i * 0.071;
+                    const h = 0.161 + i % 3 * 0.029;
+                    box(x, 0.2 + h / 2, 0.323, 0.063, h, 0.148, tint);
+                    box(x, 0.159 + h, 0.401, 0.049, 0.016, 0.009, ivory);
+                });
+            }
+        });
+    }
+
+    function gardenBush(x, z, palette) {
+        for (let i = 0; i < 9; i++) {
+            const dx = x + (i % 3 - 1) * 0.221 + (rnd() - 0.5) * 0.068;
+            const dz = z + (Math.floor(i / 3) - 1) * 0.209;
+            const h = 0.61 + rnd() * 0.124;
+            orb(dx, 0.539, dz, 0.173, i % 2 ? '#588747' : '#62934a');
+            orb(dx, h, dz, 0.122, i % 4 ? palette.flower : '#fff0c9');
+            for (const offset of [-1, 1]) {
+                orb(dx + offset * 0.076, h + 0.062, dz, 0.062, palette.flower);
+            }
+            orb(dx, h + 0.115, dz + 0.03, 0.044, '#ffdf8b');
+        }
+    }
+
+    function pathTile(n, x, z, palette) {
+        box(x, 0.459, z, 0.94, 0.028, 0.94, palette?.stone || '#ebcb92');
+        for (const k of beside(n)) {
+            const neighbor = gardenCell(k);
+            if (neighbor?.b !== 3 && !neighbor?.bridge && neighbor?.b !== archId) {
+                continue;
+            }
+            const [xx, zz] = coords(k);
+            const sideways = x !== xx;
+            box(x + (xx - x) * 0.48, 0.46, z + (zz - z) * 0.48,
+                sideways ? 0.06 : 0.79, 0.024, sideways ? 0.79 : 0.06, palette?.stone || '#ebcb92');
+        }
         for (let j = 0; j < 4; j++) {
             shape(
                 'tube',
@@ -526,7 +679,7 @@ function model(view) {
                 0.205,
                 0.033,
                 0.196,
-                chooseOne(['#f3d89b', '#edce91', '#ebc383']),
+                palette ? palette.stone : chooseOne(['#f3d89b', '#edce91', '#ebc383']),
             );
         }
     }
@@ -865,9 +1018,19 @@ function model(view) {
         tag = -1;
     }
 
-    function buildFields() {
+    // 预览层只接管空地和可翻新的装饰。作物、水网与动物留在主场景。
+    const editing = Boolean(garden);
+    const gardenLayer = editing ? new T.Group() : null;
+    function buildFields(previewOnly = false) {
         const skyBlue = '#508894';
         for (const n of all) {
+            if (editing) {
+                const current = item(n);
+                const editable = canUse(n) && (!current || (gardenTools.includes(current.b) && current.b !== 2));
+                if (editable !== previewOnly) {
+                    continue;
+                }
+            }
             const [x, z] = coords(n),
                 g = tile(n);
             if (g === '.') {
@@ -888,7 +1051,10 @@ function model(view) {
                 continue;
             }
             tag = n;
-            const c = item(n);
+            const c = gardenCell(n);
+            const palette = gardenColors[c?.style];
+            // 每格单独取样，修改一盏灯不会使远处整片花草跳动。
+            seed = 98343 + n * 7919;
             if (!canUse(n)) {
                 for (let i = 0; i < 9; i++) {
                     shape(
@@ -954,17 +1120,19 @@ function model(view) {
             } else if (c.b === canalId) {
                 fieldCanal(n, x, z, c.bridge);
             } else if (c.b === 3) {
-                pathTile(n, x, z);
+                pathTile(n, x, z, palette);
             } else if (c.b === 4) {
-                const turn =
-                    [16, -16].some((k) => item(n + k)?.b === 4) && ![-1, 1].some((k) => item(n + k)?.b === 4);
-                fence(x, z, turn ? pi / 2 : 0, 1);
+                gardenFence(n, x, z, c, palette || gardenColors[0]);
             } else if (c.b === 5) {
-                flowers(x, z, 0.714);
+                gardenBush(x, z, palette || gardenColors[0]);
             } else if (c.b === 6) {
-                lamp(x, z);
+                lamp(x, z, palette);
             } else if (c.b === 7) {
-                house(x, z, 0, skyBlue, 0.81);
+                house(x, z, (c.turn || 0) * pi / 2, palette?.roof || skyBlue, 0.81);
+            } else if (c.b === archId) {
+                gardenArch(x, z, c, palette);
+            } else if (c.b === benchId) {
+                gardenBench(x, z, c, palette);
             } else if (c.b === pastureId) {
                 grazingYard(x, z);
             } else if (c.b === 8) {
@@ -981,7 +1149,8 @@ function model(view) {
     }
     function buildFieldFlags() {
         farm.beds.forEach((bed, index) => {
-            const n = flagLocation(bed);
+            const visible = garden && !garden.compare ? bed.plots.filter((n) => !garden.draft[n]) : bed.plots;
+            const n = flagLocation({plots: visible});
             if (n == null) {
                 return;
             }
@@ -1004,8 +1173,26 @@ function model(view) {
             tag = -1;
         });
     }
+    function drawGardenLayer() {
+        // 只释放旧的实例缓冲。几何体、材质、光晕和相机在连续落笔时复用。
+        for (const child of gardenLayer.children) {
+            if (child.isInstancedMesh) {
+                child.dispose();
+            }
+        }
+        gardenLayer.clear();
+        lightLayer = gardenLayer;
+        buildFields(true);
+        buildFieldFlags();
+        lightStrings();
+        finish(gardenLayer);
+        lightLayer = world;
+    }
     buildFields();
-    buildFieldFlags();
+    if (!editing) {
+        buildFieldFlags();
+        lightStrings();
+    }
     canalRipples();
     farmWell();
     buildCart();
@@ -1235,8 +1422,13 @@ function model(view) {
             });
         }
     }
+    seed = 858472;
     buildVillage();
     finish();
+    if (editing) {
+        world.add(gardenLayer);
+        drawGardenLayer();
+    }
 
     // 视角与工具始终由同一套指针事件驱动。
     const canvas = gl.domElement,
@@ -1318,6 +1510,9 @@ function model(view) {
     cursor.visible = false;
     function pick(e) {
         const n = hit(e);
+        if (garden) {
+            return n;
+        }
         const top = ray.intersectObjects(targets, false)[0];
         const tag = top ? (top.object.userData.destination ?? top.object.userData.ids[top.instanceId]) : -1;
         if (tool === 'hand' && (tag >= 200 || (canUse(tag) && item(tag)))) {
@@ -1327,6 +1522,29 @@ function model(view) {
     }
     function hover(e, n) {
         preview.forEach((o) => (o.visible = false));
+        if (garden) {
+            const card = $('#hover');
+            cursor.visible = false;
+            card.hidden = !canUse(n) || garden.compare;
+            if (card.hidden) {
+                return;
+            }
+            const stamp = gardenStamp(n);
+            const available = validStamp(stamp, garden.draft);
+            Object.keys(stamp).forEach((key, i) => {
+                const [tx, tz] = coords(Number(key));
+                const mask = preview[i];
+                mask.visible = true;
+                mask.position.set(tx, 0.6, tz);
+                mask.material.color.set(available ? '#fff3a3' : '#ff5449');
+                mask.material.opacity = 0.52;
+            });
+            const name = available ? gardenName(garden.brush) : tileLabel(n, irrigation);
+            card.textContent = cellName(n) + '　' + name;
+            card.style.left = Math.min(innerWidth - card.offsetWidth - 10, e.clientX + 16) + 'px';
+            card.style.top = Math.max(10, e.clientY - 49) + 'px';
+            return;
+        }
         const b = previewBuilding(n);
         const orchardPreview = b === pastureId || b === 2;
         if (([0, 1, 8, canalId].includes(b) || orchardPreview) && canUse(n)) {
@@ -1386,7 +1604,7 @@ function model(view) {
     }
     const marks = [];
     function trace(n) {
-        if (!fields.includes(n) || !allowed(n) || drag.includes(n)) {
+        if (!fields.includes(n) || drag.includes(n) || (garden ? !validStamp(gardenStamp(n), garden.draft) : !allowed(n))) {
             return;
         }
         drag.push(n);
@@ -1419,7 +1637,7 @@ function model(view) {
             e.button !== 0 || e.altKey || e.shiftKey,
             pick(e),
         ];
-        if (!pointer[6]) {
+        if (!pointer[6] && !garden?.compare && garden?.brush !== 'walk') {
             trace(pointer[7]);
         }
     };
@@ -1444,7 +1662,7 @@ function model(view) {
                 az = pointer[2] - dx * 0.007;
                 el = Math.min(1.48, Math.max(0.43, pointer[3] + dy * 0.005));
             }
-        } else if (tool !== 'move' && pointer[7] < 200 && Math.hypot(dx, dy) > 5) {
+        } else if (!garden?.compare && garden?.brush !== 'walk' && tool !== 'move' && pointer[7] < 200 && Math.hypot(dx, dy) > 5) {
             const n = tool === 'hand' ? pick(e) : hit(e),
                 last = drag.at(-1);
             if (last !== undefined && n >= 0 && n < 192) {
@@ -1487,6 +1705,12 @@ function model(view) {
             return;
         }
         const n = old[7];
+        if (garden) {
+            if (canUse(n)) {
+                gardenPaint(batchCells.length ? batchCells : [n]);
+            }
+            return;
+        }
         if (n >= 210) {
             visitFlag(n - 210);
             return;
@@ -1517,6 +1741,14 @@ function model(view) {
     };
 
     return {
+        redrawGarden() {
+            if (gardenLayer) {
+                drawGardenLayer();
+                cursor.visible = false;
+                preview.forEach((tile) => tile.visible = false);
+                dirty = true;
+            }
+        },
         isOnRight(plot) {
             const [x, z] = plot == null ? [3.7, -2.27] : coords(plot);
             return vector(x, 0.6, z).project(cam).x > 0;

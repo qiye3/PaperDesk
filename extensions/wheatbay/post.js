@@ -2,7 +2,7 @@
 const parcels = {
     calc: ['磨坊的回礼', '计算速练', '堆肥 × 2'],
     rush: ['赶集的顺风车', '限时抢分', '下笔村民委托加价 50%，也可用于发船'],
-    mock: ['木匠的建材箱', '模拟考试', '下一项农场工程省 40 枚金币'],
+    mock: ['木匠的建材箱', '模拟考试', '农场工程或庭院布置可省 40 枚金币'],
     practice: ['小满的麦袋', '题库练习', '小麦 × 2'],
 };
 let desk;
@@ -51,7 +51,7 @@ function collectPost(stamp) {
     track(parcels[kind][0] + ' · ' + rewardLabel(kind));
     save();
     paintAll();
-    openPanel(['coop', 'bed', 'orders', 'dock'].includes(ledger) ? ledger : 'book');
+    openPanel(['coop', 'bed', 'orders', 'dock', 'build'].includes(ledger) ? ledger : 'book');
 }
 
 function postHTML() {

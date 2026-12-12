@@ -103,6 +103,10 @@ const title = (t) =>
 const hasOrder = () => farm.orders.some((id) => have(sheets[id][1]));
 const getSun = () => (light(farmNow()) === 'night' ? 'moon' : 'sun');
 function hud() {
+    if (garden) {
+        gardenHud();
+        return;
+    }
     const now = farmNow();
     $('#top').innerHTML =
         `<div class="chip timeChip">${btn('info', ico(getSun()) + '<b id="wall">' + clockText(now) + '</b><span>' + dayText(now) + '</span>')}<i></i>${money(farm.coins)}</div>
@@ -159,9 +163,9 @@ function seedShop() {
 }
 
 function buildingShop() {
-    return irrigationEntry() + structures
+    return gardenEntry() + irrigationEntry() + structures
         .map(([n, c, d], i) => {
-            if (i === canalId) {
+            if ([canalId, archId, benchId].includes(i)) {
                 return '';
             }
             if (i === pastureId && pasture() != null) {
@@ -414,6 +418,9 @@ function inspectPlot() {
     }
     if (c.b === 1) {
         return hivePanel();
+    }
+    if (c.b === benchId) {
+        return benchPanel(c);
     }
     const downstream = c.b === canalId || isPump(selected) ? disconnectedBranches(selected) : 0;
     const notice = downstream ? '<br>单独拆除会使 ' + downstream + ' 格水渠断流' : '';

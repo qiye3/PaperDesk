@@ -37,7 +37,7 @@ function simulation(now = Date.now()) {
         hud() {}, paintAll() {}, openPanel() {}, notify() {},
     });
     const run = code => vm.runInContext(code, context);
-    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'post.js']) {
+    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'garden.js', 'post.js']) {
         run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
     }
     return {run, wait(minutes) {now += minutes * 60000;}};
@@ -480,4 +480,95 @@ test('小车用本地日期预估留货，跨日换港与速算快照不改库�
     assert.equal(run('q[2][1]'), Math.abs(sale - 55));
     assert.equal(run('cartOffers(plan, farmNow()).find(x => x.tier != null).held'), false);
     assert.equal(run('original === JSON.stringify(farm)'), true);
+});
+
+test('庭院三格花廊整体放置，跨界、未开垦和设施都不覆盖，预览不改农场', () => {
+    const {run} = simulation();
+    run("const stroke = (n, turn) => drawStroke({}, [n], 'walk', 2, turn)");
+    run('const original = JSON.stringify(farm)');
+    for (const n of [82, 124, 131, 141, 150]) {
+        assert.equal(run('Object.keys(stroke(' + n + ', 0)).length'), 0);
+    }
+    run('const draft = stroke(140, 0); garden = {draft, compare: false}');
+    assert.equal(run('gardenCell(139).b'), 6);
+    assert.equal(run('gardenCell(140).b'), 11);
+    assert.equal(run('gardenCell(141).b'), 12);
+    assert.equal(run('gardenQuote(draft, false).due'), 58);
+    assert.equal(run('garden.compare = true; gardenCell(139).b'), 3);
+    assert.equal(run('gardenCell(140)'), undefined);
+    assert.equal(run('JSON.stringify(farm) === original'), true);
+    assert.equal(run('stroke(140, 2)[139].b'), 12);
+    assert.equal(run('Object.keys(stroke(140, 1)).length'), 0);
+    assert.equal(run('undo.length'), 0);
+});
+
+test('庭院建材箱只有选用时才抵扣，超预算不部分开工，撤销返还草图和建材', () => {
+    const {run} = simulation();
+    run("const plan = drawStroke({}, [140], 'walk', 2, 0); storeGarden(plan); farm.coins = 17");
+    run('farm = JSON.parse(JSON.stringify(farm)); farm.timber = 1; const start = JSON.stringify(farm)');
+    assert.equal(run('gardenQuote(restoreGarden().draft, true).due'), 18);
+    assert.equal(run('buildGarden(plan, true)'), false);
+    assert.equal(run('JSON.stringify(farm) === start'), true);
+    run('farm.coins = 18');
+    assert.equal(run('buildGarden(plan, false)'), false);
+    run('delete farm.gardenDraft');
+    assert.equal(run('buildGarden(plan, true)'), true);
+    assert.equal(run('farm.coins + farm.timber'), 0);
+    assert.equal(run('farm.gardenDraft'), undefined);
+    assert.equal(run('buildGarden(plan, true)'), false);
+    assert.equal(run('undo.length'), 1);
+    run('farm = JSON.parse(undo.pop())');
+    assert.equal(run('farm.coins'), 18);
+    assert.equal(run('farm.timber'), 1);
+    assert.equal(run('item(139).b'), 3);
+    assert.equal(run('restoreGarden().draft[140].b'), 11);
+    run('farm.coins = 58; buildGarden(plan, false)');
+    assert.equal(run('farm.timber'), 1);
+    assert.equal(run('farm.coins'), 0);
+});
+
+test('庭院恢复跳过新占用的格子，建成后才开始结果，原地换色和转向不收二次费用', () => {
+    const {run, wait} = simulation();
+    run('const trees = drawStroke({}, [123, 124], 2, 1, 3); storeGarden(trees)');
+    run("tool = 's1'; fieldAction(124)");
+    assert.equal(run('restoreGarden().blocked'), 1);
+    assert.equal(run('buildGarden(trees, false)'), false);
+    wait(200);
+    assert.equal(run('buildGarden(restoreGarden().draft, false)'), true);
+    assert.equal(run('item(123).at === farmNow() && !finished(item(123))'), true);
+    assert.equal(run('item(124).id'), 1);
+    wait(180);
+    assert.equal(run('finished(item(123))'), true);
+    assert.equal(run('buildGarden(drawStroke({}, [140], 12, 2, 0), false)'), true);
+    run('const balance = farm.coins; const edit = drawStroke({}, [140], 12, 1, 1)');
+    assert.equal(run('gardenQuote(edit, false).due'), 0);
+    assert.equal(run('buildGarden(edit, false)'), true);
+    assert.equal(run('item(140).turn === 1 && item(140).style === 1 && balance === farm.coins'), true);
+    assert.equal(run('Object.keys(drawStroke({}, [140], 3, 1, 1)).length'), 0);
+    assert.equal(run('Object.keys(drawStroke(edit, [140], "erase", 0, 0)).length'), 0);
+    assert.equal(run('buildGarden({131: {b: 7, turn: 9, style: 0}}, false)'), false);
+    assert.equal(run('buildGarden({131: {b: 0, turn: 0, style: 0}}, false)'), false);
+});
+
+test('庭院灯串只接最近的横竖灯，高建筑挡线，草图与原貌分开计算', () => {
+    const {run} = simulation();
+    run('farm.cells = {135:{b:6},139:{b:6},141:{b:6},107:{b:6}}');
+    assert.equal(run('gardenWires().length'), 3);
+    run('garden = {draft:drawStroke({}, [137], 7, 1, 0), compare:false}');
+    assert.equal(run('gardenWires().length'), 2);
+    assert.equal(run('garden.compare=true; gardenWires().length'), 3);
+    run('garden = null; farm.cells[137] = {b:6}');
+    assert.equal(run('gardenWires().length'), 4);
+    assert.equal(run('gardenWires().some(x => x.span > 2)'), false);
+    run('farm.cells = {130:{b:6},131:{b:6},137:{b:6}}');
+    assert.equal(run('gardenWires().length'), 0);
+});
+
+test('书架只根据已送达来信取色，拆信不清书架，不重复获得建材', () => {
+    const {run} = simulation();
+    run('farm.mail = ["2026-12-12/mock", "2026-12-12/rush"]; const initial = shelfColors().join()');
+    run('collectPost(farm.mail[0]); collectPost(farm.mail[0])');
+    assert.equal(run('farm.timber'), 1);
+    assert.equal(run('shelfColors().join() === initial'), true);
+    assert.equal(run('shelfColors().length'), 2);
 });

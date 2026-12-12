@@ -1,10 +1,10 @@
 // 平面图和三维场景共用同一块田，适合精确布置设施，也可在无 WebGL 时操作。
-const buildingMarks = ['💦', '🐝', '🌳', '·', '╫', '🌸', '🏮', '🏡', '🌱', '🐓'];
+const buildingMarks = ['💦', '🐝', '🌳', '·', '╫', '🌸', '🏮', '🏡', '🌱', '🐓', '≈', '🌹', '🪑'];
 let flat = false;
 let supports3D = true;
 
 function tileLabel(index, network) {
-    const cell = item(index);
+    const cell = gardenCell(index);
     if (!canUse(index)) {
         return '未开垦';
     }
@@ -26,7 +26,7 @@ function tileLabel(index, network) {
 }
 
 function planTile(index, network) {
-    const cell = item(index);
+    const cell = gardenCell(index);
     const classes = ['plot'];
     let symbol = '';
     if (!canUse(index)) {
@@ -38,7 +38,9 @@ function planTile(index, network) {
         symbol = canalSymbol(index, network, cell.bridge);
         classes.push(network.supplied.has(index) ? 'flowing' : 'built');
     } else if (cell) {
-        symbol = buildingMarks[cell.b];
+        symbol = gardenTools.includes(cell.b)
+            ? gardenIcon(cell.b, cell.style ?? 0)
+            : buildingMarks[cell.b];
         classes.push('built');
         if (cell.b === pastureId) {
             classes.push('pasture');
@@ -46,6 +48,9 @@ function planTile(index, network) {
     }
     if (finished(cell)) {
         classes.push('ripe');
+    }
+    if (garden && !garden.compare && garden.draft[index]) {
+        classes.push('garden-change');
     }
     const owner = bedAt(index);
     const name = owner === -1 ? '' : bedFlags[owner].name + ' · ';
@@ -105,6 +110,10 @@ function drawPlan(view) {
     grid.onpointerleave = () => {
         grid.querySelectorAll('.covered, .orchard').forEach((plot) => plot.classList.remove('covered', 'orchard'));
     };
+    if (garden) {
+        grid.onpointerover = null;
+        paintGardenGrid(grid);
+    }
     return {
         isOnRight(plot) {
             return plot != null && plot % 16 >= 8;

@@ -248,6 +248,10 @@ function handleAction(op) {
     if (!op) {
         return;
     }
+    if (garden || op.startsWith('garden/')) {
+        gardenAction(op);
+        return;
+    }
     if (['canals', 'resumeCanals', 'stopCanals', 'backCanal', 'digCanal'].includes(op) || op.startsWith('channel/')) {
         planIrrigation(op);
         return;
@@ -390,6 +394,10 @@ document.onclick = (e) => {
     }
 };
 document.onkeydown = (e) => {
+    if (garden) {
+        gardenKey(e);
+        return;
+    }
     if (e.key === 'Enter' && !e.isComposing && e.target.matches('#answer input')) {
         e.preventDefault();
         submitAnswer();
