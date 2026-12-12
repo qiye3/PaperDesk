@@ -2014,3 +2014,18 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
 .spaced-review h4 {margin: 16px 0 6px}
 .spaced-review .actions {margin: 16px 0; justify-content: flex-end}
 .spaced-review .mistake-row-categories {margin-top: 12px}
+
+.variant-list .panel {margin-bottom: 16px}
+.variant-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+    margin-top: 14px;
+    overflow-wrap: anywhere;
+}
+.variant-row .smallmuted {margin-top: 5px}
+.detailfooter:has([data-a^="variant:"]), .mistake-row-actions {flex-wrap: wrap}

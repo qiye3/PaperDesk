@@ -32,7 +32,8 @@ function createExamService(store,clock=Date.now,random=Math.random){
   if (attempt.behavior) {
    attempt.behavior.rows.length = attempt.questions.length;
   }
-  if (attempt.training?.autoGrade && !attempt.practice && ['mock', 'rush'].includes(attempt.training.kind)) {
+  if (attempt.training?.autoGrade && (attempt.training.kind === 'variant'
+      || (!attempt.practice && ['mock', 'rush'].includes(attempt.training.kind)))) {
    const {model, effort} = attempt.training.autoGrade;
    attempt.aiGrading = {id: require('node:crypto').randomUUID(), status: 'queued', model, effort};
   }
@@ -307,11 +308,14 @@ function createExamService(store,clock=Date.now,random=Math.random){
  }
  // V1 in-progress attempts did not freeze the upload interval; migrate that property without altering their deadline.
  if(state?.active&&!state.active.uploadMinutes){const s=copy(state);s.active.uploadMinutes=Math.max(1,Math.min(60,Number(s.settings?.uploadMinutes)||5));persist(s)}tick();
- function commitPreferences(settings, epoch, dailyQuestions) {
+ function commitPreferences(settings, epoch, dailyQuestions, variantSets) {
   if (!state || state.active || (state.mcpEpoch || 0) !== (epoch || 0)) {
    throw Error('工作区已变化，请刷新后再保存设置');
   }
   const next = {...state, settings};
+  if (variantSets !== undefined) {
+   next.variantSets = variantSets;
+  }
   if (dailyQuestions !== undefined) {
    next.dailyQuestions = dailyQuestions;
   }

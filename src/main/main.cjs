@@ -12,6 +12,8 @@ const {startBridge} = require('../mcp/bridge.cjs');
 const {createCodeRunner} = require('./code-runner.cjs');
 const {catalog} = require('./codex-grader.cjs');
 const {createQueue} = require('./grading-queue.cjs');
+const variants = require('./variants.cjs');
+let variantJob;
 let gradingQueue;
 let gradingTimer;
 let codeRunner;
@@ -177,7 +179,29 @@ if(lock)app.whenReady().then(async()=>{
   return state ? store.preview(state) : null;
  });
  sync('pd:resolve-field', store.resolveField);
- sync('pd:start-exam', service.startExam);
+ sync('pd:start-exam', (...args) => {
+  const result = service.startExam(...args);
+  if (result.accepted) variantJob?.abort();
+  return result;
+ });
+ handle('pd:generate-variants', async request => {
+  if (variantJob) throw Error('已有变式任务正在运行');
+  const controller = new AbortController();
+  variantJob = controller;
+  try {
+   const state = service.get();
+   const config = {model: state.settings.codexModel || 'gpt-6.1-sol', effort: state.settings.codexEffort || 'medium'};
+   const set = await variants.generate(state, request, config, controller.signal, () => emit('pd:variant-review'));
+   if (service.get().active || controller.signal.aborted) throw Error('生成已取消');
+   return set;
+  } finally {
+   variantJob = null;
+  }
+ });
+ sync('pd:cancel-variants', () => {
+  variantJob?.abort();
+  return true;
+ });
  sync('pd:preferences', service.commitPreferences);
  sync('pd:load',()=>{service.tick();return service.get()});sync('pd:save', (state, draftKey, folderChange) => {
   if (folderChange) {
@@ -225,6 +249,7 @@ if(lock)app.whenReady().then(async()=>{
   validateRestorableState(next);
   const snapshot = {...state, formDrafts: {...state.formDrafts, ...recoveryDrafts}};
   const backup = safetyBackup(dir, snapshot);
+  variantJob?.abort();
   const result = service.restoreWorkspace(next);
   if (!result.accepted) {
    throw Error('恢复未完成');
@@ -264,6 +289,7 @@ app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.foc
 
 app.on('before-quit', () => {
  clearInterval(gradingTimer);
+ variantJob?.abort();
  gradingQueue?.stop();
  codeRunner?.cancel();
 });

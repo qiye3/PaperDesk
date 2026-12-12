@@ -1,4 +1,4 @@
-/* 只向 Codex 提交本场已归档的正式作答，评分结果经校验后由主进程写回。 */
+/* 批改和变式共用隔离的 Codex CLI 请求。 */
 const diagnosis = require('../shared/diagnosis.js');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -145,24 +145,28 @@ function invoke(binary, args, directory, prompt, signal) {
             } else if (/usage_limit|rate_limit|quota exceeded/i.test(diagnostic)) {
                 reject(Error('Codex 额度不足或已限流，请稍后重试'));
             } else {
-                reject(Error(reason ? '批改超时或被中止' : 'Codex 请求失败，请检查网络和登录状态后重试'));
+                reject(Error(reason ? '请求超时或被中止' : 'Codex 请求失败，请检查网络和登录状态后重试'));
             }
         });
     });
 }
 
-async function grade(attempt, signal, options) {
+function grade(attempt, signal, options) {
+    return structured(attempt.aiGrading, signal, schema, directory => prepare(attempt, directory, signal, options));
+}
+
+async function structured(config, signal, schema, prepareInput) {
     const binary = executables.find(fs.existsSync);
     if (!binary) {
         throw Error('未找到 Codex CLI，请先安装并登录');
     }
-    const {model, effort} = attempt.aiGrading;
+    const {model, effort} = config;
     if (typeof model !== 'string' || !/^gpt-[\w.-]{1,96}$/.test(model) || !efforts.includes(effort)) {
         throw Error('Codex 模型或思考强度设置无效');
     }
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'paperdesk-grading-'));
     try {
-        const {prompt, images} = await prepare(attempt, directory, signal, options);
+        const {prompt, images} = await prepareInput(directory);
         const output = path.join(directory, 'result.json');
         const format = path.join(directory, 'format.json');
         fs.writeFileSync(format, JSON.stringify(schema));
@@ -179,4 +183,4 @@ async function grade(attempt, signal, options) {
     }
 }
 
-module.exports = {catalog, grade, prepare};
+module.exports = {catalog, grade, prepare, structured, addAttachment};

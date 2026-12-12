@@ -29,7 +29,7 @@ window.PaperdeskAI = (() => {
         const {model, effort} = preferences(state);
         const choices = [...new Set([model, ...Object.keys(models)])];
         const levels = [...new Set([...(models[model] || []), effort])];
-        return `<section class="panel"><h3>AI 自动批改</h3>
+        return `<section class="panel"><h3>AI 自动批改与变式练习</h3>
             <label class="field">Codex 模型<select id="codexModel">${opts(choices.map(name => [name, name]), model)}</select></label>
             <label class="field">思考强度<select id="codexEffort">${opts(levels.map(level => [level, level]), effort)}</select></label>
             <p>模拟考试在开考前勾选，限时抢分在训练设置中开启。完成交卷及附件补交后，题目、参考答案和正式作答会发送给 Codex，使用本机登录额度。草稿不参与批改。</p>

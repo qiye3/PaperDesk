@@ -250,6 +250,34 @@ paperView = PaperdeskPapersUI.create({
     },
 });
 
+const variantView = PaperdeskVariantsUI.create({
+    getState: () => db,
+    visible: () => page === 'variants' && !exam,
+    navigate: () => {
+        closeModal();
+        page = 'variants';
+        render();
+    },
+    saveSets: variantSets => {
+        // 只更新元数据，避免序列化历史手写附件。
+        if (native.savePreferences(db.settings, db.mcpEpoch, undefined, variantSets)) {
+            db.variantSets = variantSets;
+            return true;
+        }
+        return false;
+    },
+    collect: (set, question) => {
+        const item = {...question, source: 'AI 变式 · ' + set.origin.title};
+        let added;
+        if (mutateWorkspace(next => {
+            added = PaperdeskPapers.collectAttemptQuestion(next, {questions: [item]}, 0, normalizeQuestion, uid);
+        })) {
+            toast(added ? '已加入题库 / 待整理' : '此题已在题库中');
+        }
+    },
+    beginExam, render, openModal, toast, header, esc, btn, $,
+});
+
 reviewView = PaperdeskAttemptsUI.create({
     getState: () => db,
     getAttemptId: () => historyId,
@@ -258,7 +286,7 @@ reviewView = PaperdeskAttemptsUI.create({
     setModalCleanup: cleanup => { modalCleanup = cleanup; },
     readFormDraft, persistFormDraft, forgetRecoveryDraft, correctionEditors, native: Boolean(native),
     tagStrip: (attempt, question) => tagView.stripHTML({kind: 'attempt', attemptId: attempt.id, questionId: question.id}),
-    mistakeStrip: (attempt, question) => mistakeView.attemptStripHTML(attempt, question),
+    mistakeStrip: (attempt, question) => mistakeView.attemptStripHTML(attempt, question) + variantView.entry(question, attempt),
 });
 
 tagView = PaperdeskTagsUI.create({
@@ -290,6 +318,7 @@ tagView = PaperdeskTagsUI.create({
 });
 
 mistakeView = PaperdeskMistakesUI.create({
+    variantEntry: variantView.entry,
     mutateSettings, mdHTML,
     getState: () => db,
     getPage: () => page,
@@ -1375,7 +1404,7 @@ function knowledgeTreeHTML() {
 }
 
 function side() {
-    const navigation = [['home', 'home', '首页'], ['library', 'library', '题库'], ['papers', 'paper', '试卷'], ['history', 'history', '历史记录'], ['analysis', 'analytics', '训练分析'], ['mistakes', 'flag', '错因'], ['settings', 'settings', '设置']];
+    const navigation = [['home', 'home', '首页'], ['library', 'library', '题库'], ['papers', 'paper', '试卷'], ['history', 'history', '历史记录'], ['analysis', 'analytics', '训练分析'], ['mistakes', 'flag', '错因'], ...(native?.generateVariants ? [['variants', 'book', '变式练习']] : []), ['settings', 'settings', '设置']];
     return `<aside class="sidebar" id="navigationSidebar">
         <div class="brand"><div class="brandmark">${ic('book')}</div><div><div class="brandname">Paperdesk</div></div></div>
         <div class="sidebar-scroll">
@@ -2417,7 +2446,7 @@ function fillDetail() {
     root.innerHTML = `${questionHeader(question)}${questionBodyWithNotes(questionTabContent(question), question)}
         <div class="detailfooter">
             ${question.source ? `<span class="smallmuted">${ic('paper')} ${esc(question.source)}</span>` : ''}
-            <div class="actions">${btn('开始练习', 'play', 'practiceOne', 'primary')}</div>
+            <div class="actions">${variantView.entry(question)}${btn('开始练习', 'play', 'practiceOne', 'primary')}</div>
         </div>`;
     if ($('#noteEditor')) {
         if (libraryNote) {
@@ -2477,7 +2506,7 @@ function historyPage() {
     return reviewView.pageHTML();
 }
 
-function settingsPage(){return header('设置','',btn('回收站','trash','trash'))+`<div class="contentpage">${recoveryHTML()}<div class="grid2"><div class="panel"><h3>外观与编辑</h3><label class="pilltoggle"><input type="checkbox" id="darkToggle" ${db.settings.dark?'checked':''}> 深色模式</label>${dailyView.settingsHTML()}${btn('自定义公式缩写','edit','editSnippets','small')}</div>${PaperdeskAI.settings(db, opts)}${codeView.settingsHTML()}<div class="panel"><h3>默认考试规则</h3><label class="pilltoggle"><input type="checkbox" id="strictToggle" ${db.settings.strict?'checked':''}> 严格考试（切屏记录、粘贴限制）</label><label class="field"><span>纸笔答案补交时间（分钟）</span><input type="number" min="1" max="30" id="uploadMinutes" value="${db.settings.uploadMinutes}"></label></div><div class="panel"><h3>本地数据</h3><p>${native?`数据目录：<span class="path">${esc(native.workspace())}</span>`:"浏览器预览使用本地存储。"}</p><div class="actions">${native?btn('完整 ZIP 备份','download','backupZIP','primary'):''}${btn('导出 JSON 备份','download','backup')}${btn('恢复备份','upload','restore')}${native?btn('打开数据目录','folder','reveal'):''}</div></div><div class="panel"><h3>关于 Paperdesk</h3><p>个人笔试与题库 · v4.5.1</p>${btn('重置为示例数据','history','resetDemo','danger small')}</div></div></div>`}
+function settingsPage(){return header('设置','',btn('回收站','trash','trash'))+`<div class="contentpage">${recoveryHTML()}<div class="grid2"><div class="panel"><h3>外观与编辑</h3><label class="pilltoggle"><input type="checkbox" id="darkToggle" ${db.settings.dark?'checked':''}> 深色模式</label>${dailyView.settingsHTML()}${btn('自定义公式缩写','edit','editSnippets','small')}</div>${PaperdeskAI.settings(db, opts)}${codeView.settingsHTML()}<div class="panel"><h3>默认考试规则</h3><label class="pilltoggle"><input type="checkbox" id="strictToggle" ${db.settings.strict?'checked':''}> 严格考试（切屏记录、粘贴限制）</label><label class="field"><span>纸笔答案补交时间（分钟）</span><input type="number" min="1" max="30" id="uploadMinutes" value="${db.settings.uploadMinutes}"></label></div><div class="panel"><h3>本地数据</h3><p>${native?`数据目录：<span class="path">${esc(native.workspace())}</span>`:"浏览器预览使用本地存储。"}</p><div class="actions">${native?btn('完整 ZIP 备份','download','backupZIP','primary'):''}${btn('导出 JSON 备份','download','backup')}${btn('恢复备份','upload','restore')}${native?btn('打开数据目录','folder','reveal'):''}</div></div><div class="panel"><h3>关于 Paperdesk</h3><p>个人笔试与题库 · v4.6.0</p>${btn('重置为示例数据','history','resetDemo','danger small')}</div></div></div>`}
 function render() {
     tagView?.closePicker();
     tagView?.closeMenu();
@@ -2502,7 +2531,7 @@ function render() {
         dailyView.prepare();
     }
     PaperdeskPapers.initialize(db);
-    const pages = {library: libraryPage, home: homePage, papers: papersPage, history: historyPage, analysis: analyticsView.page, mistakes: () => mistakeView.pageHTML(), settings: settingsPage};
+    const pages = {library: libraryPage, home: homePage, papers: papersPage, history: historyPage, analysis: analyticsView.page, mistakes: () => mistakeView.pageHTML(), variants: variantView.pageHTML, settings: settingsPage};
     $('#app').innerHTML = appShell(pages[page]());
     if (dailyPaused) {
         for (const root of $$('#navigationSidebar, .home-rest, .pagehead')) {
@@ -3737,6 +3766,9 @@ document.addEventListener('click', async e => {
     const v = parts.join(':');
     try {
         switch (action) {
+            case 'variant':
+                variantView.action(parts);
+                break;
             case 'retryGrading':
                 PaperdeskAI.retry(db, historyId, openModal, mutateWorkspace, render);
                 break;

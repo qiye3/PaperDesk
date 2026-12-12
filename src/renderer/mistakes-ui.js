@@ -1,6 +1,6 @@
 /* 错因列表和分类；保存分类时只刷新入口，保留正在编辑的订正节点。 */
 window.PaperdeskMistakesUI = {
-    create({getState, getPage, mutate, mutateSettings, mdHTML, render, header, openModal, closeModal, toast, esc, ic, uid, viewAttempt, viewManual, viewQuestionHistory}) {
+    create({variantEntry, getState, getPage, mutate, mutateSettings, mdHTML, render, header, openModal, closeModal, toast, esc, ic, uid, viewAttempt, viewManual, viewQuestionHistory}) {
         const model = PaperdeskMistakes;
         let conditions = {category: 'all', progress: 'pending', source: 'all', query: '', from: '', to: ''};
         let listPage = 0;
@@ -48,7 +48,7 @@ window.PaperdeskMistakesUI = {
                     <div class="smallmuted">${esc(record.date)} · ${esc(source)}${record.number ? ` · 第 ${esc(record.number)} 题` : ''}</div>
                     <div class="mistake-row-categories">${categoryChips(record)}</div>
                     ${record.note ? `<p class="mistake-row-note">${esc(record.note)}</p>` : ''}</div>
-                <div class="mistake-row-actions"><span class="mistake-progress ${record.completed ? 'completed' : ''}">${record.completed ? '已订正' : '待订正'}</span>
+                <div class="mistake-row-actions">${variantEntry(record.question, record.attempt)}<span class="mistake-progress ${record.completed ? 'completed' : ''}">${record.completed ? '已订正' : '待订正'}</span>
                     <button class="ib" data-mistake-edit-id="${esc(record.id)}" aria-label="编辑错因" title="编辑错因">${ic('edit')}</button>
                     <button class="btn small" data-mistake-open="${esc(record.id)}">订正${ic('chev')}</button></div></article>`;
         }
