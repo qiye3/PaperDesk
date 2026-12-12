@@ -1,13 +1,13 @@
 /* 训练规则在主进程和离线预览中共用。 */
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) {
-        module.exports = factory(require('./daily-question.js'), require('./grading.js'), require('./tags.js'));
+        module.exports = factory(require('./daily-question.js'), require('./grading.js'), require('./tags.js'), require('./calculations.js'));
     } else {
-        root.PaperdeskTraining = factory(root.PaperdeskDaily, root.PaperdeskGrading, root.PaperdeskTags);
+        root.PaperdeskTraining = factory(root.PaperdeskDaily, root.PaperdeskGrading, root.PaperdeskTags, root.PaperdeskCalculations);
     }
-})(globalThis, (daily, grading, tags) => {
+})(globalThis, (daily, grading, tags, calculations) => {
     const pressure = {宽松: 0.8, 标准: 1, 紧张: 1.5, 极限: 2};
-    const topics = ['分数', '排列组合', '期望', '方差', '协方差'];
+    const {topics, levels} = calculations;
 
     function eligible(question, rules) {
         if (question.deletedAt || !(question.minutes > 0)) {
@@ -127,45 +127,6 @@
         return display(result);
     }
 
-    function problem(topic, integer) {
-        const first = integer(2, 9);
-        const second = integer(2, 9);
-        const coefficient = integer(2, 5);
-        switch (topic) {
-            case '分数': {
-                const left = integer(1, first - 1);
-                const right = integer(1, second - 1);
-                return [`\\frac{${left}}{${first}} + \\frac{${right}}{${second}}`, left + '/' + first + '+' + right + '/' + second];
-            }
-            case '排列组合': {
-                const count = integer(2, 4);
-                const size = count + first;
-                let ways = 1;
-                for (let index = 1; index <= count; index++) {
-                    ways = ways * (size - index + 1) / index;
-                }
-                const permutation = integer(0, 1);
-                if (permutation) {
-                    for (let index = 2; index <= count; index++) {
-                        ways *= index;
-                    }
-                }
-                return [permutation ? `A_{${size}}^{${count}}` : `\\binom{${size}}{${count}}`, String(ways)];
-            }
-            case '期望':
-                return [`E(X)=${first},\\quad E(${coefficient}X-${second})=?`, String(coefficient * first - second)];
-            case '方差':
-                return [`Var(X)=${first},\\quad Var(${coefficient}X+${second})=?`, String(coefficient ** 2 * first)];
-            case '协方差': {
-                const covariance = integer(-2, 2);
-                return [`Var(X)=${first},\\ Var(Y)=${second},\\ Cov(X,Y)=${covariance},\\quad Var(X+Y)=?`,
-                    String(first + second + 2 * covariance)];
-            }
-            default:
-                throw Error('未知计算专题');
-        }
-    }
-
     function calculation(rules, index) {
         // 两端按种子和题号生成相同题目，保存增量无需携带答案或题干。
         let seed = (rules.seed + Math.imul(index, 2654435761)) >>> 0;
@@ -173,12 +134,13 @@
             seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
             return min + Math.floor(seed / 4294967296 * (max - min + 1));
         }
-        const title = rules.topic || topics[integer(0, topics.length - 1)];
-        const [formula, answer] = problem(title, integer);
+        const {topic: title, formula, answer, explain, level, minutes, difficulty} =
+            calculations.generate(rules, index, integer);
         return {
             id: 'calc-' + rules.seed + '-' + index, number: String(index + 1),
             title, stem: '$' + formula + '$', solution: parseAnswer(answer), type: '填空题',
-            score: 1, level: 1, minutes: 1, folder: '计算速练', tags: [title], source: '计算速练 v1',
+            score: 1, level, minutes, folder: '计算速练', tags: [title, difficulty],
+            source: '计算速练 v2', explain: explain || '',
         };
     }
 
@@ -222,5 +184,5 @@
         }
     }
 
-    return {ExpressionError, pressure, topics, draw, parseAnswer, calculation, appendCalculation, gradeCalculations};
+    return {ExpressionError, pressure, topics, levels, draw, parseAnswer, calculation, appendCalculation, gradeCalculations};
 });

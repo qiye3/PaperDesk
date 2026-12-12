@@ -2,7 +2,7 @@ window.PaperdeskTrainingUI = (() => {
     const model = PaperdeskTraining;
     const find = selector => document.querySelector(selector);
     const defaults = {
-        calc: {minutes: 5, topic: '', instant: false},
+        calc: {minutes: 5, topic: '', difficulty: '', instant: false},
         rush: {
             minutes: 15, pressure: '紧张', strategy: '随机', folder: '', tag: '', level: '',
             defaultMode: 'electronic', elapsed: true, remind: true, suggest: true,
@@ -42,7 +42,7 @@ window.PaperdeskTrainingUI = (() => {
                 </section>`;
             }
             return `<div class="quick-training">
-                ${card('calc', '计算速练', speed.minutes + ' 分钟 · ' + (speed.topic || '混合计算'), 'trainingStart:calc', '开始速练')}
+                ${card('calc', '计算速练', speed.minutes + ' 分钟 · ' + (speed.topic || '混合计算') + ' · ' + (speed.difficulty || '混合难度'), 'trainingStart:calc', '开始速练')}
                 ${card('rush', '限时抢分', rush.minutes + ' 分钟 · ' + rush.pressure + ' · ' + rush.strategy + (rush.autoGrade ? ' · AI 批改' : ''), 'trainingStart:rush', '开始挑战')}
                 ${card('mock', '模拟考试', '按试卷计时 · 可选实战模式', 'goPapers', '选择试卷')}
             </div>`;
@@ -76,11 +76,15 @@ window.PaperdeskTrainingUI = (() => {
                     + toggle('remind', '超时提醒', config.remind)
                     + PaperdeskAI.consent(state, config.autoGrade);
             }
-            const fields = speed ? select('topic', '专题', model.topics, '混合计算') + toggle('instant', '每题即时反馈', config.instant) : rushFields();
+            const fields = speed
+                ? select('topic', '专题', model.topics, '混合计算')
+                    + select('difficulty', '难度', model.levels, '混合难度')
+                    + toggle('instant', '每题即时反馈', config.instant)
+                : rushFields();
             const duration = speed ? select('minutes', '时长（分钟）', [3, 5, 10, 15])
                 : `<label class="field">时长（分钟）<input class="input" id="minutes" type="number" min="1" max="1440" required list="durations" value="${config.minutes}">
                     <datalist id="durations">${[5, 10, 15, 20, 30, 45].map(value => `<option value="${value}"></option>`).join('')}</datalist></label>`;
-            const note = speed ? '不限题量，支持小数、分数和四则运算。' : '按时长的 80%、100%、150%、200% 抽题，综合题整组抽取。';
+            const note = speed ? '混合难度按基础、进阶、进阶、困难循环。只需填写数值，支持分数、小数和四则运算。' : '按时长的 80%、100%、150%、200% 抽题，综合题整组抽取。';
             openModal(speed ? '计算速练设置' : '限时抢分设置',
                 `<form id="trainingOptions" class="grid2">${duration}${fields}</form><p>${note} 开始后禁止暂停。</p>`, () => {
                     const form = find('#trainingOptions');
@@ -111,7 +115,7 @@ window.PaperdeskTrainingUI = (() => {
             if (kind === 'calc') {
                 rules.suggest = false;
                 rules.seed = crypto.getRandomValues(new Uint32Array(1))[0];
-                beginExam([model.calculation(rules, 0)], '计算速练 · ' + (rules.topic || '混合计算'),
+                beginExam([model.calculation(rules, 0)], '计算速练 · ' + (rules.topic || '混合计算') + ' · ' + (rules.difficulty || '混合难度'),
                     rules.minutes, false, false, null, false, '', rules);
                 return;
             }
