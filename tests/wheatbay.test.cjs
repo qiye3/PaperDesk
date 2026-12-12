@@ -37,7 +37,7 @@ function simulation(now = Date.now()) {
         hud() {}, paintAll() {}, openPanel() {}, notify() {},
     });
     const run = code => vm.runInContext(code, context);
-    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'pickup.js', 'sowing.js', 'garden.js', 'post.js']) {
+    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'pickup.js', 'sowing.js', 'aftercrop.js', 'garden.js', 'post.js']) {
         run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
     }
     return {run, wait(minutes) {now += minutes * 60000;}};
@@ -828,4 +828,72 @@ test('按单补种不接受旧的施肥时机、被占用的地块、超预算�
     wait(3);
     assert.equal(run('plant(options,trial(options))'), false);
     assert.equal(run('old === JSON.stringify(farm)'), true);
+});
+
+test('再种一茬只记本次腾空的地块，避开田旗、草图、果树和还会结果的番茄', () => {
+    const {run, wait} = simulation();
+    run('farm.beds = emptyBeds(); farm.beds[1].plots = [83]; farm.gardenDraft = {84:{b:4,style:0,turn:0}}');
+    wait(15);
+    run('[82,83,84,117,125].forEach(gather); rememberHarvest([82,83,84,117,125,82,144])');
+    assert.equal(run('stubble.join()'), '82');
+    assert.equal(run('item(117).round === 1 && item(125).b === 2'), true);
+    run('gather(98); rememberHarvest([98,82]); const preview = nextSowing(stubble,0)');
+    assert.equal(run('preview.cost===2 && preview.rotating===2 && preview.duration===4.25*MIN'), true);
+    assert.equal(run('farm.coins===108 && !item(82) && !item(98)'), true);
+    run('const original = JSON.stringify(farm); const row=sowAgain(preview,farmNow())');
+    assert.equal(run('row.plots.join()'), '82,98');
+    assert.equal(run('farm.coins===106 && item(82).at===farmNow() && item(98).at===farmNow()'), true);
+    assert.equal(run('sowAgain(preview,farmNow())'), null);
+    assert.equal(run('undo.length'), 1);
+    assert.equal(run('farm=JSON.parse(undo.pop()); JSON.stringify(farm)===original'), true);
+});
+
+test('再种一茬确认前钱不够、地块被占或温室搬迁，均不扣款、不改位置', () => {
+    const {run} = simulation();
+    run('farm.beds=emptyBeds(); gather(82); gather(83); const q = nextSowing([82,83],5); farm.coins=31');
+    for (const setup of ['','farm.coins=32; farm.cells[82]={b:4}','delete farm.cells[82]; farm.cells[98]={b:8}']) {
+        run(setup);
+        const original=run('JSON.stringify(farm)');
+        assert.equal(run('sowAgain(q,farmNow())'), null);
+        assert.equal(run('JSON.stringify(farm)'), original);
+        assert.equal(run('undo.length'), 0);
+    }
+    assert.equal(run('nextSowing([82],42)'), null);
+    assert.equal(run('sowAgain(nextSowing([],1),farmNow())'), null);
+    assert.equal(run('nextSowing([82,83],5).duration'), 480 * 0.85 * 0.75 * 60000);
+});
+
+test('田边练习按设备时间分批收取，真实交卷只带回信件，成熟前后都不替玩家采收', () => {
+    const {run, wait} = simulation(new Date(2026,11,12,23,57).getTime());
+    run('farm.beds=emptyBeds(); desk={calcMinutes:5,rushMinutes:15}; gather(82); gather(84)');
+    run('farm.cells[98]={b:8}; const q=nextSowing([82,84],0); sowAgain(q,farmNow())');
+    run('const check=()=>rowProgress(farm.nextCrop,farmNow()); const output=[]; window.parent.postMessage=m=>output.push(m)');
+    assert.equal(run('check().kind'), 'calc');
+    run('goStudy("calc","row"); farm=JSON.parse(output[0].save); const visit=farm.visit; delete farm.visit');
+    assert.equal(run('JSON.stringify(visit)'), '{"place":"row","kind":"calc"}');
+    assert.equal(run('output[1].wheatbay'), 'calc');
+    wait(3.2);
+    run('farm.mail.push("2026-12-13/calc"); returnToFarm(visit); collectPost("2026-12-13/calc",false)');
+    assert.equal(run('check().ready.join()'), '82');
+    assert.equal(run('farm.stock[0]===1 && farm.fert===4 && farm.nextCrop.kind==="calc"'), true);
+    run('gather(82); save(); tool="s0"; fieldAction(82); water(82)');
+    wait(24 * 60);
+    assert.equal(run('check().ready.join()'), '84');
+    run('gather(84); save()');
+    assert.equal(run('!farm.nextCrop && finished(item(82)) && farm.stock[0]===3'), true);
+});
+
+test('田边练习只在时间合适时出现，不练习也能离线收成', () => {
+    const {run, wait} = simulation();
+    run('farm.beds=emptyBeds(); desk={calcMinutes:5,rushMinutes:15}; gather(88)');
+    run('const check=()=>rowProgress(farm.nextCrop,farmNow()); sowAgain(nextSowing([88],1),farmNow())');
+    assert.equal(run('check().kind'), 'rush');
+    run('desk.rushMinutes=10');
+    assert.equal(run('check().kind'), undefined);
+    wait(22);
+    run('gather(88); sowAgain(nextSowing([88],5),farmNow())');
+    assert.equal(run('check().kind'), undefined);
+    wait(480);
+    assert.equal(run('check().ready.join()'), '88');
+    assert.equal(run('gather(88); !farm.mail.length && farm.stock[5]===1'), true);
 });

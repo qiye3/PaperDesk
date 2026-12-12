@@ -132,7 +132,7 @@ function hud() {
         '<i></i>' +
         btn('undo', '↶', 'undo', !undo.length);
     $('#batch').innerHTML =
-        `${tool === 'water' ? btn('waterall', '全部浇水', 'positive') : tool === 'hand' ? cartButton(now) : tool === 'move' ? btn('hand', '取消搬迁') : tool.startsWith('s') ? btn('sowall', '播满空地', 'positive') : ''}`;
+        `${tool === 'water' ? btn('waterall', '全部浇水', 'positive') : tool === 'hand' ? fieldRibbon(now) : tool === 'move' ? btn('hand', '取消搬迁') : tool.startsWith('s') ? btn('sowall', '播满空地', 'positive') : ''}`;
     $('#corner').innerHTML = sceneTools();
 }
 const tabTitles = {

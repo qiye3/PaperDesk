@@ -54,8 +54,8 @@ function model(view) {
     };
     const mat = new T.MeshStandardMaterial({roughness: 1, flatShading: true}),
         lit = new T.MeshBasicMaterial();
-    const groups = new Map(),
-        clock = [],
+    let groups = new Map();
+    const clock = [],
         targets = [];
     let frame = new T.Matrix4(),
         tag = -1;
@@ -126,20 +126,50 @@ function model(view) {
         world.add(m);
         return m;
     }
+    const fieldLayer = new T.Group();
+    const plotMeshes = new Map();
+    // 作物变多时才扩充实例缓冲，保持未变化的岛景、相机和动画时间不动。
+    function fieldMesh(key, capacity) {
+        let mesh = plotMeshes.get(key);
+        if (!mesh || mesh.instanceMatrix.count < capacity) {
+            if (mesh) {
+                fieldLayer.remove(mesh);
+                mesh.dispose();
+            }
+            const limit = 2 ** Math.ceil(Math.log2(capacity));
+            mesh = new T.InstancedMesh(geos[key], mat, limit);
+            mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            fieldLayer.add(mesh);
+            plotMeshes.set(key, mesh);
+        }
+        mesh.count = capacity;
+        mesh.visible = true;
+        mesh.boundingSphere = null;
+        return mesh;
+    }
     function finish(layer = world) {
         for (const [k, list] of groups) {
-            const m = new T.InstancedMesh(geos[k.replace('!', '')], k.endsWith('!') ? lit : mat, list.length);
+            const m = layer === fieldLayer ? fieldMesh(k, list.length) :
+                new T.InstancedMesh(geos[k.replace('!', '')], k.endsWith('!') ? lit : mat, list.length);
             list.forEach(([tr, c], i) => {
                 m.setMatrixAt(i, tr);
                 m.setColorAt(i, c);
             });
             m.castShadow = m.material === mat;
             m.receiveShadow = true;
-            if (layer === world && list.some((l) => l[2] >= 0)) {
+            if (layer === fieldLayer) {
+                m.instanceMatrix.needsUpdate = true;
+                m.instanceColor.needsUpdate = true;
+            }
+            if (layer !== gardenLayer && list.some((l) => l[2] >= 0)) {
                 m.userData.ids = list.map((l) => l[2]);
                 targets.push(m);
             }
-            layer.add(m);
+            if (layer !== fieldLayer) {
+                layer.add(m);
+            }
         }
         groups.clear();
     }
@@ -683,11 +713,9 @@ function model(view) {
             );
         }
     }
-    let flyingBees = 0;
-    function beeFlight(origin, destination) {
-        const [x, z] = coords(origin);
-        const [targetX, targetZ] = coords(destination);
-        const phase = flyingBees++ * 2.4;
+    const bees = [];
+    function beeFlight() {
+        const phase = bees.length * 2.4;
         const bee = new T.Group();
         const body = moving('rock', 0, 0, 0, 0.084, 0.065, 0.115, '#ffb62e');
         const stripe = moving('rock', 0, 0, 0.016, 0.087, 0.067, 0.041, '#5e3926');
@@ -696,7 +724,12 @@ function model(view) {
         );
         bee.add(body, stripe, ...wings);
         world.add(bee);
+        bees.push(bee);
         clock.push((time) => {
+            if (!bee.visible) {
+                return;
+            }
+            const {x, z, targetX, targetZ} = bee.userData;
             const flight = time * 1.2 + phase;
             const progress = (1 - Math.cos(flight)) / 2;
             const arc = Math.sin(flight);
@@ -710,7 +743,7 @@ function model(view) {
             wings[1].rotation.z = -wings[0].rotation.z;
         });
     }
-    function hive(plot, x, z) {
+    function hive(x, z) {
         for (let i = 0; i < 4; i++) {
             box(x, 0.66 + i * 0.129, z, 0.56, 0.12, 0.46, i === 1 ? ivory : '#ecaa35');
         }
@@ -718,14 +751,27 @@ function model(view) {
         for (let s of [-1, 1]) {
             box(x + s * 0.17, 1.152, z, 0.42, 0.059, 0.58, '#418879', 0, 0, -s * 0.51);
         }
-        // 只让蜜蜂飞向进入花期的田，限制同屏数量。
-        if (night || flyingBees >= 8) {
+    }
+    function pollinate() {
+        if (night) {
             return;
         }
-        const blossoms = flowersInReach(plot).filter((neighbor) => growth(item(neighbor)) >= 0.625);
-        for (const flower of blossoms.slice(0, Math.min(3, 8 - flyingBees))) {
-            beeFlight(plot, flower);
+        let count = 0;
+        for (const plot of fields) {
+            if (item(plot)?.b !== 1 || count === 8) {
+                continue;
+            }
+            const blossoms = flowersInReach(plot).filter((n) => growth(item(n)) >= 0.625);
+            const [x, z] = coords(plot);
+            for (const flower of blossoms.slice(0, Math.min(3, 8 - count))) {
+                if (!bees[count]) {
+                    beeFlight();
+                }
+                const [targetX, targetZ] = coords(flower);
+                bees[count++].userData = {x, z, targetX, targetZ};
+            }
         }
+        bees.forEach((bee, i) => bee.visible = i < count);
     }
     function grow(n, x, z, c) {
         const i = c.id,
@@ -735,10 +781,6 @@ function model(view) {
         box(x, 0.48, z, 0.98, 0.126, 0.98, wet ? '#7c4b33' : '#b07849');
         for (let j = 0; j < 4; j++) {
             box(x - 0.359 + j * 0.24, 0.542, z, 0.18, 0.063, 0.951, wet ? '#935b39' : '#c48857');
-        }
-        if (!wet) {
-            const u = moving('rock', x, 0.794, z, 0.068, 0.089, 0.068, '#6fdafa', true);
-            clock.push((t) => (u.position.y = 0.8 + 0.046 * Math.cos(t * 1.9 + n)));
         }
         if (c.rich) {
             for (let q = 0; q < 6; q++) {
@@ -884,16 +926,6 @@ function model(view) {
                 }
             }
         }
-        if (v === 1) {
-            const Y = [1.09, 1.69, 1.58, 1.54, 1.25, 1.75][i];
-            const star = moving('rock', x, Y, z, 0.041, 0.102, 0.041, '#ffeb87', true);
-            const glint = moving('rock', x, Y, z, 0.1, 0.036, 0.036, '#ffef91', true);
-            clock.push((t) => {
-                const s = Math.max(0.06, Math.sin(t * 1.8 + n * 0.81));
-                star.scale.y = 0.102 * s;
-                glint.scale.x = 0.1 * s;
-            });
-        }
     }
     const yard = pasture();
     const flock = nest(farmNow());
@@ -1018,6 +1050,65 @@ function model(view) {
         tag = -1;
     }
 
+    function drawSoil(n, x, z, c) {
+        if (!c) {
+            for (let i = 0; i < 5; i++) {
+                shape(
+                    'cone',
+                    x + rnd() - 0.5,
+                    0.51,
+                    z + rnd() - 0.5,
+                    0.035,
+                    0.15,
+                    0.03,
+                    '#6aa448',
+                    0,
+                    0,
+                    0.23,
+                );
+            }
+        } else if (c.crop) {
+            grow(n, x, z, c);
+        } else if (c.b === 2) {
+            fruit(x, z, 0.91);
+            if (finished(c)) {
+                for (let j = 0; j < 6; j++) {
+                    orb(x + 0.41 * Math.sin(j), 1.26 + j * 0.034, z + 0.38 * Math.cos(j), 0.084, '#d52e1c');
+                }
+            }
+        }
+    }
+
+    // 每片田只保存当前生长阶段的矩阵。换茬、浇水、施肥和成熟都会更新对应格子。
+    const plotCache = new Map();
+    function renderSoil(n) {
+        const c = item(n);
+        if (!canUse(n) || (c && !c.crop && c.b !== 2)) {
+            return;
+        }
+        const stage = c?.crop ? Math.floor(growth(c) * 8) : Number(finished(c));
+        const key = [c?.id, c?.b, c?.at, c?.time, c?.rich, stage].join('/');
+        let entry = plotCache.get(n);
+        if (entry?.key !== key) {
+            const pending = groups;
+            groups = new Map();
+            tag = n;
+            seed = 98343 + n * 7919;
+            const [x, z] = coords(n);
+            drawSoil(n, x, z, c);
+            tag = -1;
+            entry = {key, parts: groups};
+            plotCache.set(n, entry);
+            groups = pending;
+        }
+        for (const [type, list] of entry.parts) {
+            if (!groups.has(type)) {
+                groups.set(type, []);
+            }
+            groups.get(type).push(...list);
+        }
+    }
+
     // 预览层只接管空地和可翻新的装饰。作物、水网与动物留在主场景。
     const editing = Boolean(garden);
     const gardenLayer = editing ? new T.Group() : null;
@@ -1074,24 +1165,10 @@ function model(view) {
                 if (n % 2 === 0) {
                     flowers(x, z, 0.6);
                 }
-            } else if (!c) {
-                for (let i = 0; i < 5; i++) {
-                    shape(
-                        'cone',
-                        x + rnd() - 0.5,
-                        0.51,
-                        z + rnd() - 0.5,
-                        0.035,
-                        0.15,
-                        0.03,
-                        '#6aa448',
-                        0,
-                        0,
-                        0.23,
-                    );
+            } else if (!c || c.crop || c.b === 2) {
+                if (editing) {
+                    drawSoil(n, x, z, c);
                 }
-            } else if (c.crop) {
-                grow(n, x, z, c);
             } else if (c.b === 0) {
                 pole(x, 0.78, z, 0.069, 0.67, '#68848b');
                 pole(x, 1.12, z, 0.159, 0.156, skyBlue);
@@ -1109,14 +1186,7 @@ function model(view) {
                     });
                 }
             } else if (c.b === 1) {
-                hive(n, x, z);
-            } else if (c.b === 2) {
-                fruit(x, z, 0.91);
-                if (finished(c)) {
-                    for (let j = 0; j < 6; j++) {
-                        orb(x + 0.41 * Math.sin(j), 1.26 + j * 0.034, z + 0.38 * Math.cos(j), 0.084, '#d52e1c');
-                    }
-                }
+                hive(x, z);
             } else if (c.b === canalId) {
                 fieldCanal(n, x, z, c.bridge);
             } else if (c.b === 3) {
@@ -1190,12 +1260,12 @@ function model(view) {
     }
     buildFields();
     if (!editing) {
-        buildFieldFlags();
         lightStrings();
+    } else {
+        buildCart();
     }
     canalRipples();
     farmWell();
-    buildCart();
     // 四只鸡共用三组几何体。走动时只更新实例矩阵，喙下探时脚仍落在草地上。
     function buildFlock() {
         const birds = [];
@@ -1400,34 +1470,42 @@ function model(view) {
             glow(-1.16, 1.5, 4.8, 0.94);
             tag = -1;
         }
-        for (let j = 0; j < 55; j++) {
-            const petal = moving(
-                'rock',
-                0,
-                0,
-                0,
-                0.026,
-                0.011,
-                0.043,
-                season === 3 ? '#fffbe7' : season === 0 ? '#ffcacc' : '#f3c572',
-                true,
-            );
-            clock.push((t) => {
-                petal.position.set(
-                    ((j * 1.713 + t * 0.48) % 15) - 7.5,
-                    4 - ((j * 2.3 + t * 0.43) % 3.55),
-                    Math.sin(j * 3.72) * 4.5 + 0.25 * Math.cos(j + t),
-                );
-                petal.rotation.z = t + j;
-            });
-        }
     }
     seed = 858472;
     buildVillage();
     finish();
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const effects = fieldEffects(world, geos, lit, reduced, season);
+    clock.push(beachCourier(world, geos, mat, matrix, targets, reduced));
+    clock.push(effects.animate);
+    const permanentTargets = targets.length;
+    function updateCrops() {
+        targets.length = permanentTargets;
+        for (const mesh of plotMeshes.values()) {
+            mesh.visible = false;
+        }
+        for (const child of [...fieldLayer.children]) {
+            if (child.isSprite) {
+                child.removeFromParent();
+            }
+        }
+        lightLayer = fieldLayer;
+        fields.forEach(renderSoil);
+        buildFieldFlags();
+        buildCart();
+        finish(fieldLayer);
+        lightLayer = world;
+        effects.scan();
+        pollinate();
+    }
     if (editing) {
         world.add(gardenLayer);
         drawGardenLayer();
+        effects.scan();
+        pollinate();
+    } else {
+        world.add(fieldLayer);
+        updateCrops();
     }
 
     // 视角与工具始终由同一套指针事件驱动。
@@ -1458,7 +1536,6 @@ function model(view) {
     const ro = new ResizeObserver(size);
     ro.observe(view);
     size();
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     function render(time) {
         if (stop) {
             return;
@@ -1511,7 +1588,7 @@ function model(view) {
     cursor.visible = false;
     function pick(e) {
         const n = hit(e);
-        if (garden) {
+        if (garden || plantingTray || tool !== 'hand') {
             return n;
         }
         const top = ray.intersectObjects(targets, false)[0];
@@ -1523,6 +1600,17 @@ function model(view) {
     }
     function hover(e, n) {
         preview.forEach((o) => (o.visible = false));
+        if (plantingTray) {
+            cursor.visible = false;
+            const card = $('#hover');
+            card.hidden = !stubble.includes(n);
+            if (!card.hidden) {
+                card.textContent = cellName(n) + (plantingTray.quote.spots.includes(n) ? ' · 留空' : ' · 加入');
+                card.style.left = Math.min(innerWidth - card.offsetWidth - 10, e.clientX + 16) + 'px';
+                card.style.top = Math.max(10, e.clientY - 49) + 'px';
+            }
+            return;
+        }
         if (garden) {
             const card = $('#hover');
             cursor.visible = false;
@@ -1573,7 +1661,7 @@ function model(view) {
             card.textContent = bedFlags[n - 210].name;
             cursor.visible = false;
         } else if (n >= 200) {
-            card.textContent = ['风车工坊', '农舍', '鸡舍', '集市', '栈桥来信', '码头订货', '农舍引水', '收成小车'][n - 201];
+            card.textContent = ['风车工坊', '农舍', '鸡舍', '集市', '栈桥来信', '码头订货', '农舍引水', '收成小车', '小邮差 · 麦粒'][n - 201];
             cursor.visible = false;
         } else {
             const c = item(n);
@@ -1638,7 +1726,7 @@ function model(view) {
             e.button !== 0 || e.altKey || e.shiftKey,
             pick(e),
         ];
-        if (!pointer[6] && !garden?.compare && garden?.brush !== 'walk') {
+        if (!pointer[6] && !plantingTray && !garden?.compare && garden?.brush !== 'walk') {
             trace(pointer[7]);
         }
     };
@@ -1663,7 +1751,7 @@ function model(view) {
                 az = pointer[2] - dx * 0.007;
                 el = Math.min(1.48, Math.max(0.43, pointer[3] + dy * 0.005));
             }
-        } else if (!garden?.compare && garden?.brush !== 'walk' && tool !== 'move' && pointer[7] < 200 && Math.hypot(dx, dy) > 5) {
+        } else if (!plantingTray && !garden?.compare && garden?.brush !== 'walk' && tool !== 'move' && pointer[7] < 200 && Math.hypot(dx, dy) > 5) {
             const n = tool === 'hand' ? pick(e) : hit(e),
                 last = drag.at(-1);
             if (last !== undefined && n >= 0 && n < 192) {
@@ -1706,6 +1794,10 @@ function model(view) {
             return;
         }
         const n = old[7];
+        if (plantingTray) {
+            toggleStubble(n);
+            return;
+        }
         if (garden) {
             if (canUse(n)) {
                 gardenPaint(batchCells.length ? batchCells : [n]);
@@ -1714,6 +1806,10 @@ function model(view) {
         }
         if (n >= 210) {
             visitFlag(n - 210);
+            return;
+        }
+        if (n === 209) {
+            openPanel('book');
             return;
         }
         if (n === 208) {
@@ -1742,6 +1838,18 @@ function model(view) {
     };
 
     return {
+        redrawCrops() {
+            updateCrops();
+            dirty = true;
+        },
+        markSoil(selected, plots) {
+            effects.markSoil(selected, plots);
+            dirty = true;
+        },
+        scatter(plots, mode) {
+            effects.scatter(plots, mode);
+            dirty = true;
+        },
         redrawGarden() {
             if (gardenLayer) {
                 drawGardenLayer();

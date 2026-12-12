@@ -79,7 +79,11 @@ function drawPlan(view) {
     grid.onclick = (event) => {
         const target = event.target.closest('[data-plot]');
         if (target) {
-            useAt(Number(target.dataset.plot));
+            if (plantingTray) {
+                toggleStubble(Number(target.dataset.plot));
+            } else {
+                useAt(Number(target.dataset.plot));
+            }
         }
     };
     grid.onpointerover = (event) => {

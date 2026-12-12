@@ -80,7 +80,6 @@ function postHTML() {
 function studyHTML() {
     const rush = desk.rushMinutes + ' 分钟' + (desk.autoGrade ? ' · AI 批改' : '');
     return (
-        postHTML() +
         '<h3>PaperDesk</h3>' +
         line('计算速练', desk.calcMinutes + ' 分钟 · ' + parcels.calc[2], btn('desk/calc', '开始速练')) +
         line('限时抢分', rush + '<br>' + parcels.rush[2], btn('desk/rush', '开始挑战')) +
@@ -129,6 +128,9 @@ function returnToFarm(visit) {
             pickup = {focus: null, training: kind};
             showPickup(now);
         }
+    } else if (place === 'row' && farm.nextCrop) {
+        farm.nextCrop.kind = kind;
+        hud();
     } else if (place === 'bed' && Number.isInteger(bed) && farm.beds[bed]?.plots.some(bedSoil)) {
         visitFlag(bed);
     } else if (place === 'cell' && fields.includes(plot) && item(plot)?.b === benchId) {

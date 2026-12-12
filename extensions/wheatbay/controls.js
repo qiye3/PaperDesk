@@ -15,6 +15,7 @@ function practice() {
             </div></div>`;
     }
     return (
+        postHTML() +
         `<h3>田间速算</h3>${line('45 秒 · 三道题', farm.quiz[day] ? '今天已领过堆肥' : '全对可得一份堆肥', btn('begin', '开练', 'positive'))}` +
         studyHTML()
     );
@@ -198,23 +199,24 @@ function useAt(n) {
     batch([n]);
 }
 function batch(nodes) {
+    const action = tool;
     const moving = tool === 'move';
     const settingYard = tool === 'b' + pastureId || (moving && item(moveFrom)?.b === pastureId);
     const nectarBefore = farm.nectar;
     const before = farm.stock.slice(),
         amount = farm.coins;
     remember();
-    let changed = 0;
+    const changed = [];
     for (const n of new Set(nodes)) {
         if (fieldAction(n)) {
-            changed++;
+            changed.push(n);
             // 一次搬迁只取第一个有效落点，防止拖过的后续地块触发采收。
             if (settingYard || moving) {
                 break;
             }
         }
     }
-    if (!changed) {
+    if (!changed.length) {
         undo.pop();
         return;
     }
@@ -232,8 +234,14 @@ function batch(nodes) {
     if (settingYard) {
         tool = 'hand';
     }
+    if (action === 'hand') {
+        rememberHarvest(changed);
+    }
     save();
-    paintAll();
+    paintAll(['hand', 'water', 'compost'].includes(action) || action.startsWith('s'));
+    if (action === 'hand' || action === 'water') {
+        lens.scatter?.(changed, action);
+    }
     if (settingYard) {
         openPanel('coop');
     }
@@ -251,6 +259,11 @@ function handleAction(op) {
     if (!op) {
         return;
     }
+    if (op.startsWith('row/')) {
+        rowAction(op);
+        return;
+    }
+    hideTray();
     if ($('#packing').open || op === 'pack/open') {
         packingAction(op);
         return;
@@ -330,7 +343,9 @@ function handleAction(op) {
     }
     if (op === 'undo') {
         if (undo.length) {
-            farm = JSON.parse(undo.pop());
+            const before = undo.pop();
+            farm = JSON.parse(before);
+            stubble = before === lastSowing?.before ? freeStubble(lastSowing.plots) : [];
             select('hand');
             save();
             paintAll();
@@ -405,6 +420,10 @@ document.onclick = (e) => {
     }
 };
 document.onkeydown = (e) => {
+    if (plantingTray && e.key === 'Escape') {
+        hideTray();
+        return;
+    }
     if (garden) {
         gardenKey(e);
         return;
@@ -448,12 +467,12 @@ document.onkeydown = (e) => {
         handleAction('undo');
     }
 };
+function villageState(now) {
+    return [today(now), light(now), productionState(now), nest(now)?.ready].join('-');
+}
 function stateKey() {
     return [
-        today(farmNow()),
-        light(farmNow()),
-        productionState(farmNow()),
-        nest(farmNow())?.ready,
+        villageState(farmNow()),
         ...Object.values(farm.cells).map((c) =>
             c.crop ? Math.floor(growth(c) * 8) : c.b === 2 && finished(c) ? 1 : 0,
         ),
@@ -461,17 +480,28 @@ function stateKey() {
 }
 let previous = '';
 let landscapePending = false;
-function paintAll() {
+let village = '';
+function paintAll(cropsOnly = false) {
     sky = light(farmNow());
     previous = stateKey();
     // 配货时只更新仓库、收货图和农时。等回到岛上，再一次性绘制最新的田地。
+    const deferred = landscapePending;
     landscapePending = Boolean(lens && $('#packing').open);
     if (landscapePending) {
         hud();
         return;
     }
-    lens?.dispose(true);
-    lens = flat ? drawPlan($('#land')) : model($('#land'));
+    const state = villageState(farmNow());
+    if (cropsOnly && !deferred && state === village && !garden && lens?.redrawCrops) {
+        lens.redrawCrops();
+    } else {
+        lens?.dispose(true);
+        lens = flat ? drawPlan($('#land')) : model($('#land'));
+        village = state;
+        if (plantingTray) {
+            markTray();
+        }
+    }
     hud();
 }
 function refreshWall() {
@@ -487,7 +517,7 @@ function refreshWall() {
         $('#remaining').textContent = Math.ceil((drill.deadline - t) / 1000);
     }
     if (!drag && previous !== stateKey()) {
-        paintAll();
+        paintAll(true);
         if ($('#cart').open) {
             checkCart(t);
         }

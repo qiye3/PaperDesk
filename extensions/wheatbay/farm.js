@@ -299,6 +299,9 @@ function pay(need) {
     need.forEach(([i, q]) => (farm.stock[i] -= q));
 }
 function save() {
+    if (farm.nextCrop && !standingRow(farm.nextCrop).length) {
+        delete farm.nextCrop;
+    }
     sendToDesk('save', JSON.stringify(farm));
 }
 function track(s) {

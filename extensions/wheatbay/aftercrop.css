@@ -1,0 +1,174 @@
+#next-crop {
+    position: absolute;
+    bottom: 19px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(496px, 96vw);
+    flex-direction: column;
+    gap: 9px;
+    padding: 12px 14px 10px;
+}
+body:has(#next-crop:not([hidden])) :is(#bar, #batch, #signature, #corner) {
+    display: none;
+}
+.seed-packets, .tray-confirm {
+    display: flex;
+    width: 100%;
+    gap: 6px;
+    align-items: center;
+}
+.seed-packets button {
+    flex: 1 1 0;
+    display: grid;
+    justify-items: center;
+    min-width: 0;
+    padding: 4px 0;
+    gap: 1px;
+    font-size: 12px;
+    border-radius: 9px;
+    background: #f4ecd6;
+    box-shadow: inset 0 0 0 1px #a3815124;
+}
+.seed-packets button > span:first-child {
+    display: grid;
+    place-items: center;
+    height: 38px;
+    width: 31px;
+    background: #fffbea;
+    border-block: 4px solid var(--seed);
+    border-radius: 3px;
+    box-shadow: 0 2px 2px #603d2b35;
+    transform: rotate(-9deg);
+    margin: 2px 0 4px;
+}
+.seed-packets button > span:first-child svg {
+    width: 28px;
+    height: 28px;
+}
+.seed-packets button[aria-pressed=true] {
+    box-shadow: inset 0 0 0 2px #397354;
+    background: #e2efd0;
+}
+.seed-packets button[aria-pressed=true] > span:first-child {
+    transform: rotate(6deg);
+}
+.seed-packets .num svg {
+    width: 16px;
+    height: 16px;
+}
+.tray-confirm {
+    justify-content: space-between;
+}
+.tray-confirm > span {
+    display: grid;
+    gap: 1px;
+    font-size: 13px;
+    text-align: center;
+}
+.tray-confirm small {
+    color: #687757;
+}
+.tray-confirm .fit-row {
+    background: #ffe4ab;
+    color: #684423;
+}
+.tray-count {
+    display: flex;
+    align-items: center;
+    background: #eeeada;
+    border-radius: 16px;
+}
+.tray-count b {
+    min-width: 42px;
+    text-align: center;
+}
+.tray-count button {
+    padding: 5px 10px;
+    font-size: 19px;
+}
+#next-crop [data-op="row/back"] {
+    position: absolute;
+    right: -2px;
+    top: -20px;
+    width: 29px;
+    height: 29px;
+    border-radius: 50%;
+    background: #fffdf2;
+    box-shadow: 0 2px 10px #1e322e36;
+    font-size: 20px;
+}
+#batch .sow-next {
+    background: #ffe1a1;
+    color: #4b421e;
+}
+#batch .sow-next:hover {
+    background: #ffcd76;
+}
+#batch .row-watch {
+    padding: 4px 7px 4px 12px;
+    font-size: 13px;
+}
+#batch .row-watch b {
+    margin-right: 5px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+#batch .row-watch span {
+    padding: 0 10px;
+}
+#batch .row-watch [data-op="row/hide"] {
+    padding: 4px 8px;
+    font-size: 18px;
+}
+.plot.replant {
+    box-shadow: inset 0 0 0 2px #fff4aa;
+    background: #c9a065;
+}
+.plot.replant::after {
+    content: '';
+    width: 32%;
+    height: 25%;
+    border-radius: 1px 100%;
+    transform: rotate(-15deg);
+    background: #428645;
+    box-shadow: 6px 1px 0 #76b358;
+}
+.plot.fallow {
+    border: 2px dashed #fff9cd;
+}
+@media (max-width: 580px) {
+    #batch .cart-shortcut {
+        font-size: 12px;
+    }
+    #batch .cart-shortcut button {
+        font-size: 12px;
+        padding: 7px 8px;
+    }
+    .tray-count button {
+        padding-inline: 6px;
+    }
+}
+@media (max-height: 650px) {
+    #next-crop {
+        bottom: 7px;
+        padding: 7px;
+        gap: 4px;
+    }
+    .seed-packets button {
+        grid-template-columns: 1fr auto;
+        padding: 4px;
+    }
+    .seed-packets button > span:first-child {
+        grid-row: span 2;
+        width: 24px;
+        height: 33px;
+    }
+    .seed-packets button > span:first-child svg {
+        width: 23px;
+        height: 23px;
+    }
+    .seed-packets .num svg {
+        width: 13px;
+    }
+}

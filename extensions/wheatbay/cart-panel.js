@@ -4,14 +4,14 @@ let cartReceipt = null;
 let cartPractice = [];
 let cartState = '';
 
-function cartButton(now) {
+function cartButton(now, extra = '') {
     const crops = fields.some((n) => due(item(n)) <= now);
     const other = nest(now)?.ready || farm.jobs.some((job) => job.done <= now);
     if (!crops && !other) {
-        return '';
+        return extra ? '<div class="cart-shortcut">' + extra + '</div>' : '';
     }
     const quick = crops ? btn('harvestall', '采收作物') : '';
-    return `<div class="cart-shortcut">${btn('cart/open', ico('basket') + '收成小车', 'positive')}${quick}</div>`;
+    return `<div class="cart-shortcut">${btn('cart/open', ico('basket') + '收成小车', 'positive')}${quick}${extra}</div>`;
 }
 
 function cartLandscape(goods, now) {
@@ -212,6 +212,7 @@ function cartAction(op) {
     } else if (action === 'pack') {
         if (today(now) === Number(dialog.dataset.day) && unloadCart(cartEstimate, now)) {
             cartReceipt = cartEstimate;
+            rememberHarvest(cartEstimate.loads.flatMap((row) => row.plots));
             paintAll();
         }
     } else if (action === 'undo' && cartReceipt && undo.length) {
