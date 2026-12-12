@@ -59,18 +59,51 @@ window.PaperdeskAnalyticsUI = function ({getState, esc, opts, btn, render, heade
     }
 
     function trend(sessions) {
-        const points = sessions.map(row => {
-            const pair = row.metrics[metric];
-            return {row, pair, amount: pair[0] / pair[1]};
-        }).filter(item => item.pair[1]).reverse();
-        if (!points.length) {
-            return '<p class="smallmuted">当前范围内还没有可计算此指标的场次。</p>';
-        }
-        const max = metric === 'efficiency' ? Math.max(1, ...points.map(p => p.amount)) : 1;
-        return `<div class="trend-bars">${points.map(({row, pair, amount}) =>
-            `<button data-a="viewHistory:${esc(row.attempt.id)}" title="${esc(row.attempt.title)} · ${value(metric, pair)}">
-                <span>${value(metric, pair)}</span><i style="height:${Math.max(2, Math.min(100, amount * 100 / max))}px"></i>
-                <small>${esc(row.date.slice(5))}</small></button>`).join('')}</div>`;
+        const points = sessions.filter(row => row.metrics[metric][1]).reverse();
+        if (!points.length) return '<div class="analysis-empty">暂无可计算此指标的场次</div>';
+        const amounts = points.map(row => {
+            const [n, d] = row.metrics[metric];
+            return n / d;
+        });
+        const efficiency = metric === 'efficiency';
+        const max = efficiency ? Math.ceil(Math.max(1, ...amounts)) : 1;
+        const coords = amounts.map((amount, i) => ({
+            x: (i + 0.5) * 100 / points.length,
+            y: 100 - Math.min(100, amount * 100 / max),
+        }));
+        const line = coords.map(({x, y}) => x + ',' + y).join(' ');
+        const path = points.length < 2 ? '' : `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <defs><linearGradient id="trendShade" x2="0" y2="1" gradientUnits="objectBoundingBox">
+                <stop stop-color="currentColor" stop-opacity=".19"/><stop offset="1" stop-color="currentColor" stop-opacity=".015"/>
+            </linearGradient></defs>
+            <polygon fill="url(#trendShade)" points="${coords[0].x},100 ${line} ${coords.at(-1).x},100"/>
+            <polyline points="${line}" fill="none" stroke="currentColor" stroke-width="2.4" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+        </svg>`;
+        const ticks = [4,3,2,1,0].map(i => `<span style="top:${100 - i * 25}%">${efficiency ? rounded(max * i / 4) : i * 25 + '%'}</span>`).join('');
+        const buttons = points.map((row, i) => {
+            const amount = value(metric, row.metrics[metric]);
+            const label = esc(row.date + ' · ' + row.attempt.title + ' · ' + amount);
+            return `<button class="plot-point" data-a="viewHistory:${esc(row.attempt.id)}" aria-label="${label}"
+                data-caption="${label}" style="--y:${coords[i].y}%">
+                <i></i><small>${esc(row.date.slice(5).replace('-', '/'))}</small></button>`;
+        }).join('');
+        return `<div class="plot"><div class="plot-scale">${ticks}</div>
+            <div class="plot-scroll"><div class="plot-data" style="min-width:${points.length * 48}px">
+            ${path}${buttons}</div></div></div>`;
+    }
+
+    function sessionRow(row) {
+        const {attempt, complete, score, total, duration, graded, count} = row;
+        const grade = complete ? `<strong>${rounded(score)}</strong> / ${rounded(total)}` : `已批 ${graded} / ${count} 题`;
+        const kind = {calc: '计算速练', rush: '限时抢分', variant: '变式练习'}[attempt.training?.kind] || '考试';
+        const id = esc(attempt.id);
+        return `<div class="session-row">
+            <button data-a="viewHistory:${id}" class="session-title" title="${esc(attempt.title)}">
+                <span>${esc(kind)}</span><strong>${esc(attempt.title)}</strong></button>
+            <time>${esc(row.date || '—')}</time>
+            <span>${duration > 0 ? rounded(duration / 60) + ' 分钟' : '—'}</span>
+            <span>${grade}</span>
+            <button class="session-link" data-a="diagnoseHistory:${id}">考后诊断 ›</button></div>`;
     }
 
     function page() {
@@ -94,31 +127,37 @@ window.PaperdeskAnalyticsUI = function ({getState, esc, opts, btn, render, heade
         const cards = Object.entries(labels).map(([key, label]) => {
             const [n, d] = metrics[key];
             const sample = key === 'score' ? d / 100 + ' 场完整评分'
-                : rounded(n) + ' / ' + rounded(d) + (key === 'efficiency' ? ' 分钟' : ' 题');
+                : key === 'efficiency' ? rounded(d) + ' 分钟' : rounded(n) + ' / ' + rounded(d) + ' 题';
             return `<button data-metric="${key}" aria-pressed="${metric === key}">${label}
                 <strong>${value(key, metrics[key])}</strong><small>${d ? sample : '暂无样本'}</small></button>`;
         }).join('');
-        const review = sessions.map(row => {
-            const grade = row.complete ? rounded(row.score) + ' / ' + rounded(row.total) + ' 分' : '已批 ' + row.graded + ' / ' + row.count + ' 题';
-            return `<div class="paperrow"><div class="papertext"><strong>${esc(row.attempt.title)}</strong>
-                <p>${esc(row.date)} · ${row.duration > 0 ? rounded(row.duration / 60) + ' 分钟' : '时长未记录'} · ${grade}</p></div>
-                ${btn('考后诊断', 'history', 'diagnoseHistory:' + esc(row.attempt.id), 'small')}</div>`;
-        }).join('');
-        const largest = losses[0]?.[1] || 1;
-        const reasons = losses.map(([cause, loss]) => `<div class="loss-line"><span>${esc(cause)}</span>
-            <i style="width:${100 * loss / largest}%"></i><b>${rounded(loss)} 分</b></div>`).join('');
+        const totalLoss = losses.reduce((sum, [, loss]) => sum + loss, 0);
+        const reasons = losses.map(([cause, loss]) => `<div class="loss-line">
+            <span title="${esc(cause)}">${esc(cause)}</span><b>${rounded(loss)} 分</b>
+            <div><i style="width:${100 * loss / totalLoss}%"></i></div></div>`).join('');
+        const count = sessions.filter(row => row.metrics[metric][1]).length;
         return header('训练分析', sessions.length + ' 场考试与训练 · 不含自由练习', filters) + `
             <div class="contentpage analysis-page">
-                <div class="metric-grid">${cards}</div>
-                <section class="panel"><h3>${labels[metric]}趋势</h3>${trend(sessions)}
-                    <p class="smallmuted">选择上方指标切换趋势，点击柱形查看该场复盘。按考试先后排列。</p></section>
+                <div class="metric-grid" aria-label="选择趋势指标">${cards}</div>
+                <div class="analysis-charts">
+                    <section class="panel"><div class="analysis-heading"><h3>${labels[metric]}趋势</h3><span>${count} 场</span></div>
+                        ${trend(sessions)}
+                        <div class="plot-caption">${count ? '点击数据点查看该场复盘' : '可切换上方指标或调整筛选范围'}</div>
+                    </section>
+                    <section class="panel"><div class="analysis-heading"><h3>失分分布</h3><span>合计 ${rounded(totalLoss)} 分</span></div>
+                        <div class="loss-list">${reasons || '<div class="analysis-empty">暂无已记录的失分</div>'}</div>
+                    </section>
+                </div>
+                <section class="panel analysis-records">
+                    <div class="analysis-heading"><h3>场次记录</h3><span>${folder ? '按目录显示得分 · 诊断包含整卷' : '最近场次在前'}</span></div>
+                    <div class="session-row session-header"><span>训练内容</span><span>日期</span><span>用时</span><span>得分</span><span></span></div>
+                    ${sessions.map(sessionRow).join('') || '<div class="analysis-empty">当前范围内暂无考试记录</div>'}
+                </section>
+
                 <details class="metric-help"><summary>指标怎么算？</summary>
                     限时得分率和每分钟得分只统计有计时、所选范围内已完整评分的试卷与限时抢分。得分率按场次等权平均，每分钟得分按各场百分制得分之和除以实际分钟数，筛选部分题目时只用有完整逐题计时的场次。<br>
                     基础题为难度 1–2 级，不含计算速练。计算准确率只看计算速练。正确率按已批题中的满分题计算。<br>
                     空白题排除无法确认的纸笔作答。超时题为累计用时超过建议时间的题，仅统计两项时间都有记录的题。旧卷使用前台累计时间。</details>
-                <div class="sectiontitle">失分分布</div><section class="panel">${reasons || '暂无已确认的失分'}</section>
-                <div class="sectiontitle">场次记录${folder ? ' · 分数按目录筛选，诊断展示整卷' : ''}</div>
-                ${review || '<p class="smallmuted">当前范围内暂无考试记录。</p>'}
             </div>`;
     }
 
@@ -131,6 +170,17 @@ window.PaperdeskAnalyticsUI = function ({getState, esc, opts, btn, render, heade
             folder = event.target.value;
             render();
         };
+        const plot = document.querySelector('.plot-scroll');
+        if (plot) {
+            plot.scrollLeft = plot.scrollWidth;
+            const caption = document.querySelector('.plot-caption');
+            const original = caption.textContent;
+            const show = event => {
+                caption.textContent = event.target.closest('[data-caption]')?.dataset.caption || original;
+            };
+            plot.onpointerover = plot.onfocusin = show;
+            plot.onpointerleave = plot.onfocusout = () => { caption.textContent = original; };
+        }
         for (const button of document.querySelectorAll('[data-metric]')) {
             button.onclick = () => {
                 metric = button.dataset.metric;

@@ -1989,23 +1989,70 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
 .daily-plan > div:last-child {display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end}
 .daily-consent {display: flex; align-items: center; gap: 5px; color: var(--sub); font-size: 12px; white-space: nowrap}
 #analysisFolder {max-width: min(230px, 28vw)}
-.analysis-page .metric-grid {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px}
-.metric-grid button {text-align: left; padding: 14px 18px; border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); color: var(--sub); cursor: pointer}
-.metric-grid button:hover, .metric-grid button[aria-pressed=true] {border-color: var(--accent); background: var(--accent-bg)}
-.metric-grid strong {display: block; font-size: 22px; color: var(--text); margin: 6px 0}
+#analysisDays, #analysisFolder {height: 32px; font-size: 13px; padding-inline: 10px}
+.analysis-page {container-type: inline-size; font-variant-numeric: tabular-nums}
+.analysis-page .panel, .metric-grid {border-radius: 12px; border: 1px solid var(--line); background: var(--panel)}
+.metric-grid {display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); padding: 6px; gap: 4px}
+.metric-grid button {
+    display: grid; gap: 7px; padding: 14px clamp(10px, 1.5cqw, 22px); text-align: left;
+    font-size: 13px; color: var(--sub); border: none; border-radius: 8px; background: transparent; cursor: pointer;
+}
+.metric-grid strong {font-size: clamp(22px, 2.3cqw, 30px); letter-spacing: -.6px; color: var(--text); font-weight: 600}
+.metric-grid small, .analysis-heading span, .plot-caption {color: var(--sub); font-size: 12px}
+.metric-grid button:hover {background: var(--bg)}
+.metric-grid button[aria-pressed=true] {background: var(--accent-bg); color: var(--accent); font-weight: 600}
 .metric-grid button[aria-pressed=true] strong {color: var(--accent)}
-.metric-grid small, .trend-bars small {color: var(--sub); font-size: 12px}
-.metric-help {margin: 14px 0; color: var(--sub); line-height: 1.8; font-size: 13px}
-.metric-help summary {cursor: pointer}
-.trend-bars {display: flex; overflow-x: auto; gap: 6px; min-height: 156px}
-.trend-bars button {display: flex; flex: 1 0 68px; background: transparent; border: none; border-radius: 6px; align-items: center; justify-content: flex-end; flex-direction: column; gap: 7px; cursor: pointer; color: var(--text); font-size: 12px; padding: 6px}
-.trend-bars button:hover {background: var(--accent-bg)}
-.trend-bars i {width: 48%; max-width: 44px; border-radius: 4px 4px 0 0; background: var(--accent)}
-.loss-line {display: grid; grid-template-columns: 90px 1fr 85px; align-items: center; gap: 10px; font-size: 13px; line-height: 2.2}
-.loss-line i {height: 8px; background: var(--accent); border-radius: 3px}
-.loss-line b {text-align: right}
+.metric-grid small {font-weight: 400}
+.analysis-charts {display: grid; grid-template-columns: minmax(0, 1.95fr) minmax(240px, 1fr); gap: 16px; margin: 16px 0}
+.analysis-heading {display: flex; align-items: center; justify-content: space-between; gap: 10px}
+.analysis-heading h3 {margin: 0; font-size: 15px}
+.analysis-charts .panel {min-width: 0; padding: 20px}
+.analysis-empty {display: grid; place-items: center; height: 214px; font-size: 13px; color: var(--muted)}
+.plot {display: flex; height: 214px; font-size: 11px; color: var(--sub)}
+.plot-scroll {flex: 1; overflow-x: auto; scrollbar-width: thin}
+.plot-scale, .plot-data {position: relative; height: 150px; margin-top: 28px}
+.plot-scale {flex: 0 0 44px}
+.plot-scale span {position: absolute; right: 10px; transform: translateY(-50%)}
+.plot-data {display: flex; background: linear-gradient(var(--line) 1px, transparent 1px) 0 0/100% 25%; box-shadow: 0 1px var(--line)}
+.plot-data svg {position: absolute; inset: 0; width: 100%; height: 100%; color: var(--accent); pointer-events: none}
+.plot-point {position: relative; flex: 1; border: 0; cursor: pointer; background: transparent; color: inherit}
+.plot-point small {position: absolute; top: calc(100% + 12px); left: 50%; transform: translateX(-50%); font-size: 11px}
+.plot-point i {position: absolute; top: var(--y); left: 50%; transform: translate(-50%,-50%); width: 9px; height: 9px;
+    border-radius: 50%; background: var(--panel); border: 2px solid var(--accent)}
+.plot-point:last-child i, .plot-point:is(:hover,:focus-visible) i {background: var(--accent); box-shadow: 0 0 0 5px var(--accent-bg)}
+.plot-point:is(:hover,:focus-visible) {background: color-mix(in srgb,var(--accent) 6%, transparent)}
+.plot-caption {white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px}
+.loss-list {max-height: 218px; overflow: auto; margin-top: 14px; scrollbar-width: thin}
+.loss-line {display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; padding: 7px 0; font-size: 13px}
+.loss-line span, .session-title strong {white-space: nowrap; overflow: hidden; text-overflow: ellipsis}
+.loss-line b, .session-title strong {font-weight: 500}
+.loss-line div {grid-column: 1/-1; background: var(--side); border-radius: 4px; height: 6px}
+.loss-line i {display: block; background: var(--green); border-radius: inherit; height: 100%}
+.loss-line:first-child i {background: var(--amber)}
+.analysis-page .analysis-records {padding: 0; overflow: hidden}
+.analysis-records .analysis-heading {padding: 18px 20px}
+.session-row {display: grid; grid-template-columns: minmax(0,1fr) 14% 14% 15% 76px; align-items: center; gap: 8px;
+    min-height: 52px; padding: 0 20px; color: var(--sub); font-size: 13px; border-top: 1px solid var(--line)}
+.session-row strong {color: var(--text)}
+.session-row:hover, .session-header {background: var(--bg)}
+.session-header {min-height: 34px; font-size: 12px}
+.session-row button {padding: 0; background: none; border: none; font-size: inherit; cursor: pointer}
+.session-title {display: flex; gap: 10px; align-items: center; min-width: 0}
+.session-title span {flex: none; min-width: 60px; padding: 4px 6px; color: var(--accent); background: var(--accent-bg); border-radius: 5px; font-size: 12px}
+.session-link {text-align: right; color: var(--accent)}
+.session-link:hover, .session-title:hover strong {text-decoration: underline}
+.metric-help {margin: 16px 0; color: var(--sub); line-height: 1.85; font-size: 13px}
+.metric-help summary {cursor: pointer; width: fit-content}
+@container (max-width: 850px) {
+    .metric-grid {grid-template-columns: repeat(3,minmax(0,1fr))}
+    .metric-grid button {gap: 4px; padding: 10px 14px}
+    .analysis-charts {grid-template-columns: minmax(0,1fr)}
+    .loss-list {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 24px}
+    .loss-list .analysis-empty {height: 60px; grid-column: 1/-1}
+    .session-row {grid-template-columns: minmax(0,1fr) 82px 78px 86px 66px; padding: 0 12px; font-size: 12px}
+    .session-title span {display: none}
+}
 @media(max-width: 900px) {
-    .analysis-page .metric-grid {grid-template-columns: repeat(2, minmax(0, 1fr))}
     .daily-plan {flex-wrap: wrap}
 }
 
