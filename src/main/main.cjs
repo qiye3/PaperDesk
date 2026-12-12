@@ -52,7 +52,7 @@ function setExamPaused(id, paused) {
  }
  return state;
 }
-function publishState(){const s=service.get();if(s.active?.stage!=='exam'&&win?.isFullScreen())win.setFullScreen(false);emit('pd:exam-state',s)}
+function publishState(){const s=service.get();if(s.active?.stage!=='exam'&&win?.isFullScreen())win.setFullScreen(false);emit('pd:exam-state',store.preview(s))}
 function advance(){try{const effective=now();if(service.tick())publishState();codeRunner?.cancelIfInactive();if(lastClockJump){const j=lastClockJump;lastClockJump=null;event('系统时间变化 '+Math.round(j.skew_ms/1000)+' 秒',true)}if(service.get()?.active)emit('pd:clock',effective)}catch(err){console.error('考试状态保存失败',err);emit('pd:save-error',err.message)}}
 function event(type,skipAdvance=false){try{if(!skipAdvance)advance();const prev=service.get()?.active;const entry=service.recordEvent(type);if(entry)emit('pd:exam-event',entry);else if(prev&&(service.get()?.active?.id!==prev.id||service.get()?.active?.stage!==prev.stage||service.get()?.active?.sectionIndex!==prev.sectionIndex))publishState()}catch(err){console.error('考试事件保存失败',err);emit('pd:save-error',err.message)}}
 function readWindowBounds(){try{const o=JSON.parse(fs.readFileSync(path.join(dir,'window.json'),'utf8'));if(Number.isFinite(o.width)&&Number.isFinite(o.height))return {width:Math.max(900,Math.min(4000,o.width)),height:Math.max(620,Math.min(3000,o.height))};}catch{}return {width:1440,height:940}}
@@ -171,6 +171,14 @@ if(lock)app.whenReady().then(async()=>{
    win.setFullScreen(fullscreen);
   });
  });
+ sync('pd:preview', () => {
+  service.tick();
+  const state = service.get();
+  return state ? store.preview(state) : null;
+ });
+ sync('pd:resolve-field', store.resolveField);
+ sync('pd:start-exam', service.startExam);
+ sync('pd:preferences', service.commitPreferences);
  sync('pd:load',()=>{service.tick();return service.get()});sync('pd:save', (state, draftKey, folderChange) => {
   if (folderChange) {
    return service.commitFolderChange(state, folderChange);
@@ -181,9 +189,9 @@ if(lock)app.whenReady().then(async()=>{
   return service.commit(state);
  });sync('pd:save-active',delta=>service.commitActive(delta));
  function transition(id,expected){const s=service.transition(id,expected);if(s.active?.stage!=='exam'&&win?.isFullScreen())win.setFullScreen(false);return s}
- sync('pd:transition',transition);sync('pd:path',()=>dir);handle('pd:save-active-async',delta=>service.commitActive(delta));handle('pd:transition-async',transition);handle('pd:advance-section',(id,index)=>{const s=service.transitionSection(id,index);if(s.active?.stage!=='exam'&&win?.isFullScreen())win.setFullScreen(false);return s});
+ sync('pd:transition',transition);sync('pd:path',()=>dir);handle('pd:save-active-async',delta=>service.commitActive(delta));handle('pd:transition-async', (id, stage) => store.preview(transition(id, stage)));handle('pd:advance-section',(id,index)=>{const s=service.transitionSection(id,index);if(s.active?.stage!=='exam'&&win?.isFullScreen())win.setFullScreen(false);return store.preview(s)});
  handle('pd:set-paused', (id, paused) => {
-  return setExamPaused(id, paused);
+  return store.preview(setExamPaused(id, paused));
  });
  handle('pd:backup', async (recoveryDrafts = {}) => {
   const state = service.get();
@@ -227,7 +235,7 @@ if(lock)app.whenReady().then(async()=>{
   service,
   prepare: prepareMcpWrite,
   progress: id => emit('pd:grading-progress', id),
-  publish: attempt => emit('pd:workspace-state', {state: service.get(), gradingStatus: attempt.aiGrading.status}),
+  publish: attempt => emit('pd:workspace-state', {state: store.preview(service.get()), gradingStatus: attempt.aiGrading.status}),
  });
  sync('pd:grading-models', catalog);
  sync('pd:grading-running', () => gradingQueue.running() || null);
@@ -243,7 +251,7 @@ if(lock)app.whenReady().then(async()=>{
  ipcMain.handle('pd:export-paper',async(e,paper)=>{allowed(e);if(service.get()?.active)throw Error('考试期间不能导出试卷');const p=service.get()?.papers.find(x=>x.id===paper.id);if(!p||p.sealed)throw Error('仅可导出未封存的试卷');return saveArchive(`${safeName(p.id)}_exam_v2.zip`,paperEntries(p))});
  const api = createWorkspaceApi({
   service, directory: dir, prepareWrite: prepareMcpWrite,
-  onChanged: change => emit('pd:workspace-state', change),
+  onChanged: change => emit('pd:workspace-state', {...change, state: store.preview(change.state)}),
   setPaused: (id, paused) => {
    setExamPaused(id, paused);
    publishState();

@@ -23,3 +23,42 @@ test('disk write failure never mutates authoritative answer state',()=>{let stor
 test('effective clock continues during backward wall jumps and counts forward jumps',()=>{let wall=10000,mono=100,jumps=[];const c=guardedClock(()=>wall,()=>mono,x=>jumps.push(x));wall+=1000;mono+=1000;assert.equal(c(),11000);wall-=8000;mono+=1000;assert.equal(c(),12000);wall+=12000;mono+=1000;assert.equal(c(),15000);assert.equal(jumps.length,2)});
 test('10000 questions: storage, cached search over answers/notes, multi-term filter and pagination',()=>temp((d,f)=>{const s=base();s.questions=Array.from({length:10000},(_,i)=>({...q('q'+i),title:'样例 '+i,stem:'求解随机变量 '+i,solution:i===9999?'唯一答案标记':'答案',note:i===9999?'诊断笔记':'',tags:['统计']}));const db=openStore(f);db.save(s);const loaded=db.load();const index=new Map();let rows=lib.filter(loaded.questions,{query:'唯一答案标记 诊断笔记',index});assert.equal(rows.length,1);assert.equal(rows[0].id,'q9999');assert.equal(index.size,10000);const page=lib.pageOf(loaded.questions,99,100);assert.equal(page.rows.length,100);assert.equal(page.rows.at(-1).id,'q9999');db.close()}));
 test('formula placeholders are parsed into ordered ranges; question snapshots avoid inherited keys',()=>{const f=editor.expand('frac',4,4);assert.equal(f.text,'\\frac{a}{b}');assert.deepEqual(f.slots.map(s=>f.text.slice(s.start,s.end)),['a','b']);const versions={};lib.snapshot(versions,q('__proto__'));assert.equal(versions['__proto__'].length,1);assert.equal(Object.getPrototypeOf(versions),Object.prototype);lib.snapshot(versions,q('__proto__'));assert.equal(versions['__proto__'].length,1)});
+
+test('图片和手写附件按需读取，保存偏好和切换考试阶段不读取无关附件', () => temp((dir, file) => {
+    const state = base();
+    const question = {...q(), stem: '看图 ![图](' + image + ')'};
+    state.papers.push({id: 'p1', title: '试卷', minutes: 5, questions: [question]});
+    const pdf = 'data:application/pdf;base64,JVBERg==';
+    state.attempts.push({...exam(), id: 'old', stage: 'done', attachments: [[{name: 'a.pdf', data: pdf}]]});
+    const store = openStore(file);
+    try {
+        store.save(state);
+        const service = createExamService(store, () => 1000);
+        const preview = store.preview(service.get());
+        assert.equal(preview.fields.length, 2);
+        assert.ok(!JSON.stringify(preview).includes('base64'));
+        assert.throws(() => store.resolveField('../exam.sqlite'));
+        const assets = path.join(dir, 'assets');
+        fs.renameSync(assets, assets + '-offline');
+        service.commitPreferences({uploadMinutes: 3}, 0);
+        assert.throws(() => service.commitPreferences({}, 1));
+        const start = service.startExam(exam(), service.get().settings, undefined, 0);
+        assert.equal(start.state.active.id, 'A1');
+        assert.throws(() => service.commitPreferences({}, 0));
+        service.transition('A1', 'exam');
+        fs.renameSync(assets + '-offline', assets);
+        assert.equal(store.resolveField(preview.fields[0].token), question.stem);
+        assert.equal(store.resolveField(preview.fields[1].token), pdf);
+        const restored = store.load();
+        assert.equal(restored.settings.uploadMinutes, 3);
+        assert.equal(restored.attempts.length, 2);
+        assert.equal(restored.attempts[0].attachments[0][0].data, pdf);
+        assert.equal(restored.papers[0].questions[0].stem, question.stem);
+        assert.deepEqual(decodeBackup(encodeBackup(restored)), structuredClone(restored));
+        restored.papers[0].questions[0].stem = '已编辑';
+        store.save(restored);
+        assert.equal(store.load().papers[0].questions[0].stem, '已编辑');
+    } finally {
+        store.close();
+    }
+}));

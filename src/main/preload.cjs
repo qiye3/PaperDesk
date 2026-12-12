@@ -1,6 +1,10 @@
 const {contextBridge,ipcRenderer}=require('electron');
 function sync(ch,...args){const r=ipcRenderer.sendSync(ch,...args);if(!r?.ok)throw Error(r?.error||'本地服务调用失败');return r.value}
 contextBridge.exposeInMainWorld('paperdesk',Object.freeze({load:()=>sync('pd:load'),save:(state,draftKey,folderChange)=>sync('pd:save',state,draftKey,folderChange),saveActive:s=>ipcRenderer.invoke('pd:save-active-async',s),saveActiveSync:s=>sync('pd:save-active',s),transition:(id,stage)=>ipcRenderer.invoke('pd:transition-async',id,stage),onExamState:fn=>{ipcRenderer.on('pd:exam-state',(_event,state)=>fn(state))},advanceSection:(id,index)=>ipcRenderer.invoke('pd:advance-section',id,index),onClock:fn=>ipcRenderer.on('pd:clock',(_e,t)=>fn(t)),onSaveError:fn=>ipcRenderer.on('pd:save-error',(_event,message)=>fn(message)),onExamEvent:fn=>{ipcRenderer.on('pd:exam-event',(_event,event)=>fn(event))},loadFormDraft: key => sync('pd:load-form-draft', key),
+ startExam: (active, settings, daily, epoch) => sync('pd:start-exam', active, settings, daily, epoch),
+ preview: () => sync('pd:preview'),
+ resolveField: token => sync('pd:resolve-field', token),
+ savePreferences: (settings, epoch, daily) => sync('pd:preferences', settings, epoch, daily),
  saveFormDraft: (key, draft) => sync('pd:save-form-draft', key, draft),
  deleteFormDraft: key => sync('pd:delete-form-draft', key),
  toggleFullscreen: () => ipcRenderer.invoke('pd:toggle-fullscreen'),

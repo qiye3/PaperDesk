@@ -93,7 +93,7 @@ window.PaperdeskTrainingUI = (() => {
                     config.minutes = Number(config.minutes);
                     const previous = state.settings.training;
                     state.settings.training = {...previous, [kind]: config};
-                    if (!save()) {
+                    if (!save({preferences: true})) {
                         state.settings.training = previous;
                         return false;
                     }

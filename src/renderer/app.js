@@ -72,7 +72,43 @@ let dailyView = null;
 let codeView = null;
 let selectedTags = [];
 let tagMode = 'all';
-const native=window.paperdesk;let db;try{db=(native?native.load():JSON.parse(localStorage.getItem('paperdesk-v1')))||structuredClone(defaults)}catch(e){document.querySelector('#app').textContent='工作区加载失败：'+e.message+'。请保留数据目录并检查数据库。';return}db.settings={...defaults.settings,...db.settings};document.body.classList.toggle('desktop',!!native);
+const native = window.paperdesk;
+let db;
+let freshWorkspace;
+
+function initialWorkspace() {
+    if (!native?.preview) {
+        return native ? native.load() : JSON.parse(localStorage.getItem('paperdesk-v1'));
+    }
+    return hydrateWorkspace(native.preview());
+}
+
+function hydrateWorkspace(preview) {
+    if (!preview?.snapshot || !Array.isArray(preview.fields)) {
+        return preview;
+    }
+    // 访问时还原成普通字符串，编辑、克隆和导出仍然得到原始内容。
+    for (const {path, token} of preview.fields) {
+        const key = path.pop();
+        const parent = path.reduce((value, part) => value[part], preview.snapshot);
+        function replace(value) {
+            Object.defineProperty(parent, key, {value, writable: true, configurable: true, enumerable: true});
+            return value;
+        }
+        Object.defineProperty(parent, key, {
+            configurable: true, enumerable: true,
+            get: () => replace(native.resolveField(token)),
+            set: replace,
+        });
+    }
+    return preview.snapshot;
+}
+
+try {
+    db = initialWorkspace();
+    freshWorkspace = !db;
+    db ||= structuredClone(defaults);
+}catch(e){document.querySelector('#app').textContent='工作区加载失败：'+e.message+'。请保留数据目录并检查数据库。';return}db.settings={...defaults.settings,...db.settings};document.body.classList.toggle('desktop',!!native);
 let draftView=false,examWidth=Number(localStorage.getItem('paperdesk-exam-width')||db.settings.examWidth)||40,focusExam=false,listPage=0;let libraryIndex=new Map();let batchMode=false,checkedQuestions=new Set();let page='home',folder='all',query='',level='all',type='all',status='all',selected=db.questions[0]?.id,tab='题目',listWidth=Number(db.settings.listWidth)||365,historyId=null,exam=null,editorSerial=0,editors=new Map(),lastTick=Date.now(),lastExamIndex=0,wasBlur=false,toastTimer,modalCleanup=null,examFull=false,collapsed=new Set(),sort='default';
 const uid=p=>p+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,5);const qget=id=>db.questions.find(q=>q.id===id);const pget=id=>db.papers.find(p=>p.id===id);const paperQuestions=p=>p.questions||p.ids.map(qget).filter(Boolean);db.papers.forEach(p=>{if(!p.questions)p.questions=structuredClone(p.ids.map(qget).filter(Boolean))});PaperdeskPapers.initialize(db);const today=()=>new Date().toISOString().slice(0,10);const fmtTime=s=>{s=Math.max(0,Math.floor(s));return [Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(x=>String(x).padStart(2,'0')).join(':')};const mins=s=>Math.floor(s/60)+'分'+String(Math.floor(s%60)).padStart(2,'0')+'秒';
 // The renderer only edits drafts; the desktop service owns deadlines and finalization.
@@ -84,7 +120,17 @@ try{recovery=JSON.parse(localStorage.getItem('paperdesk-recovery-v3')||'null')}c
 function saveStatus(status){const el=$('#savedText');if(el){el.textContent={saved:'已保存',pending:'正在保存…',error:'保存失败 · 请重试'}[status];el.classList.toggle('save-error',status==='error');el.classList.toggle('save-pending',status==='pending')}const b=$('#saveRecovery');if(b)b.classList.toggle('hidden',status!=='error'&&!recovery);const e=$('#exportRecoveryExam');if(e)e.classList.toggle('hidden',!recovery)}
 function retainRecovery(snapshot,error){recovery={attemptId:snapshot.id,stage:snapshot.stage,recordedAt:new Date().toISOString(),reason:String(error),snapshot};try{localStorage.setItem('paperdesk-recovery-v3',JSON.stringify(recovery))}catch{}saveStatus('error');toast('保存未确认：可导出恢复稿，不会将其计入正式成绩。')}
 function ensureTransport(){if(!native?.saveActive||!exam)return null;if(transportId===exam.id)return transport;const id=exam.id;transportId=id;transport=PaperdeskExamSave.create({send:native.saveActive,onStatus:status=>{if(exam?.id===id)saveStatus(status)},onError:({snapshot,error})=>retainRecovery(snapshot,error),onRejected:(state,snapshot)=>{retainRecovery(snapshot,'考试状态已经变化');if(state&&exam?.id===id&&exam.stage===snapshot.stage&&exam.sectionIndex===snapshot.sectionIndex)acceptState(state)}});transport.reset(exam.revision||0);return transport}
-function acceptState(state){if(!state)return;const previous=exam;db=state;db.settings={...defaults.settings,...db.settings};exam=db.active;persistedActive=exam?.id||null;lastTick=examNow();libraryIndex.clear();if(previous&&!exam){page='history';historyId=previous.id;closeModal();}else if(previous&&(exam?.stage!==previous.stage||exam?.sectionIndex!==previous.sectionIndex||exam?.pausedAt!==previous.pausedAt)){closeModal();draftView=false;}if(previous?.stage==='exam'&&exam?.stage!=='exam'&&document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});if(exam)ensureTransport();render();}
+function acceptState(state){if(!state)return;const previous=exam;db=hydrateWorkspace(state);db.settings={...defaults.settings,...db.settings};exam=db.active;persistedActive=exam?.id||null;lastTick=examNow();libraryIndex.clear();if(previous&&!exam){page='history';historyId=previous.id;closeModal();}else if(previous&&(exam?.stage!==previous.stage||exam?.sectionIndex!==previous.sectionIndex||exam?.pausedAt!==previous.pausedAt)){closeModal();draftView=false;}if(previous?.stage==='exam'&&exam?.stage!=='exam'&&document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});if(exam)ensureTransport();render();}
+function savePreferences() {
+    return save({preferences: true});
+}
+
+function mutateSettings(change) {
+    const next = {...db, settings: structuredClone(db.settings)};
+    change(next);
+    return commitWorkspaceState(next, {preferences: true});
+}
+
 function save(options = {}) {
     if (native && exam && PaperdeskTiming.isPaused(exam)) {
         return true;
@@ -111,7 +157,15 @@ function save(options = {}) {
                 ensureTransport().push(delta);
                 return true;
             }
-            const result = native.save(snapshot, draftKey, folderChange);
+            if (options.preferences && !exam && !draftKey && !folderChange && native.savePreferences && !freshWorkspace) {
+                return native.savePreferences(db.settings, db.mcpEpoch, options.daily ? db.dailyQuestions : undefined);
+            }
+            const result = options.start && native.startExam && !freshWorkspace && !draftKey && !folderChange
+                ? native.startExam(exam, db.settings, exam.dailyDate ? db.dailyQuestions : undefined, db.mcpEpoch)
+                : native.save(snapshot, draftKey, folderChange);
+            if (result?.accepted) {
+                freshWorkspace = false;
+            }
             if (result?.state) {
                 if (result.accepted && exam && result.state.active?.id === exam.id) {
                     Object.assign(exam, result.state.active);
@@ -1493,7 +1547,7 @@ function bindLibraryControls() {
         handle.onpointerup = () => {
             handle.onpointermove = null;
             db.settings.listWidth = listWidth;
-            save();
+            savePreferences();
         };
     };
 }
@@ -1759,14 +1813,14 @@ function bindNotesResize() {
         if (handle.hasPointerCapture(event.pointerId)) {
             handle.releasePointerCapture(event.pointerId);
         }
-        save();
+        savePreferences();
     };
     handle.onpointerup = finishResize;
     handle.onpointercancel = finishResize;
     handle.onlostpointercapture = finishResize;
     handle.ondblclick = () => {
         setNotesRatio(50);
-        save();
+        savePreferences();
     };
     handle.onkeydown = event => {
         if (event.altKey || event.ctrlKey || event.metaKey) {
@@ -1779,7 +1833,7 @@ function bindNotesResize() {
         }
         event.preventDefault();
         setNotesRatio(keyboardRatios[event.key]);
-        save();
+        savePreferences();
     };
 }
 
@@ -1820,7 +1874,7 @@ function toggleSideNotes() {
     db.settings.notesSideBySide = opening;
     applyPanelLayout();
     fillDetail();
-    save();
+    savePreferences();
 }
 
 document.addEventListener('input', event => {
@@ -1836,7 +1890,7 @@ document.addEventListener('input', event => {
 
 document.addEventListener('change', event => {
     if (event.target.dataset.readingPreference) {
-        save();
+        savePreferences();
     }
 });
 
@@ -1918,7 +1972,7 @@ function toggleQuestionHeader(button) {
     button.setAttribute('aria-label', title);
     button.title = title;
     button.innerHTML = ic(collapsed ? 'down' : 'chev');
-    save();
+    savePreferences();
 }
 
 // 布局变化仅隐藏面板，保留编辑器、笔记光标、撤销历史和滚动位置。
@@ -1960,7 +2014,7 @@ document.addEventListener('click', event => {
         db.settings.listCollapsed = false;
     }
     applyPanelLayout();
-    save();
+    savePreferences();
 });
 
 document.addEventListener('keydown', event => {
@@ -2033,7 +2087,7 @@ function setTheme(dark) {
     localStorage.setItem(themePreferenceKey, dark ? 'dark' : 'light');
     applyThemePreference();
     if (!exam) {
-        save();
+        savePreferences();
     }
 }
 
@@ -2417,7 +2471,7 @@ function historyPage() {
     return reviewView.pageHTML();
 }
 
-function settingsPage(){return header('设置','',btn('回收站','trash','trash'))+`<div class="contentpage">${recoveryHTML()}<div class="grid2"><div class="panel"><h3>外观与编辑</h3><label class="pilltoggle"><input type="checkbox" id="darkToggle" ${db.settings.dark?'checked':''}> 深色模式</label>${dailyView.settingsHTML()}${btn('自定义公式缩写','edit','editSnippets','small')}</div>${PaperdeskAI.settings(db, opts)}${codeView.settingsHTML()}<div class="panel"><h3>默认考试规则</h3><label class="pilltoggle"><input type="checkbox" id="strictToggle" ${db.settings.strict?'checked':''}> 严格考试（切屏记录、粘贴限制）</label><label class="field"><span>纸笔答案补交时间（分钟）</span><input type="number" min="1" max="30" id="uploadMinutes" value="${db.settings.uploadMinutes}"></label></div><div class="panel"><h3>本地数据</h3><p>${native?`数据目录：<span class="path">${esc(native.workspace())}</span>`:"浏览器预览使用本地存储。"}</p><div class="actions">${native?btn('完整 ZIP 备份','download','backupZIP','primary'):''}${btn('导出 JSON 备份','download','backup')}${btn('恢复备份','upload','restore')}${native?btn('打开数据目录','folder','reveal'):''}</div></div><div class="panel"><h3>关于 Paperdesk</h3><p>个人笔试与题库 · v4.1.0</p>${btn('重置为示例数据','history','resetDemo','danger small')}</div></div></div>`}
+function settingsPage(){return header('设置','',btn('回收站','trash','trash'))+`<div class="contentpage">${recoveryHTML()}<div class="grid2"><div class="panel"><h3>外观与编辑</h3><label class="pilltoggle"><input type="checkbox" id="darkToggle" ${db.settings.dark?'checked':''}> 深色模式</label>${dailyView.settingsHTML()}${btn('自定义公式缩写','edit','editSnippets','small')}</div>${PaperdeskAI.settings(db, opts)}${codeView.settingsHTML()}<div class="panel"><h3>默认考试规则</h3><label class="pilltoggle"><input type="checkbox" id="strictToggle" ${db.settings.strict?'checked':''}> 严格考试（切屏记录、粘贴限制）</label><label class="field"><span>纸笔答案补交时间（分钟）</span><input type="number" min="1" max="30" id="uploadMinutes" value="${db.settings.uploadMinutes}"></label></div><div class="panel"><h3>本地数据</h3><p>${native?`数据目录：<span class="path">${esc(native.workspace())}</span>`:"浏览器预览使用本地存储。"}</p><div class="actions">${native?btn('完整 ZIP 备份','download','backupZIP','primary'):''}${btn('导出 JSON 备份','download','backup')}${btn('恢复备份','upload','restore')}${native?btn('打开数据目录','folder','reveal'):''}</div></div><div class="panel"><h3>关于 Paperdesk</h3><p>个人笔试与题库 · v4.1.1</p>${btn('重置为示例数据','history','resetDemo','danger small')}</div></div></div>`}
 function render() {
     tagView?.closePicker();
     tagView?.closeMenu();
@@ -2466,15 +2520,15 @@ function render() {
     if (page === 'settings') {
         dailyView.bindSettings();
         codeView.bindSettings();
-        PaperdeskAI.bindSettings(mutateWorkspace, render);
+        PaperdeskAI.bindSettings(mutateSettings, render);
         $('#darkToggle').onchange = event => setTheme(event.target.checked);
         $('#strictToggle').onchange = event => {
             db.settings.strict = event.target.checked;
-            save();
+            savePreferences();
         };
         $('#uploadMinutes').onchange = event => {
             db.settings.uploadMinutes = Math.min(30, Math.max(1, Number(event.target.value) || 5));
-            save();
+            savePreferences();
         };
     }
     mathTypeset($('#app'));
@@ -2840,7 +2894,7 @@ function startPaper(paper) {
 function beginExam(questions, title, minutes, practice, strict, paperId, full = false, dailyDate = '', training = null) {
     const previous = db;
     if (dailyDate) {
-        db = structuredClone(db);
+        db = {...db, dailyQuestions: structuredClone(db.dailyQuestions)};
     }
     if (training?.kind === 'mock') {
         db = {...db, settings: {...db.settings, paperAutoGrade: Boolean(training.autoGrade)}};
@@ -2873,7 +2927,7 @@ function beginExam(questions, title, minutes, practice, strict, paperId, full = 
     PaperdeskCoding.initialize(exam);
     lastTick = now;
     db.active = exam;
-    if (!save()) {
+    if (!save({start: true})) {
         db = previous;
         db.active = null;
         exam = null;
@@ -3726,7 +3780,7 @@ case 'editSnippets': {
         if (invalid) {
             throw Error('缩写配置无效');
         }
-        if (!mutateWorkspace(next => {
+        if (!mutateSettings(next => {
             next.settings.snippets = snippets;
         })) {
             return false;
@@ -3962,5 +4016,8 @@ native?.onWorkspaceState?.(({state, folderChange, gradingStatus}) => {
         toast(messages[gradingStatus]);
     }
 });
-if(db.active){exam=db.active;examFull=!!exam.fullRequested;persistedActive=exam.id;lastTick=Date.now();ensureTransport();if(!native&&exam.stage==='exam'&&!PaperdeskTiming.isPaused(exam)&&!exam.practice&&exam.deadline<=Date.now()){finishExam(true)}else if(!native&&exam.stage==='upload'&&exam.uploadDeadline<=Date.now()){finalizeExam()}else render()}else render();window.addEventListener('load',()=>mathTypeset($('#app')),{once:true});native?.onExamEvent?.(event=>{if(exam?.stage!=='exam')return;if(!exam.events.some(x=>x.id===event.id))exam.events.push(event);if(event.type==='退出全屏')examFull=false;if($('#eventCount'))$('#eventCount').textContent=`考试事件 ${exam.events.length} 次`;if(exam.strict)toast('考试纪律：已记录 '+event.type)});native?.onClock?.(wall=>{clockAnchor={wall,mono:performance.now()}});native?.onSaveError?.(message=>{saveStatus('error');toast('本地服务保存失败：'+message)});native?.onExamState?.(state=>{if(exam&&(state.active?.id===exam.id||state.attempts.some(a=>a.id===exam.id)))acceptState(state)});setInterval(updateTime,1000);save();
+if(db.active){exam=db.active;examFull=!!exam.fullRequested;persistedActive=exam.id;lastTick=Date.now();ensureTransport();if(!native&&exam.stage==='exam'&&!PaperdeskTiming.isPaused(exam)&&!exam.practice&&exam.deadline<=Date.now()){finishExam(true)}else if(!native&&exam.stage==='upload'&&exam.uploadDeadline<=Date.now()){finalizeExam()}else render()}else render();window.addEventListener('load',()=>mathTypeset($('#app')),{once:true});native?.onExamEvent?.(event=>{if(exam?.stage!=='exam')return;if(!exam.events.some(x=>x.id===event.id))exam.events.push(event);if(event.type==='退出全屏')examFull=false;if($('#eventCount'))$('#eventCount').textContent=`考试事件 ${exam.events.length} 次`;if(exam.strict)toast('考试纪律：已记录 '+event.type)});native?.onClock?.(wall=>{clockAnchor={wall,mono:performance.now()}});native?.onSaveError?.(message=>{saveStatus('error');toast('本地服务保存失败：'+message)});native?.onExamState?.(preview=>{const state=hydrateWorkspace(preview);if(exam&&(state.active?.id===exam.id||state.attempts.some(a=>a.id===exam.id)))acceptState(state)});setInterval(updateTime,1000);
+if (!native || freshWorkspace) {
+    save();
+}
 })();

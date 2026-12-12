@@ -15,6 +15,16 @@ function createExamService(store,clock=Date.now,random=Math.random){
  const get=()=>state;
  function persist(next){store.save(next);state=next;version++;return state}
  function persistActive(next){store.saveActive?store.saveActive(next):store.save(next);state=next;version++;return state}
+ // 切换阶段时只会修改本次作答，以及归档时追加的历史记录。
+ function examSnapshot() {
+  return {...state, active: copy(state.active), attempts: state.attempts.slice()};
+ }
+ function persistExam(next) {
+  store.save(next, state);
+  state = next;
+  version++;
+  return state;
+ }
  function archive(workspace, now) {
   const attempt = workspace.active;
   Training.gradeCalculations(attempt);
@@ -53,11 +63,11 @@ function createExamService(store,clock=Date.now,random=Math.random){
    return false;
   }
   if (attempt.stage === 'exam' && Sections.active(attempt) && now >= attempt.sectionDeadline) {
-   const next = copy(state);
+   const next = examSnapshot();
    while (next.active?.stage === 'exam' && now >= next.active.sectionDeadline) {
     const at = next.active.sectionDeadline;
     if (!Sections.advance(next.active, at, 'timeout')) {
-     persist(submit(next, now, true));
+     persistExam(submit(next, now, true));
      return true;
     }
    }
@@ -65,16 +75,30 @@ function createExamService(store,clock=Date.now,random=Math.random){
    return true;
   }
   if (attempt.stage === 'exam' && !attempt.practice && now >= attempt.deadline) {
-   persist(submit(copy(state), now, true));
+   persistExam(submit(examSnapshot(), now, true));
    return true;
   }
   if (attempt.stage === 'upload' && now >= attempt.uploadDeadline) {
-   persist(archive(copy(state), attempt.uploadDeadline));
+   persistExam(archive(examSnapshot(), attempt.uploadDeadline));
    return true;
   }
   return false;
  }
- function commit(incoming, trustedActive = false, replaceDrafts = false) {
+ function startExam(active, settings, dailyQuestions, mcpEpoch) {
+  if (!state || state.active || !active) {
+   throw Error('考试状态已变化，请重新打开工作区');
+  }
+  const incoming = {...state, active: copy(active), settings: copy(settings), mcpEpoch};
+  if (active.dailyDate) {
+   incoming.dailyQuestions = copy(dailyQuestions);
+  }
+  const result = commit(incoming, false, false, true);
+  if (result.accepted) {
+   return {accepted: true, state: {active: state.active}};
+  }
+  return result;
+ }
+ function commit(incoming, trustedActive = false, replaceDrafts = false, starting = false) {
   // 草稿由主进程单独提交，普通界面快照不能覆盖更新的草稿。
   if (!replaceDrafts && state?.formDrafts !== undefined) {
    incoming = {...incoming, formDrafts: state.formDrafts};
@@ -170,7 +194,7 @@ function createExamService(store,clock=Date.now,random=Math.random){
    if (proposal.stage !== 'exam' || !proposal.questions.length) {
     throw Error('无效的考试开始请求');
    }
-   const next = copy(incoming);
+   const next = starting ? incoming : copy(incoming);
    const attempt = next.active;
    const paper = !attempt.practice && next.papers.find(item => item.id === attempt.paperId);
    if (paper) {
@@ -198,7 +222,11 @@ function createExamService(store,clock=Date.now,random=Math.random){
    attempt.index = 0;
    attempt.elapsed = 0;
    Sections.initialize(attempt, now);
-   persist(next);
+   if (starting) {
+    persistExam(next);
+   } else {
+    persist(next);
+   }
    return {accepted: true, state};
   }
   persist(copy(incoming));
@@ -234,11 +262,11 @@ function createExamService(store,clock=Date.now,random=Math.random){
   if (!attempt || attempt.id !== id || attempt.stage !== 'exam' || Timing.isPaused(attempt) || !Sections.active(attempt) || attempt.sectionIndex !== expected) {
    return state;
   }
-  const next = copy(state);
+  const next = examSnapshot();
   if (Sections.advance(next.active, now, 'manual')) {
    return persistActive(next);
   }
-  return persist(submit(next, now, false));
+  return persistExam(submit(next, now, false));
  }
  function transition(id, expected) {
   const now = clock();
@@ -247,8 +275,8 @@ function createExamService(store,clock=Date.now,random=Math.random){
   if (!attempt || attempt.id !== id || attempt.stage !== expected || Timing.isPaused(attempt)) {
    return state;
   }
-  const next = copy(state);
-  return persist(expected === 'exam' ? submit(next, now, false) : archive(next, now));
+  const next = examSnapshot();
+  return persistExam(expected === 'exam' ? submit(next, now, false) : archive(next, now));
  }
  function setPaused(id, paused, fullscreen = false) {
   const now = clock();
@@ -270,6 +298,20 @@ function createExamService(store,clock=Date.now,random=Math.random){
  }
  // V1 in-progress attempts did not freeze the upload interval; migrate that property without altering their deadline.
  if(state?.active&&!state.active.uploadMinutes){const s=copy(state);s.active.uploadMinutes=Math.max(1,Math.min(60,Number(s.settings?.uploadMinutes)||5));persist(s)}tick();
+ function commitPreferences(settings, epoch, dailyQuestions) {
+  if (!state || state.active || (state.mcpEpoch || 0) !== (epoch || 0)) {
+   throw Error('工作区已变化，请刷新后再保存设置');
+  }
+  const next = {...state, settings};
+  if (dailyQuestions !== undefined) {
+   next.dailyQuestions = dailyQuestions;
+  }
+  validateState(next);
+  store.savePreferences(next);
+  state = next;
+  version++;
+  return true;
+ }
  function commitForm(incoming, draftKey) {
   if (state?.active || incoming.active) {
    throw Error('考试期间不能保存题库或试卷表单');
@@ -323,6 +365,6 @@ function createExamService(store,clock=Date.now,random=Math.random){
   persist(next);
   return result;
  }
- return {get,getVersion,commitExternal,commit,commitActive,setPaused,transition,transitionSection,tick,recordEvent,replaceFormDrafts,restoreWorkspace,commitForm,commitFolderChange};
+ return {get,startExam,commitPreferences,getVersion,commitExternal,commit,commitActive,setPaused,transition,transitionSection,tick,recordEvent,replaceFormDrafts,restoreWorkspace,commitForm,commitFolderChange};
 }
 module.exports={createExamService};

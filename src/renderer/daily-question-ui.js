@@ -13,7 +13,7 @@ window.PaperdeskDailyUI = {
             }
             const next = {...state};
             if (model.choose(next, date)) {
-                commit(next);
+                commit(next, {preferences: true, daily: true});
             }
         }
 
