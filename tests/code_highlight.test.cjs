@@ -38,3 +38,19 @@ test('literal Unicode, tabs and empty lines survive highlighting; unknown langua
     const large = 'print("unchanged")\n'.repeat(5000);
     assert.equal(textContent(code.highlight(large, 'python')), large);
 });
+
+test('Python 包名、别名和函数调用采用不同颜色，片段间不共享别名', () => {
+    const source = 'import numpy as np  \nimport torch as lib\n# lib.run()\nnp.mean(x) + lib.sum(x)';
+    const html = code.highlight(source, 'python');
+    assert.equal(textContent(html), source);
+    assert.match(html, /token module">numpy/);
+    assert.match(html, /token module">np/);
+    assert.match(html, /token function">mean/);
+    assert.match(html, /token comment"># lib.run/);
+    const ranges = code.pythonRanges(source);
+    const modules = ranges.filter(item => item.role === 'module').map(item => source.slice(item.from, item.to));
+    assert.deepEqual(modules, ['numpy', 'np', 'torch', 'lib', 'np', 'lib']);
+    const snippet = code.highlight('np.sum(x) + lib.sum(x)', 'py');
+    assert.match(snippet, /token module">np/);
+    assert.match(snippet, /token variable">lib/);
+});

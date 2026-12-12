@@ -49,6 +49,62 @@
         }
     });
 
+    // 题干经常省略 import，只在成员访问时推断常见库名。别名仅对当前代码块生效。
+    const libraries = new Set(['np', 'numpy', 'pd', 'pandas', 'torch', 'nn', 'tf', 'plt', 'scipy', 'sklearn']);
+
+    function pythonRoles(tokens) {
+        const aliases = new Set();
+        const roles = [];
+        let importing = false;
+        let offset = 0;
+        for (const [index, token] of tokens.entries()) {
+            const from = offset;
+            if (typeof token === 'string') {
+                offset += token.length;
+                if (token.includes('\n')) {
+                    importing = false;
+                }
+                continue;
+            }
+            offset += token.length;
+            if (token.type === 'keyword' && ['import', 'from'].includes(token.content)) {
+                importing = true;
+                continue;
+            }
+            if (token.content === ';') {
+                importing = false;
+            }
+            if (!['variable', 'constant', 'builtin', 'class-name', 'function'].includes(token.type)) {
+                continue;
+            }
+            const name = token.content;
+            const next = tokens[index + 1];
+            const member = next?.content === '.';
+            const qualified = tokens[index - 1]?.content === '.';
+            if (importing) {
+                aliases.add(name);
+            }
+            if (importing || (member && !qualified && (aliases.has(name) || libraries.has(name)))) {
+                roles.push({token, from, to: offset, role: 'module'});
+            } else if (next?.content === '(' && token.type !== 'class-name' && !builtinTypes.has(name)) {
+                roles.push({token, from, to: offset, role: 'function'});
+            }
+        }
+        return roles;
+    }
+
+    prism.hooks.add('after-tokenize', context => {
+        if (context.language === 'python') {
+            for (const {token, role} of pythonRoles(context.tokens)) {
+                token.type = role;
+            }
+        }
+    });
+
+    function pythonRanges(source) {
+        return pythonRoles(prism.tokenize(source, prism.languages.python));
+    }
+
     function escape(text) {
         return String(text).replace(/[&<>"']/g, character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[character]));
     }
@@ -219,5 +275,5 @@
         editor.rich.addEventListener('compositionend', schedule);
     }
 
-    return {render, highlight, language, bindEditor};
+    return {render, highlight, language, bindEditor, pythonRanges};
 });

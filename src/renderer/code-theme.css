@@ -39,3 +39,6 @@
 .code-block .token.tag, .code-block .token.selector, .code-block .token.atrule {color: #569cd6}
 .code-block .token.deleted {color: #f44747}
 .code-block .token.inserted {color: #b5cea8}
+
+.code-block .token.module, .cm-editor .python-module, .cm-editor .python-module span {color: #4ec9b0}
+.cm-editor .python-function, .cm-editor .python-function span {color: #dcdcaa}

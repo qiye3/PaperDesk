@@ -25,7 +25,7 @@ window.PaperdeskTrainingUI = (() => {
     }
 
     function create({getState, getExam, render, save, esc, btn, opts, toast, openModal,
-        beginExam, answerChanged, finishExam, fmtTime, mathTypeset, mdHTML, closeModal, examNow,
+        beginExam, answerChanged, finishExam, fmtTime, mathTypeset, formula, closeModal, examNow,
         isAnswered, sectionAllowed, folders, busy}) {
         function preferences(kind) {
             return {...defaults[kind], ...getState().settings.training?.[kind]};
@@ -38,7 +38,7 @@ window.PaperdeskTrainingUI = (() => {
                 const settings = kind === 'mock' ? '' : btn('设置', null, 'trainingSettings:' + kind, 'small');
                 return `<section class="panel quick-card ${kind}">
                     <div><h3>${title}</h3>${settings}</div>
-                    <p>${esc(description)}</p>${btn(label, 'play', action, kind === 'rush' ? 'primary' : '')}
+                    <p>${esc(description)}</p>${btn(label, 'play', action)}
                 </section>`;
             }
             return `<div class="quick-training">
@@ -237,6 +237,14 @@ window.PaperdeskTrainingUI = (() => {
             render();
         }
 
+        function speedFormula(question) {
+            // 速练题由本地生成，条件和待求式之间以 LaTeX 间隔分隔。
+            const parts = question.stem.slice(1, -1).split(',\\quad ');
+            const expression = parts.pop();
+            const given = parts.length ? `<div class="speed-given">${formula(parts[0], true)}</div>` : '';
+            return `${given}<div class="speed-formula">${formula(expression, true)}</div>`;
+        }
+
         function renderSpeed() {
             const attempt = getExam();
             const question = attempt.questions[attempt.index];
@@ -249,12 +257,12 @@ window.PaperdeskTrainingUI = (() => {
                     <span class="timer" id="examTimer">${fmtTime((attempt.deadline - examNow()) / 1000)}</span>
                     ${btn('交卷', 'check', 'submitExam')}</div>
                 <main class="speed-body"><div class="panel">
-                    <div class="smallmuted">${esc(question.title)} · 电子作答</div>
-                    <div class="speed-formula">${mdHTML(question.stem)}</div>
-                    <input class="input" id="speedInput" maxlength="128" autocomplete="off" aria-label="计算结果" placeholder="输入数值、分数或四则表达式">
+                    <div class="speed-topic">${esc(question.title)}</div>
+                    ${speedFormula(question)}
+                    <input class="input" id="speedInput" maxlength="128" autocomplete="off" aria-label="计算结果" placeholder="输入答案">
                     <div class="actions"><button class="btn" id="speedSkip">跳过</button>
-                        <button class="btn primary" id="speedNext">提交并下一题 ↵</button></div>
-                    <p class="smallmuted">按 Enter 提交 · 跳过计零分 · 到时自动交卷</p>
+                        <button class="btn primary" id="speedNext">提交并下一题 <kbd>Enter</kbd></button></div>
+                    <p class="smallmuted">支持小数、分数和四则运算 · 跳过计零分</p>
                 </div></main></div>`;
             const input = find('#speedInput');
             input.value = attempt.answers[attempt.index];

@@ -1,6 +1,6 @@
 /* CodeMirror 按需加载；代码区保持独立的撤销栈和缩进规则。 */
 import {EditorState} from '@codemirror/state';
-import {EditorView, keymap, lineNumbers, drawSelection, highlightActiveLine, highlightActiveLineGutter} from '@codemirror/view';
+import {EditorView, Decoration, ViewPlugin, keymap, lineNumbers, drawSelection, highlightActiveLine, highlightActiveLineGutter} from '@codemirror/view';
 import {defaultKeymap, history, historyKeymap, indentWithTab, undo, redo} from '@codemirror/commands';
 import {bracketMatching, indentOnInput, indentUnit, syntaxHighlighting, HighlightStyle} from '@codemirror/language';
 import {closeBrackets, closeBracketsKeymap} from '@codemirror/autocomplete';
@@ -33,11 +33,35 @@ const theme = EditorView.theme({
     '.cm-matchingBracket': {backgroundColor: '#3a3d41', outline: '1px solid #888'},
 }, {dark: true});
 
+// 同一份 Python 识别规则用于题干和作答编辑器，避免两处颜色不一致。
+function pythonDecorations(view) {
+    const document = view.state.doc;
+    if (document.length > 65536) {
+        return Decoration.none;
+    }
+    const ranges = window.PaperdeskCode.pythonRanges(document.toString());
+    return Decoration.set(ranges.map(({from, to, role}) =>
+        Decoration.mark({class: 'python-' + role}).range(from, to)));
+}
+
+const pythonColors = ViewPlugin.fromClass(class {
+    constructor(view) {
+        this.decorations = pythonDecorations(view);
+    }
+
+    update(change) {
+        if (change.docChanged) {
+            this.decorations = pythonDecorations(change.view);
+        }
+    }
+}, {decorations: plugin => plugin.decorations});
+
 function create(parent, {value, language, onChange}) {
     const languageExtension = {python, cpp, sql: () => sql({dialect: SQLite})}[language]();
     const state = EditorState.create({
         doc: value,
         extensions: [
+            language === 'python' ? pythonColors : [],
             lineNumbers(), highlightActiveLineGutter(), drawSelection(), history(),
             indentOnInput(), bracketMatching(), closeBrackets(), highlightActiveLine(),
             EditorState.tabSize.of(4), indentUnit.of('    '), languageExtension, theme, syntaxHighlighting(highlighting),

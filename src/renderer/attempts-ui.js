@@ -274,7 +274,7 @@ window.PaperdeskAttemptsUI = {
                 ${tagStrip(attempt, question)}
                 ${mistakeStrip(attempt, question)}
                 <details class="review-document" open><summary>题目 <span class="smallmuted">${question.score} 分 · ${mins(attempt.times[index] || 0)}</span></summary>
-                    <div class="doc">${mdHTML(question.stem)}${(question.options || []).map((option, number) => `<p>${String.fromCharCode(65 + number)}. ${esc(option)}</p>`).join('')}</div></details>
+                    <div class="doc">${mdHTML(question.stem)}${(question.options || []).map((option, number) => `<div class="daily-option"><span>${String.fromCharCode(65 + number)}.</span><div>${mdHTML(option)}</div></div>`).join('')}</div></details>
                 <details class="review-document review-original-answer" open><summary>原始答案</summary>
                 ${answer ? `<div class="doc review-electronic-answer">${mdHTML(answer)}</div>` : ''}
                 ${attachmentsHTML(attempt, index)}
