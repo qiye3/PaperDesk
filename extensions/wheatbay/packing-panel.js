@@ -126,12 +126,13 @@ function packingLetter(quote, now) {
     return `<div class="delivery-mail">${ico('orders')}<div>${label}${note}</div>${action}</div>`;
 }
 
-function packingFooter(quote) {
+function packingFooter(quote, now) {
     const delta = (quote.margin < 0 ? '比直售少 ' : '比直售多 ') + Math.abs(quote.margin) + ' 枚';
     const details = quote.fert ? ` · 堆肥 +${quote.fert}` : '';
     const message = quote.gaps.length ? '还缺 ' + inv(quote.gaps) : quote.stops.length ? delta + details : '';
     const quiz = btn('pack/quiz', '配货速算 · 45 秒', '', !quote.stops.length || drill);
-    const send = btn('pack/send', '送出 ' + quote.stops.length + ' 单　' + money(quote.coins), 'positive', !quote.ready);
+    const send = quote.gaps.length ? pickupLink(quote, now)
+        : btn('pack/send', '送出 ' + quote.stops.length + ' 单　' + money(quote.coins), 'positive', !quote.ready);
     return `<div class="cart-actions"><b aria-live="polite">${message}</b>${quiz}${send}</div>`;
 }
 
@@ -175,7 +176,7 @@ function renderPacking(now, notice = '') {
                 ${packingShelf(packingEstimate)}
                 <div class="packing-aid">${help}${packingLetter(packingEstimate, now)}</div>
             </section>
-        </div>${packingFooter(packingEstimate)}`;
+        </div>${packingFooter(packingEstimate, now)}`;
     dialog.querySelectorAll('section').forEach((el, i) => el.scrollTop = scroll[i] || 0);
     if (active) {
         dialog.querySelector(`[data-op="${active}"]`)?.focus({preventScroll: true});
@@ -185,11 +186,13 @@ function renderPacking(now, notice = '') {
 function openPacking(now) {
     closePanel();
     focusClear();
+    pickup = null;
     packing = packingDraft(now);
     const dialog = $('#packing');
     renderPacking(now);
     dialog.onclose = () => {
         if (!dialog.open) {
+            pickup = null;
             packingEstimate = null;
             dialog.replaceChildren();
         }
@@ -212,9 +215,11 @@ function packingAction(op) {
         dialog.close();
         return;
     }
-    if (!op.startsWith('pack/') && !op.startsWith('claim/')) {
+    if (!op.startsWith('pack/') && !op.startsWith('pickup/') && !op.startsWith('claim/')) {
         dialog.close();
-        if (op === 'dock') {
+        if (op.startsWith('desk/')) {
+            goStudy(op.slice(5), pickup ? 'pickup' : 'packing');
+        } else if (op === 'dock') {
             manifestDay = packing.day;
             manifestTab = packing.tier;
             openPanel('dock');
@@ -227,13 +232,18 @@ function packingAction(op) {
         return;
     }
     if (packing.day !== today(now)) {
+        pickup = null;
         packing = packingDraft(now, packing);
         renderPacking(now, '已换今日货单');
         return;
     }
+    if (op.startsWith('pickup/')) {
+        pickupAction(op, now);
+        return;
+    }
     if (op.startsWith('claim/')) {
         collectPost(op.slice(6), false);
-        renderPacking(now);
+        refreshPacking(now);
         return;
     }
     let note = '';

@@ -94,6 +94,54 @@ function projectCost(project) {
     return project[1] - (farm.timber ? 40 : 0);
 }
 
+// 只给下一次主动进岛留一个位置。考试期间宿主会卸载农场，不运行计时器，也不接收题目。
+function goStudy(kind, place = ledger) {
+    const visit = {place, kind};
+    if (place === 'bed') {
+        visit.bed = activeBed;
+    } else if (place === 'dock') {
+        visit.day = manifestDay;
+        visit.tier = manifestTab;
+    } else if (place === 'cell') {
+        visit.plot = selected;
+    }
+    sendToDesk('save', JSON.stringify({...farm, visit}));
+    sendToDesk(kind);
+}
+
+function returnToFarm(visit) {
+    if (!visit) {
+        return;
+    }
+    const {place, kind, plot, bed, tier, day} = visit;
+    if (place === 'packing' || place === 'pickup') {
+        const now = farmNow();
+        const expired = farm.waybill?.day !== today(now) && farm.waybill?.keys.some((key) => key.startsWith('d'));
+        openPacking(now);
+        if (expired) {
+            renderPacking(now, '已换今日货单');
+        } else if (place === 'pickup' && packingEstimate.stops.length) {
+            pickup = {focus: null, training: kind};
+            showPickup(now);
+        }
+    } else if (place === 'bed' && Number.isInteger(bed) && farm.beds[bed]?.plots.some(bedSoil)) {
+        visitFlag(bed);
+    } else if (place === 'cell' && fields.includes(plot) && item(plot)?.b === benchId) {
+        selected = plot;
+        openPanel('cell');
+    } else if (place === 'dock') {
+        if (Number.isInteger(tier) && loadNames[tier] && day === today(farmNow())) {
+            manifestDay = day;
+            manifestTab = tier;
+        }
+        openPanel('dock');
+    } else if (place === 'garden' && farm.gardenDraft) {
+        openGarden();
+    } else if (place === 'orders' || place === 'coop') {
+        openPanel(place);
+    }
+}
+
 function welcome(event) {
     if (event.source !== window.parent || event.data?.wheatbay !== 'welcome') {
         return;
@@ -113,7 +161,10 @@ function welcome(event) {
     farm.beds ??= emptyBeds();
     restoreWorkshop();
     farm.mail = [...new Set([...farm.mail, ...desk.letters])];
+    const visit = farm.visit;
+    delete farm.visit;
     init();
+    returnToFarm(visit);
 }
 window.addEventListener('message', welcome);
 sendToDesk('ready');

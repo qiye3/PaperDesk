@@ -296,7 +296,7 @@ function handleAction(op) {
         return;
     }
     if (op.startsWith('desk/')) {
-        sendToDesk(op.slice(5));
+        goStudy(op.slice(5));
         return;
     }
     if (op.startsWith('claim/')) {
@@ -480,15 +480,7 @@ function refreshWall() {
         if ($('#cart').open) {
             checkCart(t);
         }
-        if ($('#packing').open && packingEstimate) {
-            if (packing.day !== today(t)) {
-                const send = $('#packing [data-op="pack/send"]');
-                send.disabled = false;
-                send.textContent = '更新今日货单';
-            } else {
-                renderPacking(t);
-            }
-        }
+        refreshPacking(t);
         if (['gear', 'coop', 'dock', 'bed'].includes(ledger)) {
             const scroll = $('#side').scrollTop;
             openPanel(ledger);
@@ -505,6 +497,15 @@ function refreshWall() {
         $('#wall').textContent = clockText(t);
     }
     if (farm.last !== Math.floor(t / MIN)) {
+        if (pickup && $('#packing').open && packing.day === today(t)) {
+            const study = $('#pickup-study');
+            if (study) {
+                const lessons = pickupLessons(pickup.plan, t);
+                if (study.innerHTML !== lessons && !study.contains(document.activeElement)) {
+                    study.innerHTML = lessons;
+                }
+            }
+        }
         if (ledger === 'dock') {
             const scroll = $('#side').scrollTop;
             const expanded = $('#list details')?.open;

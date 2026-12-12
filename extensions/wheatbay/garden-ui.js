@@ -196,7 +196,7 @@ function gardenAction(op) {
         }
         exitGarden();
         if (action === 'mock') {
-            sendToDesk('mock');
+            goStudy('mock', 'garden');
         } else if (action === 'post') {
             openPanel('build');
         }

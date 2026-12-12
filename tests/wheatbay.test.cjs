@@ -37,7 +37,7 @@ function simulation(now = Date.now()) {
         hud() {}, paintAll() {}, openPanel() {}, notify() {},
     });
     const run = code => vm.runInContext(code, context);
-    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'garden.js', 'post.js']) {
+    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'pickup.js', 'garden.js', 'post.js']) {
         run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
     }
     return {run, wait(minutes) {now += minutes * 60000;}};
@@ -642,4 +642,96 @@ test('配货不接受重复勾选、重复发船、换单、过期报价或库�
     assert.equal(run('packingDraft(farmNow()).keys.join()'), 'v1,feed');
     run('takeOrder(1)');
     assert.equal(run('packingDraft(farmNow()).keys.join()'), 'feed');
+});
+
+test('按单收货先算留粮，分批取货，不连收同田的其他作物或额外成品', () => {
+    const {run, wait} = simulation(new Date(2026, 11, 12, 10).getTime());
+    run('farm.beds = emptyBeds(); farm.beds[0].plots = [82,83,84]; farm.orders = [1,5,7]');
+    run('farm.stock[1] = 8; farm.stock[2] = 4; farm.stock[6] = 1; farm.coop = farmNow() - 20 * MIN');
+    run('enqueue(0, farmNow()); enqueue(2, farmNow()); enqueue(0, farmNow())');
+    run('const draft = {...packingDraft(farmNow()), keys: ["v1","v5","v7","flour"]}; farm.waybill = draft');
+    run('const refresh = () => packingQuote(draft, farmNow()); const plan = () => pickupPlan(refresh(), farmNow())');
+    run('const take = () => runPickup(draft,refresh(),plan(),"take",farmNow()); const original = JSON.stringify(farm)');
+    assert.equal(run('plan().finish - farmNow()'), 12 * 60000);
+    assert.equal(run('plan().stops.filter(row => row.id === 1).length'), 2);
+    assert.equal(run('pickupTraining(plan(), farmNow(), 5)'), null);
+    assert.equal(run('pickupTraining(plan(), farmNow(), 8).enough'), false);
+    assert.equal(run('pickupTraining(plan(), farmNow(), 15).enough'), true);
+    assert.equal(run('original === JSON.stringify(farm)'), true);
+    assert.equal(run('take()'), true);
+    assert.equal(run('farm.stock[1] === 6 && farm.stock[13] === 2 && farm.stock[8] === 0'), true);
+    assert.equal(run('fields.filter(n => item(n)?.id === 1).length'), 7);
+    assert.equal(run('take()'), false);
+    assert.equal(run('farm = JSON.parse(undo.pop()); JSON.stringify(farm) === original'), true);
+    wait(18);
+    assert.equal(run('take()'), true);
+    assert.equal(run('farm.jobs.length === 1 && farm.jobs[0].i === 0 && farm.jobs[0].done <= farmNow()'), true);
+    assert.equal(run('farm.stock[8] === 1 && farm.stock[10] === 1 && farm.stock[6] === 3 && !farm.coop'), true);
+    assert.equal(run('farm.deliveries === 0 && farm.coins === 108 && refresh().ready'), true);
+    assert.equal(run('dispatchPacking(draft,refresh(),farmNow())'), true);
+    assert.equal(run('farm.stock[1] === 2 && farm.stock[13] === 1 && farm.stock[6] === 1'), true);
+});
+
+test('按单收货只浇需要的田块，保留番茄留根、堆肥增产、蜂蜜和放养副产物', () => {
+    const {run, wait} = simulation();
+    run('farm.beds = emptyBeds(); farm.orders = [0,2,3]; farm.stock.fill(0); farm.cells = {122:{b:1}}');
+    run('const plant = (n,id,rich) => farm.cells[n]={crop:true,id,rich,at:null,time:minutes[id]*MIN}');
+    run('plant(82,2,true); plant(83,2,false); plant(84,2,false); plant(85,1,false); plant(88,3,true)');
+    run('plant(101,0,true); plant(102,0,false); farm.nectar = 4; farm.coop = {done:farmNow(),eggs:6,compost:2}');
+    run('const d = {...packingDraft(farmNow()), keys: ["v0","v2","v3"]}; const quote = () => packingQuote(d,farmNow())');
+    run('const route = () => pickupPlan(quote(),farmNow()); const act = op => runPickup(d,quote(),route(),op,farmNow())');
+    assert.equal(run('route().dry.length'), 5);
+    assert.equal(run('route().finish'), null);
+    assert.equal(run('act("water")'), true);
+    assert.equal(run('item(84).at == null && item(85).at == null && route().dry.length === 0'), true);
+    assert.equal(run('route().finish - farmNow()'), 120 * 60000);
+    wait(240);
+    assert.equal(run('pickupLoad(route()).goods.join()'), '0,3,2,3,3,2,6,6,7,1');
+    assert.equal(run('pickupLoad(route()).compost'), 2);
+    assert.equal(run('act("take")'), true);
+    assert.equal(run('farm.stock[7] === 1 && farm.nectar === 0 && farm.fert === 4 && quote().ready'), true);
+    assert.equal(run('item(82).round === 1 && item(83).round === 1 && !item(84).round'), true);
+});
+
+test('按单收货不重复计算下一茬，跨日港单和刚成熟的货都须重新确认', () => {
+    const {run, wait} = simulation(new Date(2026, 11, 12, 23, 55).getTime());
+    run('farm.beds = emptyBeds(); farm.cells = {}; farm.stock.fill(0); farm.orders = [7,5,3]');
+    run('farm.cells[82]={id:1,crop:true,at:farmNow(),time:6*MIN}; farm.cells[83]={id:0,crop:true,at:farmNow(),time:MIN}');
+    run('farm.cells[84]={id:2,crop:true,at:farmNow(),time:MIN}; farm.cells[125]={b:2,at:farmNow()-180*MIN}');
+    run('const d = {...packingDraft(farmNow()), keys:["v3","d0","v7"]}; const q = packingQuote(d,farmNow())');
+    run('const view = pickupPlan(q, farmNow()); const old = JSON.stringify(farm)');
+    assert.equal(run('view.late'), true);
+    assert.equal(run('view.missing.join()'), '0,2,1,2,2,2,10,1');
+    assert.equal(run('pickupTraining(view,farmNow(),5)'), null);
+    wait(2);
+    assert.equal(run('runPickup(d,q,view,"take",farmNow())'), false);
+    run('const fresh = pickupPlan(q,farmNow())');
+    wait(3);
+    assert.equal(run('runPickup(d,q,fresh,"take",farmNow())'), false);
+    assert.equal(run('old === JSON.stringify(farm) && !undo.length'), true);
+});
+
+test('按单收货能单挑成熟作物，其他格子和已出炉的货留在原地', () => {
+    const {run} = simulation();
+    run('farm.beds = emptyBeds(); farm.orders = [1,2,5]; farm.jobs = [{i:0,done:farmNow()}]');
+    run('const draft = {...packingDraft(farmNow()),keys:["v1","v2","v5"]}');
+    run('const quote = packingQuote(draft,farmNow()); const plan = pickupPlan(quote,farmNow())');
+    assert.equal(run('pickupLoad(plan, 1).goods.join()'), '1,1');
+    assert.equal(run('runPickup(draft, quote, plan, "take", farmNow(), 9)'), false);
+    assert.equal(run('runPickup(draft, quote, plan, "take", farmNow(), 1)'), true);
+    assert.equal(run('farm.stock[1]===4 && farm.stock[3]===0 && farm.jobs.length===1 && nest(farmNow()).ready'), true);
+    assert.equal(run('runPickup(draft, quote, plan, "take", farmNow(), 1)'), false);
+    assert.equal(run('undo.length'), 1);
+});
+
+test('训练出发仅带回岛位置，不改当前进度或记录任何题目信息', () => {
+    const {run} = simulation();
+    run('const out = []; window.parent.postMessage = message => out.push(message); const old = JSON.stringify(farm)');
+    run('goStudy("rush","pickup")');
+    assert.equal(run('out.map(message=>message.wheatbay).join()'), 'save,rush');
+    assert.equal(run('JSON.stringify(JSON.parse(out[0].save).visit)'), '{"place":"pickup","kind":"rush"}');
+    assert.equal(run('JSON.stringify(farm)'), run('old'));
+    assert.equal(run('out[1].save'), undefined);
+    run('const activeBed = 2; goStudy("calc","bed")');
+    assert.equal(run('JSON.parse(out[2].save).visit.bed'), 2);
 });
