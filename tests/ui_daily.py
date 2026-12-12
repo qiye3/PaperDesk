@@ -65,19 +65,14 @@ def verify_selection(page):
     page.evaluate('window.failDailySave = false')
     page.locator('#modalOK').click()
     expect(page.locator('.modal')).to_have_count(0)
-    assert daily_record(page)['questionId'] in ['daily-a', 'daily-b']
-    original = daily_record(page)['questionId']
-    page.locator('[data-daily-action="swap"]').click()
-    assert daily_record(page)['questionId'] != original
-    select_scope(page, '数学/统计', '4', 'review')
-    page.locator('#modalOK').click()
-    assert daily_record(page)['questionId'] == 'review'
-    select_scope(page, '数学/概率', '5', 'new')
-    page.locator('#modalOK').click()
-    expect(page.locator('.daily-card')).to_contain_text('暂无可选题目')
-    expect(page.locator('[data-daily-action="start"]')).to_be_disabled()
-    select_scope(page, '数学/概率', '3', 'new')
-    page.locator('#modalOK').click()
+    expect(page.locator('[data-daily-action="swap"]')).to_have_count(0)
+    for folder, level, mode in [('数学/统计', '4', 'review'), ('数学/概率', '5', 'new'), ('数学/概率', '3', 'new')]:
+        select_scope(page, folder, level, mode)
+        page.locator('#modalOK').click()
+        assert daily_record(page)['questionId'] == original
+        expect(page.locator('[data-daily-action="start"]')).to_be_enabled()
+    page.reload()
+    assert daily_record(page)['questionId'] == original
 
 
 def start_and_pause(page, simulate_failure=True):

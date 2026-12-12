@@ -24,17 +24,18 @@ function fixture() {
     };
 }
 
-test('按本地日期固定选题，重开不换题，开始后锁定，次日独立选题', () => {
+test('按本地日期固定选题，抽中即锁定，设置变更不换题，次日独立选题', () => {
     const state = fixture();
     assert.equal(daily.localDate(new Date(2026, 11, 3, 23, 59)), '2026-12-03');
-    const selected = daily.choose(state, '2026-12-03', false, () => 0);
+    const selected = daily.choose(state, '2026-12-03', () => 0);
     assert.equal(selected.questionId, 'new-a');
-    assert.equal(daily.choose(state, '2026-12-03', false, () => 0.9), selected);
-    const replacement = daily.choose(state, '2026-12-03', true, () => 0);
-    assert.notEqual(replacement.questionId, selected.questionId);
-    replacement.attemptId = 'started';
-    assert.equal(daily.choose(state, '2026-12-03', true), replacement);
-    daily.choose(state, '2026-12-04', false, () => 0);
+    assert.equal(daily.choose(state, '2026-12-03', () => 0.9), selected);
+    state.settings.dailyQuestion = {folder: '数学/统计', level: 'all', mode: 'review'};
+    assert.equal(daily.choose(state, '2026-12-03'), selected);
+    selected.attemptId = 'started';
+    assert.equal(daily.choose(state, '2026-12-03'), selected);
+    daily.choose(state, '2026-12-04', () => 0);
+    assert.equal(daily.get(state, '2026-12-04').questionId, 'review');
     assert.equal(state.dailyQuestions.length, 2);
     assert.equal(daily.get(state, '2026-12-03').attemptId, 'started');
     assert(!state.dailyQuestions.some(record => ['hidden', 'mastered'].includes(record.questionId)));
@@ -45,7 +46,7 @@ test('目录包含子目录，难度和新题/复习偏好生效，范围为空�
     state.settings.dailyQuestion = {folder: '数学', level: '4', mode: 'new'};
     assert.equal(daily.choose(state, '2026-12-03').questionId, 'new-b');
     const before = structuredClone(state.dailyQuestions);
-    assert.equal(daily.choose(state, '2026-12-03', true), null);
+    assert.equal(daily.choose(state, '2026-12-03').questionId, 'new-b');
     assert.deepEqual(state.dailyQuestions, before);
     state.settings.dailyQuestion = {folder: '数学/统计', level: 'all', mode: 'review'};
     assert.equal(daily.choose(state, '2026-12-04').questionId, 'review');
@@ -57,10 +58,10 @@ test('避开近期作答和每日分配的题目，新题优先并定期穿插�
     const state = fixture();
     const question = protocol.expand([state.questions[0]])[0];
     state.attempts.push({id: 'recent', practice: true, title: '练习', questions: [question], start: new Date(2026, 11, 2).getTime()});
-    assert.equal(daily.choose(state, '2026-12-03', false, () => 0).questionId, 'new-b');
+    assert.equal(daily.choose(state, '2026-12-03', () => 0).questionId, 'new-b');
     daily.get(state, '2026-12-03').attemptId = 'day-1';
-    daily.choose(state, '2026-12-04', false, () => 0).attemptId = 'day-2';
-    const third = daily.choose(state, '2026-12-05', false, () => 0);
+    daily.choose(state, '2026-12-04', () => 0).attemptId = 'day-2';
+    const third = daily.choose(state, '2026-12-05', () => 0);
     assert.equal(third.questionId, 'review');
 });
 
@@ -87,7 +88,7 @@ test('每日作答与选题原子保存，暂停跨天重启和备份后仍关�
     let now = new Date(2026, 11, 3, 23, 55).getTime();
     try {
         const state = fixture();
-        const record = daily.choose(state, '2026-12-03', false, () => 0);
+        const record = daily.choose(state, '2026-12-03', () => 0);
         record.attemptId = 'daily-attempt';
         state.active = {
             id: record.attemptId, dailyDate: record.date, date: record.date, title: '每日一题',

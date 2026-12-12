@@ -64,7 +64,7 @@
         return {at: practiced[0].at, wrong: practiced.some(record => record.at === practiced[0].at && record.wrong)};
     }
 
-    function candidates(state, date, excludedId) {
+    function candidates(state, date) {
         const settings = config(state);
         const history = practiceHistory(state);
         const recentStart = new Date(date + 'T00:00:00');
@@ -73,7 +73,7 @@
         const pool = [];
         for (const question of state.questions) {
             const inFolder = settings.folder === 'all' || question.folder === settings.folder || question.folder.startsWith(settings.folder + '/');
-            if (question.deletedAt || question.id === excludedId || question.status === '已掌握' || !inFolder
+            if (question.deletedAt || question.status === '已掌握' || !inFolder
                 || settings.level !== 'all' && String(question.level) !== settings.level) {
                 continue;
             }
@@ -87,12 +87,12 @@
         return pool;
     }
 
-    function choose(state, date, replace = false, random = Math.random) {
+    function choose(state, date, random = Math.random) {
         const existing = get(state, date);
-        if (existing && (!replace || existing.attemptId)) {
+        if (existing) {
             return existing;
         }
-        const pool = candidates(state, date, replace ? existing?.questionId : null);
+        const pool = candidates(state, date);
         const fresh = pool.filter(candidate => !candidate.recent);
         const available = fresh.length ? fresh : pool;
         const startedDays = (state.dailyQuestions || []).filter(record => record.date < date && record.attemptId).length;
@@ -121,9 +121,8 @@
             minutes: question.minutes,
             attemptId: '',
         };
-        state.dailyQuestions ??= [];
-        state.dailyQuestions = state.dailyQuestions.filter(item => item.date !== date);
-        state.dailyQuestions.push(record);
+        // 首页使用浅拷贝提交，保存失败时不能修改原记录。
+        state.dailyQuestions = [...(state.dailyQuestions || []), record];
         return record;
     }
 

@@ -85,23 +85,11 @@ window.PaperdeskDailyUI = {
                     : `<h2>${empty}</h2><div class="smallmuted">${esc(scope)}</div>`}
                 ${settings.showQuestion ? previewHTML(question, attempt) : ''}
                 <div class="daily-footer"><span class="daily-status ${attempt?.stage === 'done' ? 'completed' : ''}">${record ? esc(status(record)) : ''}${record && !locked && !question ? ' · 题目已移出题库' : ''}</span>
-                    <div class="actions">${!locked ? `<button class="btn small" data-daily-action="swap" ${paused ? 'disabled' : ''}>换一题</button>` : ''}
-                    <button class="btn primary" data-daily-action="${action}" ${unavailable ? 'disabled' : ''}>${ic(action === 'view' ? 'book' : 'play')}${label}</button></div></div></section>`;
+                    <div class="actions"><button class="btn primary" data-daily-action="${action}" ${unavailable ? 'disabled' : ''}>${ic(action === 'view' ? 'book' : 'play')}${label}</button></div></div></section>`;
         }
 
         function rollover() {
             if (displayedDate !== model.localDate() && document.querySelector('.daily-card') && !document.querySelector('.modal')) {
-                render();
-            }
-        }
-
-        function swap() {
-            const next = {...getState()};
-            if (!model.choose(next, model.localDate(), true)) {
-                toast('当前范围没有其他题目，可调整选题设置');
-                return;
-            }
-            if (commit(next)) {
                 render();
             }
         }
@@ -112,21 +100,16 @@ window.PaperdeskDailyUI = {
             openModal('每日一题设置', `<label class="field"><span>知识目录</span>${folderPickerHTML('dailyFolder', settings.folder === 'all' ? '' : settings.folder, {allowRoot: true, canCreate: false, rootLabel: '全部题库'})}</label>
                 <label class="field"><span>难度</span><select id="dailyLevel">${options([['all', '全部难度'], ...[1, 2, 3, 4, 5].map(level => [String(level), 'L' + level])], settings.level)}</select></label>
                 <label class="field"><span>选题偏好</span><select id="dailyMode">${options([['mixed', '新题为主，穿插复习'], ['new', '只选未做过的'], ['review', '复习未掌握和错题']], settings.mode)}</select></label>
-                ${settingsHTML()}`, () => {
+                ${settingsHTML()}
+                <p class="smallmuted">今日题目一经选定就会固定。选题偏好从下次抽题起生效。</p>`, () => {
                 const selected = {
                     folder: document.getElementById('dailyFolder').value || 'all',
                     level: document.getElementById('dailyLevel').value,
                     mode: document.getElementById('dailyMode').value,
                     showQuestion: document.getElementById('dailyShowQuestion').checked,
                 };
-                const scopeChanged = ['folder', 'level', 'mode'].some(field => settings[field] !== selected[field]);
                 if (!mutate(next => {
                     next.settings.dailyQuestion = selected;
-                    const date = model.localDate();
-                    if (scopeChanged && !model.get(next, date)?.attemptId) {
-                        next.dailyQuestions = (next.dailyQuestions || []).filter(record => record.date !== date);
-                        model.choose(next, date);
-                    }
                 })) {
                     return false;
                 }
@@ -232,8 +215,6 @@ window.PaperdeskDailyUI = {
                 historyModal();
             } else if (action === 'settings') {
                 settingsModal();
-            } else if (action === 'swap') {
-                swap();
             } else if (action === 'resume') {
                 resume();
             } else if (action === 'view') {
