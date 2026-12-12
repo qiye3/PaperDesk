@@ -62,7 +62,7 @@ window.PaperdeskAI = (() => {
         const {model, effort} = preferences(state);
         return `<section class="ai-consent">
             <label class="pilltoggle"><input id="autoGrade" type="checkbox" ${checked ? 'checked' : ''}>交卷后自动批改</label>
-            <span class="smallmuted">${model} · ${effort}。归档后发送本卷题目、参考答案、正式答案及附件至 Codex，消耗登录额度。</span></section>`;
+            <span class="smallmuted">${model} · ${effort}。归档后发送本卷题目、参考答案、正式答案、附件及逐题计时与回访摘要至 Codex，消耗登录额度。</span></section>`;
     }
 
     function badge(attempt, esc, detail = false) {
@@ -81,7 +81,7 @@ window.PaperdeskAI = (() => {
 
     function retry(state, id, openModal, mutate, render) {
         const {model, effort} = preferences(state);
-        openModal('重新批改', `<p>使用 ${model} · ${effort} 重新发送本卷与正式作答附件。保留人工评分及批改草稿。</p>`, () => {
+        openModal('重新批改', `<p>使用 ${model} · ${effort} 重新发送本卷、正式作答及附件、逐题计时与回访摘要。保留人工评分及批改草稿。</p>`, () => {
             const saved = mutate(next => {
                 const attempt = next.attempts.find(item => item.id === id);
                 if (attempt?.aiGrading?.status !== 'failed') {

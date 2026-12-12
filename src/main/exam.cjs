@@ -1,5 +1,6 @@
 // Main-process authority for exam lifecycle. Inject clock in tests.
 const {validateState}=require('./storage.cjs');
+const Behavior = require('./behavior.cjs');
 const copy=structuredClone;
 const Sections=require('../shared/sections.js');
 const FormDrafts = require('../shared/form-drafts.js');
@@ -28,6 +29,9 @@ function createExamService(store,clock=Date.now,random=Math.random){
  function archive(workspace, now) {
   const attempt = workspace.active;
   Training.gradeCalculations(attempt);
+  if (attempt.behavior) {
+   attempt.behavior.rows.length = attempt.questions.length;
+  }
   if (attempt.training?.autoGrade && !attempt.practice && ['mock', 'rush'].includes(attempt.training.kind)) {
    const {model, effort} = attempt.training.autoGrade;
    attempt.aiGrading = {id: require('node:crypto').randomUUID(), status: 'queued', model, effort};
@@ -42,6 +46,7 @@ function createExamService(store,clock=Date.now,random=Math.random){
  function submit(workspace, now, auto) {
   const attempt = workspace.active;
   const at = auto ? attempt.deadline : now;
+  Behavior.select(attempt, at, 'submit');
   Sections.finish(attempt, at, auto ? 'timeout' : 'submitted');
   attempt.elapsed = Timing.elapsed(attempt, at);
   attempt.submitTime = new Date(at).toISOString();
@@ -70,6 +75,7 @@ function createExamService(store,clock=Date.now,random=Math.random){
      persistExam(submit(next, now, true));
      return true;
     }
+    Behavior.select(next.active, at, 'timeout');
    }
    persistActive(next);
    return true;
@@ -170,6 +176,7 @@ function createExamService(store,clock=Date.now,random=Math.random){
       return copy(answer);
      });
     }
+    Behavior.update(current, attempt, now);
    } else if (current.stage === 'upload') {
     if (!Array.isArray(proposal.attachments) || proposal.attachments.length !== count) {
      throw Error('附件数组不完整');
@@ -222,6 +229,7 @@ function createExamService(store,clock=Date.now,random=Math.random){
    attempt.index = 0;
    attempt.elapsed = 0;
    Sections.initialize(attempt, now);
+   Behavior.initialize(attempt);
    if (starting) {
     persistExam(next);
    } else {
@@ -264,6 +272,7 @@ function createExamService(store,clock=Date.now,random=Math.random){
   }
   const next = examSnapshot();
   if (Sections.advance(next.active, now, 'manual')) {
+   Behavior.select(next.active, now);
    return persistActive(next);
   }
   return persistExam(submit(next, now, false));

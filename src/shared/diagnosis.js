@@ -1,0 +1,78 @@
+// 按当前有效成绩计算，人工改分或撤销评分后不保留旧的 AI 归因。
+(function (root, factory) {
+    const api = factory();
+    if (typeof module === 'object' && module.exports) {
+        module.exports = api;
+    } else {
+        root.PaperdeskDiagnosis = api;
+    }
+})(globalThis, () => {
+    const causes = ['知识理解', '计算错误', '审题偏差', '时间分配', '步骤不完整', '待确认'];
+
+    function timing(attempt, index) {
+        const row = attempt.behavior?.rows?.[index];
+        if (!row) {
+            return null;
+        }
+        const seconds = value => Number.isFinite(value) ? Math.round(value * 10) / 10 : null;
+        return {
+            firstAt: seconds(row.firstAt), firstStay: seconds(row.firstStay), seconds: seconds(row.seconds),
+            returns: row.returns, skipAfter: seconds(row.skipAfter),
+            firstInput: seconds(row.firstInput), lastEdit: seconds(row.lastEdit),
+        };
+    }
+
+    function analyze(attempt) {
+        const elapsed = attempt.elapsed;
+        const boundary = attempt.minutes * 60 * 0.8;
+        const phases = [Math.min(elapsed, boundary), Math.max(0, elapsed - boundary)].map(seconds =>
+            ({seconds, answers: 0, graded: 0, correct: 0}));
+        const groups = new Map();
+        const rows = attempt.questions.map((question, index) => {
+            const visit = attempt.behavior.rows[index];
+            const grade = attempt.questionGrades?.[question.id];
+            const scored = Number.isFinite(grade?.score);
+            const electronic = attempt.modes[index] === 'electronic';
+            const answered = Boolean(attempt.answers[index]?.trim());
+            if (electronic && answered && Number.isFinite(visit?.firstInput)) {
+                const phase = phases[Number(visit.firstInput >= boundary)];
+                phase.answers++;
+                if (scored) {
+                    phase.graded++;
+                    if (grade.score === question.score) {
+                        phase.correct++;
+                    }
+                }
+            }
+            const loss = scored ? question.score - grade.score : null;
+            if (loss > 0) {
+                const diagnosis = grade.diagnosis;
+                const cause = causes.includes(diagnosis?.cause) ? diagnosis.cause : '待确认';
+                const group = groups.get(cause) || {cause, loss: 0, items: []};
+                group.loss += loss;
+                group.items.push({index, loss, evidence: diagnosis?.evidence, advice: diagnosis?.advice});
+                groups.set(cause, group);
+            }
+            const over = question.minutes > 0 && visit?.seconds > question.minutes * 60;
+            let status = '已作答';
+            if (!electronic) {
+                status = attempt.attachments[index]?.length ? '含附件' : '纸笔待核';
+                if (attempt.modes[index] === 'mixed' && answered && !attempt.attachments[index]?.length) {
+                    status = '混合作答';
+                }
+            } else if (!answered) {
+                if (!visit) {
+                    status = '未切到';
+                } else if (visit.firstInput != null) {
+                    status = '已清空';
+                } else {
+                    status = visit.drafted ? '仅写草稿' : '未录入';
+                }
+            }
+            return {index, visit, status, over, loss};
+        });
+        return {phases, rows, groups: [...groups.values()].sort((a, b) => b.loss - a.loss)};
+    }
+
+    return {causes, timing, analyze};
+});

@@ -1,4 +1,5 @@
 const grading = require('../shared/grading.js');
+const {causes} = require('../shared/diagnosis.js');
 const codex = require('./codex-grader.cjs');
 
 function validateResult(result, attempt) {
@@ -30,6 +31,13 @@ function applyReview(state, attempt, result) {
         const score = missing ? null : row.score;
         const comment = missing ? '未收到纸笔附件，请人工确认。' : row.comment;
         grading.setQuestionGrade(attempt, question.id, score, comment);
+        if (Number.isFinite(score) && score < question.score) {
+            const evidence = typeof row.evidence === 'string' ? row.evidence.trim() : '';
+            const advice = typeof row.advice === 'string' ? row.advice.trim() : '';
+            const answered = attempt.answers[row.index]?.trim() || attempt.attachments[row.index]?.length;
+            const cause = answered && evidence && causes.includes(row.cause) ? row.cause : '待确认';
+            attempt.questionGrades[question.id].diagnosis = {cause, evidence: answered ? evidence : '正式答案为空，原因待确认。', advice};
+        }
     }
     if (!attempt.report && !manual) {
         attempt.report = result.report;

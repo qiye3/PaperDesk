@@ -1957,3 +1957,27 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
 .ai-job { display: flex; align-items: center; gap: 10px; color: var(--sub); font-size: 12px; }
 .ai-job strong { color: var(--accent); }
 .attempt-review > .ai-job { flex: none; padding: 8px 20px; background: var(--accent-bg); overflow-wrap: anywhere; }
+
+/* 考后诊断 */
+.diagnosis {font-size: 13px; line-height: 1.65; font-variant-numeric: tabular-nums; overflow-wrap: anywhere}
+.diagnosis-metrics {display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 8px}
+.diagnosis-metrics div {background: var(--accent-bg); padding: 10px 14px; border-radius: var(--radius); color: var(--sub)}
+.diagnosis-metrics strong {display: block; font-size: 18px; color: var(--accent)}
+.diagnosis h3 {font-size: 15px; margin: 20px 0 8px}
+.diagnosis small {font-size: 12px; margin-left: 8px; font-weight: 400; color: var(--sub)}
+.diagnosis p {margin: 8px 0; color: var(--sub)}
+.diagnosis details {border-top: 1px solid var(--line); padding: 8px 2px}
+.diagnosis summary {cursor: pointer; font-weight: 600}
+.diagnosis summary b {float: right; color: var(--amber)}
+.diagnosis-item {margin: 8px 0; background: var(--bg); padding: 10px 14px; border-radius: var(--radius)}
+.diagnosis-item b {margin-right: 12px}
+.diagnosis-item p {margin-bottom: 0; color: var(--accent)}
+.diagnosis-scroll {overflow-x: auto}
+.diagnosis table {border-collapse: collapse; width: 100%; text-align: left; font-size: 12px}
+.diagnosis th, .diagnosis td {padding: 8px; text-align: left; border-bottom: 1px solid var(--line)}
+.diagnosis thead {background: var(--bg); color: var(--sub)}
+.diagnosis-scroll table {min-width: 600px}
+.diagnosis-line {height: 3px; background: var(--line); border-radius: 3px; margin-top: 4px}
+.diagnosis-line i {display: block; height: 100%; background: var(--accent); border-radius: inherit}
+.diagnosis-over {color: var(--amber)}
+.diagnosis-over i {background: var(--amber)}
