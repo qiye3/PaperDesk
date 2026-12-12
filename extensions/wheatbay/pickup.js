@@ -21,11 +21,11 @@ function pickupSources(now) {
     return rows.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || b.amount - a.amount);
 }
 
-function pickupPlan(quote, now) {
+function pickupPlan(quote, now, sources = pickupSources(now)) {
     const needed = new Map(quote.gaps);
     const stops = [];
     const dry = [];
-    for (const source of pickupSources(now)) {
+    for (const source of sources) {
         const {id, amount, at} = source;
         const remaining = needed.get(id);
         if (!remaining) {

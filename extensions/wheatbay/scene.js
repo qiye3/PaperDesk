@@ -92,32 +92,9 @@ function model(view) {
         ivory = '#fff2cf',
         lime = '#ffd36c',
         glass = night ? '#ffd67c' : '#32647a';
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = 96;
-    const ctx = cv.getContext('2d'),
-        gr = ctx.createRadialGradient(48, 48, 0, 48, 48, 48);
-    gr.addColorStop(0, 'rgba(255,250,193,1)');
-    gr.addColorStop(0.16, 'rgba(255,193,73,.7)');
-    gr.addColorStop(0.5, 'rgba(255,144,16,.17)');
-    gr.addColorStop(1, 'rgba(255,145,28,0)');
-    ctx.fillStyle = gr;
-    ctx.fillRect(0, 0, 96, 96);
-    const glowTex = new T.CanvasTexture(cv),
-        glowMat = new T.SpriteMaterial({
-            map: glowTex,
-            blending: T.AdditiveBlending,
-            depthWrite: false,
-            opacity: 0.83,
-        });
-    let lightLayer = world;
+    const lights = night || sunset ? islandLights(world, night) : null;
     function glow(x, y, z, r) {
-        if (!night && !sunset) {
-            return;
-        }
-        const m = new T.Sprite(glowMat);
-        m.position.copy(vector(x, y, z).applyMatrix4(frame));
-        m.scale.setScalar(r * (night ? 1 : 0.45));
-        lightLayer.add(m);
+        lights?.add(vector(x, y, z).applyMatrix4(frame), r);
     }
     function moving(type, x, y, z, w, h, d, c, bright = false) {
         const m = new T.Mesh(geos[type], (bright ? lit : mat).clone());
@@ -175,6 +152,7 @@ function model(view) {
             }
         }
         groups.clear();
+        lights?.flush(layer);
     }
     // Smoothed signed coast field, with shallows shaded by distance from the beach.
     // 海岸距离场与地形固定，保留静态网格以减少每次操作的计算量。
@@ -1266,12 +1244,10 @@ function model(view) {
             }
         }
         gardenLayer.clear();
-        lightLayer = gardenLayer;
         buildFields(true);
         buildFieldFlags();
         lightStrings();
         finish(gardenLayer);
-        lightLayer = world;
     }
     buildFields();
     if (deckVisible()) {
@@ -1482,6 +1458,9 @@ function model(view) {
         sailboat(-6.45, 4.8, 0.83, 0.4);
         sailboat(6.8, 4.13, 0.6, 0.55);
         buildPier();
+        tag = stationId;
+        buildStation({local, shape, box, pole, glow, bright: night || sunset});
+        tag = -1;
         // 来信在码头直接可见。
         if (readPost().length) {
             tag = 205;
@@ -1501,6 +1480,7 @@ function model(view) {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const effects = fieldEffects(world, geos, lit, reduced, season);
     clock.push(beachCourier(world, geos, mat, matrix, targets, reduced));
+    clock.push(stationCat(world, geos, mat, matrix, targets));
     clock.push(effects.animate);
     const permanentTargets = targets.length;
     function updateCrops() {
@@ -1508,17 +1488,10 @@ function model(view) {
         for (const mesh of plotMeshes.values()) {
             mesh.visible = false;
         }
-        for (const child of [...fieldLayer.children]) {
-            if (child.isSprite) {
-                child.removeFromParent();
-            }
-        }
-        lightLayer = fieldLayer;
         fields.forEach(renderSoil);
         buildFieldFlags();
         buildCart();
         finish(fieldLayer);
-        lightLayer = world;
         effects.scan();
         pollinate();
     }
@@ -1687,7 +1660,10 @@ function model(view) {
             return;
         }
         card.hidden = false;
-        if (n === beaconId) {
+        if (n === stationId) {
+            card.textContent = '阿橘 · 顺风车站';
+            cursor.visible = false;
+        } else if (n === beaconId) {
             card.textContent = '灯塔练习';
             cursor.visible = false;
         } else if (onDeck(n)) {
@@ -1844,6 +1820,10 @@ function model(view) {
             }
             return;
         }
+        if (n === stationId) {
+            openPanel('ride');
+            return;
+        }
         if (n === beaconId) {
             if (!deckFocus) {
                 visitDeck(true);
@@ -1917,6 +1897,9 @@ function model(view) {
             const [x, z] = plot == null ? [3.7, -2.27] : coords(plot);
             return vector(x, 0.6, z).project(cam).x > 0;
         },
+        refreshTicket() {
+            dirty = true;
+        },
         reframe() {
             stopDrag();
             size();
@@ -1956,7 +1939,7 @@ function model(view) {
             geometry.delete(floor);
             geometry.forEach((o) => o.dispose());
             materials.forEach((o) => o.dispose());
-            glowTex.dispose();
+            lights?.dispose();
             sun.shadow.dispose();
             if (!keep) {
                 floor.dispose();

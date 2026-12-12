@@ -71,6 +71,9 @@ function fieldQuestions() {
 }
 
 const quizModes = {
+    ride: {
+        title: '比价速算', questions: rideQuestions, retry: 'rideQuiz', back: 'ride', label: '回到车站',
+    },
     packing: {
         title: '配货速算', questions: () => packingPractice, retry: 'packingQuiz', back: 'pack/open', label: '回配货桌',
     },
@@ -329,11 +332,19 @@ function handleAction(op) {
         goStudy(op.slice(5));
         return;
     }
+    if (op.startsWith('ticket/')) {
+        chooseTicket(op);
+        return;
+    }
+    if (op.startsWith('ride-stop/') || op.startsWith('ride-pick/')) {
+        chooseRideStop(op);
+        return;
+    }
     if (op.startsWith('claim/')) {
         collectPost(op.slice(6));
         return;
     }
-    if (['book', 'seed', 'build', 'farm', 'market', 'gear', 'orders', 'info', 'coopPanel'].includes(op)) {
+    if (['book', 'seed', 'build', 'farm', 'market', 'gear', 'orders', 'info', 'ride', 'coopPanel'].includes(op)) {
         openPanel(op === 'coopPanel' ? 'coop' : op);
         return;
     }
@@ -361,7 +372,13 @@ function handleAction(op) {
     if (op === 'undo') {
         if (undo.length) {
             const before = undo.pop();
+            const held = heldTickets();
             farm = JSON.parse(before);
+            if (held) {
+                farm.ticketHold = held;
+            } else {
+                delete farm.ticketHold;
+            }
             stubble = before === lastSowing?.before ? freeStubble(lastSowing.plots) : [];
             select('hand');
             save();
@@ -542,14 +559,14 @@ function refreshWall() {
             checkCart(t);
         }
         refreshPacking(t);
-        if (['gear', 'coop', 'dock', 'bed'].includes(ledger)) {
+        if (['gear', 'coop', 'dock', 'bed', 'ride'].includes(ledger)) {
             const scroll = $('#side').scrollTop;
             openPanel(ledger);
             $('#side').scrollTop = scroll;
         }
     }
     if (
-        (['market', 'gear', 'coop', 'orders', 'dock', 'seed'].includes(ledger) || (ledger === 'book' && !drill)) &&
+        (['market', 'gear', 'coop', 'orders', 'dock', 'ride', 'seed'].includes(ledger) || (ledger === 'book' && !drill)) &&
         $('#list')?.dataset.day !== String(today(t))
     ) {
         openPanel(ledger);

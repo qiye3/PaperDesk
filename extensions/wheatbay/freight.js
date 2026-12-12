@@ -156,12 +156,12 @@ function cargoReserve(product, now) {
 function cargoPrice(goods, express, now = farmNow()) {
     const direct = goods.reduce((sum, [product, count]) => sum + price(product, now) * count, 0);
     const normal = Math.ceil((direct * 14) / 10) + 8;
-    return express ? Math.ceil(normal * 1.5) : normal;
+    return express ? normal + rideBonus(normal) : normal;
 }
 
-function sendCargo(day, tier, express, now) {
+function sendCargo(day, tier, express, now, combined = false) {
     // 即使在午夜点下旧页面上的按钮，也不能按次日清单扣货。
-    if (day !== today(now) || shipment(now) || (express && !farm.express)) {
+    if (day !== today(now) || shipment(now) || (express && !availableTickets())) {
         return false;
     }
     const route = routeFor(now);
@@ -175,9 +175,14 @@ function sendCargo(day, tier, express, now) {
         farm.express--;
     }
     farm.coins += coins;
-    farm.shipments[day] = {at: now, port: route.name, tier, coins, express};
+    const bonus = express ? coins - cargoPrice(goods, false, now) : 0;
+    farm.shipments[day] = {at: now, port: route.name, tier, coins, express, bonus};
+    if (!combined) {
+        rideReceipt([{name: route.name, tier, bonus}], now);
+    }
     farm.hold = null;
-    track(route.name + ' · ' + loadNames[tier] + ' +' + coins + ' 枚金币');
+    const extra = bonus ? ' · 顺风车多赚 ' + bonus : '';
+    track(route.name + ' · ' + loadNames[tier] + ' +' + coins + ' 枚金币' + extra);
     return true;
 }
 

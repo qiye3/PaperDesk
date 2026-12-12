@@ -113,7 +113,7 @@ function packingShelf(quote) {
 // 只在一袋小麦能补齐整单，或顺风车还能为其中一站加价时提供训练入口。
 function packingLetter(quote, now) {
     const wheat = quote.gaps.length === 1 && quote.gaps[0][0] === 1 && quote.gaps[0][1] <= 2;
-    const extra = quote.ready && quote.stops.filter((row) => !row.bonus).sort((a, b) => b.base - a.base)[0];
+    const extra = !heldTickets() && quote.ready && quote.stops.filter((row) => !row.bonus).sort((a, b) => b.base - a.base)[0];
     if (!wheat && !extra) {
         return '';
     }
@@ -169,6 +169,8 @@ function renderPacking(now, notice = '') {
     const rows = packingEstimate.village.map((row) => packingRow(row, packingEstimate)).join('');
     const header = notice || dayText(now);
     const help = packingGapAction(packingEstimate, now);
+    const bonus = packingEstimate.stops.reduce((sum, row) => sum + row.bonus, 0);
+    const ticket = farm.express ? ticketPicker('packing', bonus ? '多赚 ' + bonus + ' 枚' : '') : '';
     const clear = btn('pack/clear', '清空');
     dialog.innerHTML = `<div class="cart-head"><strong>配货桌</strong>${header}
         <button data-op="pack/close" aria-label="关闭">×</button></div>
@@ -178,7 +180,7 @@ function renderPacking(now, notice = '') {
                 ${rows}${packingDock(packingEstimate)}
             </section>
             <section class="packing-view">${packingCoast(packingEstimate, now, false)}
-                ${packingShelf(packingEstimate)}
+                ${ticket}${packingShelf(packingEstimate)}
                 <div class="packing-aid">${help}${packingLetter(packingEstimate, now)}</div>
             </section>
         </div>${packingFooter(packingEstimate, now)}`;
@@ -263,6 +265,12 @@ function packingAction(op) {
         return;
     }
     let note = '';
+    if (action === 'ticket') {
+        if (adjustTickets(Number(key))) {
+            renderPacking(now);
+        }
+        return;
+    }
     if (action === 'pick') {
         const i = packing.keys.indexOf(key);
         if (i < 0) {

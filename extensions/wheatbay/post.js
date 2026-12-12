@@ -1,7 +1,7 @@
 // 邮包按归档日和训练类型去重。既不改写作答，也不快进农场时钟。
 const parcels = {
     calc: ['磨坊的回礼', '计算速练', '堆肥 × 2'],
-    rush: ['赶集的顺风车', '限时抢分', '下笔村民委托加价 50%，也可用于发船'],
+    rush: ['赶集的顺风车', '限时抢分', '车票 × 1 · 委托或发船加价 50%，可留票'],
     mock: ['木匠的建材箱', '模拟考试', '农场工程或庭院布置可省 40 枚金币'],
     practice: ['小满的麦袋', '题库练习', '小麦 × 2'],
 };
@@ -52,7 +52,7 @@ function collectPost(stamp, reopen = true) {
     save();
     paintAll();
     if (reopen) {
-        openPanel(['coop', 'bed', 'orders', 'dock', 'build'].includes(ledger) ? ledger : 'book');
+        openPanel(['coop', 'bed', 'orders', 'dock', 'build', 'ride'].includes(ledger) ? ledger : 'book');
     }
 }
 
@@ -151,7 +151,7 @@ function returnToFarm(visit) {
         openPanel('dock');
     } else if (place === 'garden' && farm.gardenDraft) {
         openGarden();
-    } else if (place === 'orders' || place === 'coop') {
+    } else if (place === 'orders' || place === 'coop' || place === 'ride') {
         openPanel(place);
     }
 }

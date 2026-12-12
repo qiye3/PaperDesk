@@ -141,6 +141,7 @@ const tabTitles = {
     market: '港口集市',
     gear: '农场工坊',
     orders: '村民委托',
+    ride: '顺风车站',
     dock: '码头订货',
     farm: '麦穗湾',
     book: '田间练习',
@@ -206,12 +207,14 @@ function ordersPanel() {
         dockPreview(farmNow()) +
         packingLink() +
         deliveryPost(farm.orders.map((id) => sheets[id][1]), sheets[farm.pinned]?.[1]) +
-        (farm.express ? '<div class="banner">顺风车 × ' + farm.express + '　·　交付加价 50%</div>' : '') +
+        ticketPicker('orders') +
         farm.orders
             .map((v, i) => {
                 const [name, req] = sheets[v];
+                const bonus = availableTickets() ? rideBonus(orderValue(req, false)) : 0;
+                const badge = bonus ? '<span class="ride-plus">+' + bonus + '</span>' : '';
                 return line(
-                    name,
+                    name + badge,
                     inv(req, true),
                     btn('pin/' + v, farm.pinned === v ? '取消留货' : '留货') +
                         btn('order/' + i, '交付 ' + money(orderValue(req)), 'positive', !have(req)),
@@ -314,6 +317,9 @@ function contents(id) {
     if (id === 'dock') {
         return dockPanel(t);
     }
+    if (id === 'ride') {
+        return stationPanel(t);
+    }
     if (id === 'orders') {
         return ordersPanel();
     }
@@ -349,6 +355,7 @@ function openPanel(which) {
     // 鸡舍和地块的操作栏放在另一侧，给正在观察的设施留出视野。
     const showCoop = which === 'coop' || (which === 'book' && drill?.kind === 'coop');
     const left = which === 'bed' ? lens.isOnRight(flagLocation(farm.beds[activeBed])) :
+        which === 'ride' ? !flat && lens.isOnRight(156) :
         showCoop ? lens.isOnRight(pasture()) : which === 'cell' && lens.isOnRight(selected);
     $('#side').classList.toggle('on-left', left);
     $('#side').hidden = false;

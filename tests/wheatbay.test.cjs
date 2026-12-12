@@ -37,7 +37,7 @@ function simulation(now = Date.now()) {
         hud() {}, paintAll() {}, openPanel() {}, notify() {},
     });
     const run = code => vm.runInContext(code, context);
-    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'pickup.js', 'sowing.js', 'aftercrop.js', 'garden.js', 'terrace.js', 'terrace-move.js', 'post.js']) {
+    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'ride.js', 'pickup.js', 'sowing.js', 'aftercrop.js', 'garden.js', 'terrace.js', 'terrace-move.js', 'post.js']) {
         run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
     }
     return {run, wait(minutes) {now += minutes * 60000;}};
@@ -979,4 +979,79 @@ test('再次打开花台搬家记得选区、留下的灯和已调整的椅子�
     assert.equal(run('JSON.stringify({...fixed, ...deckTransfer(origin, skipped, fixed, revised)})'), run('JSON.stringify(sketch)'));
     assert.equal(run('deckTransfer(origin, [], {308:fixed[256]})[308]'), undefined);
     assert.equal(run('Object.keys(transferSelection(deckPattern(0)).fixed).length'), 0);
+});
+
+test('车站留票跨日保留，单独送货、发船和合单都只消耗取出的票，新信不改变原先的留票', () => {
+    const {run, wait} = simulation(new Date(2026, 11, 12, 23, 55).getTime());
+    run('farm.stock.fill(20); farm.mail.push("2026-12-12/rush"); collectPost(farm.mail[0], false)');
+    assert.equal(run('adjustTickets(1)'), true);
+    assert.equal(run('adjustTickets(1) || adjustTickets(-2) || adjustTickets(0.5)'), false);
+    run('farm = JSON.parse(JSON.stringify(farm))');
+    wait(10);
+    assert.equal(run('availableTickets()'), 0);
+    run('const t = farmNow(); const saved = JSON.stringify(farm)');
+    assert.equal(run('sendCargo(today(t), 0, true, t) || takeOrder(1, true)'), false);
+    assert.equal(run('JSON.stringify(farm) === saved'), true);
+    assert.equal(run('orderValue(sheets[1][1])'), 44);
+    assert.equal(run('takeOrder(1); farm.coins'), 152);
+    assert.equal(run('heldTickets() === 1 && farm.express === 1 && !farm.lastRide'), true);
+    run('const draft = {...packingDraft(t), keys: ["v2","d0"]}; const q = packingQuote(draft, t)');
+    assert.equal(run('q.stops.every(r => !r.bonus)'), true);
+    run('farm.mail.push("2026-12-13/rush"); collectPost(farm.mail[1], false); collectPost(farm.mail[1], false)');
+    assert.equal(run('availableTickets() === 1 && heldTickets() === 1'), true);
+    assert.equal(run('dispatchPacking(draft, q, t)'), false);
+    assert.equal(run('dispatchPacking(draft, packingQuote(draft, t), t)'), true);
+    assert.equal(run('farm.lastRide.routes.length === 1 && farm.express === 1 && !availableTickets()'), true);
+    assert.equal(run('adjustTickets(-1) && takeOrder(0)'), true);
+    assert.equal(run('farm.lastRide.routes[0].bonus'), 19);
+    assert.equal(run('farm.express === 0 && !farm.ticketHold && !adjustTickets(-1)'), true);
+});
+
+test('顺风车回执只记录真实加价，用两张留一张，留票后旧报价不能直接发货', () => {
+    const {run} = simulation(new Date(2026, 11, 12, 19).getTime());
+    run('farm.stock.fill(10); farm.express = 3; const t = farmNow()');
+    run('const draft = {day:today(t), keys:["v0","v1","v2","d1"], tier:1}; const old = packingQuote(draft,t)');
+    run('adjustTickets(1); const before = JSON.stringify(farm); const q = packingQuote(draft,t)');
+    assert.equal(run('dispatchPacking(draft, old, t)'), false);
+    assert.equal(run('JSON.stringify(farm) === before'), true);
+    assert.equal(run('q.stops.map(row=>row.bonus).join()'), '0,0,29,48');
+    assert.equal(run('dispatchPacking(draft, q, t)'), true);
+    assert.equal(run('farm.lastRide.routes.map(row=>row.bonus).join()'), '29,48');
+    assert.equal(run('shipment(t).bonus === 48 && farm.lastRide.at === t && farm.coins === 108 + q.coins'), true);
+    assert.equal(run('dispatchPacking(draft, q, t)'), false);
+    assert.equal(run('farm.express === 1 && heldTickets() === 1'), true);
+    assert.equal(run('takeOrder(0); farm.lastRide.routes.length'), 2);
+});
+
+test('车站取货沿用配货桌的自用选择，练习按现实完工时间推荐，不能抢占其他已选单', () => {
+    const {run, wait} = simulation(new Date(2026, 11, 12, 18).getTime());
+    run('farm.beds = emptyBeds(); farm.waybill = {...packingDraft(farmNow()), keys:["feed"]}');
+    run('for (const n of [85,86,101,102]) item(n).at = farmNow()');
+    run('const before = JSON.stringify(farm); const trips = () => stationTrips(farmNow()).offers');
+    run('const stop = key => trips().find(row => row.key === key)');
+    assert.equal(run('stop("v1").collect.draft.keys.join()'), 'feed,v1');
+    assert.equal(run('stop("v0").collect.at - farmNow()'), 5 * 60000);
+    assert.equal(run('onReturnTrip(trips(),farmNow(),4)'), undefined);
+    assert.equal(run('onReturnTrip(trips(),farmNow(),5).key'), 'd0');
+    wait(6);
+    assert.equal(run('onReturnTrip(trips(),farmNow(),15)'), undefined);
+    assert.equal(run('JSON.stringify(farm) === before'), true);
+    run('farm.waybill.keys.push("v0")');
+    assert.equal(run('stop("v1").collect'), undefined);
+    assert.equal(run('stop("v0").collect.draft.keys.sort().join()'), 'feed,v0');
+    run('farm.waybill.keys.pop(); farm.hold = {day:today(farmNow()), tier:1}');
+    assert.equal(run('stop("d0").collect'), undefined);
+});
+
+test('车站不推荐会错过换港的练习，速算采用开题时报价，未归档的速算不发车票', () => {
+    const {run, wait} = simulation(new Date(2026, 11, 12, 23, 57).getTime());
+    run('farm.beds = emptyBeds(); for (const n of [85,86,101,102]) item(n).at = farmNow() - 3*MIN');
+    run('const list = stationTrips(farmNow()).offers');
+    assert.equal(run('onReturnTrip(list,farmNow(),2).key'), 'd0');
+    assert.equal(run('onReturnTrip(list,farmNow(),15).key'), 'v0');
+    run('farm.stock[8] = 2; farm.stock[6] = 2; farm.stock[3] = 2');
+    run('const quiz = rideQuestions(farmNow()); const original = JSON.stringify(farm)');
+    wait(5);
+    assert.equal(run('quiz.map(task=>task[1]).join()'), '143,19,106');
+    assert.equal(run('JSON.stringify(farm) === original && !farm.express'), true);
 });

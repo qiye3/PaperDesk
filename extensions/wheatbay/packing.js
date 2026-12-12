@@ -61,9 +61,9 @@ function packingQuote(draft, now) {
     }
     // 每张顺风车票只用一次，大单优先。交付顺序仍沿用村民的原顺序。
     const ranked = stops.slice().sort((a, b) => b.base - a.base);
-    const express = ranked.slice(0, farm.express);
+    const express = ranked.slice(0, availableTickets());
     for (const row of stops) {
-        row.bonus = express.includes(row) ? Math.ceil(row.base / 2) : 0;
+        row.bonus = express.includes(row) ? rideBonus(row.base) : 0;
     }
     const coins = stops.reduce((sum, row) => sum + row.base + row.bonus, 0);
     const margin = coins - cartValue(goods, now);
@@ -104,11 +104,12 @@ function dispatchPacking(draft, quote, now) {
     }
     for (const stop of current.stops) {
         if (stop.tier == null) {
-            takeOrder(stop.index, stop.bonus > 0);
+            takeOrder(stop.index, stop.bonus > 0, true);
         } else {
-            sendCargo(current.day, stop.tier, stop.bonus > 0, now);
+            sendCargo(current.day, stop.tier, stop.bonus > 0, now, true);
         }
     }
+    rideReceipt(current.stops, now);
     delete farm.waybill;
     undo = [];
     save();

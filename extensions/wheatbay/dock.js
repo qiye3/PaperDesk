@@ -85,7 +85,7 @@ function shipmentReceipt(receipt) {
     return `<div class="dock-receipt">
         <span>已发船</span>
         <b>${loadNames[receipt.tier]}　${money(receipt.coins)}</b>
-        <small>${clockText(receipt.at)} 离港${receipt.express ? ' · 顺风车' : ''}</small>
+        <small>${clockText(receipt.at)} 离港${receipt.bonus ? ' · 顺风车多赚 ' + receipt.bonus + ' 枚' : receipt.express ? ' · 顺风车' : ''}</small>
     </div>
     <h3>沿岸邮戳</h3>${postmarks()}`;
 }
@@ -129,7 +129,7 @@ function dockPanel(now) {
     const pinned = heldTier === manifestTab;
     const canSend = have(goods);
     const normal = dockButton('send', '发船 ' + money(cargoPrice(goods, false, now)), 'positive', !canSend);
-    const express = farm.express
+    const express = availableTickets()
         ? dockButton('express', '用顺风车 ' + money(cargoPrice(goods, true, now)), '', !canSend)
         : '';
     return (
@@ -138,6 +138,7 @@ function dockPanel(now) {
         <div class="dock-choices">${choices}</div>
         ${deliveryPost([goods], pinned ? goods : null)}
         ${goods.map((goodsRow) => cargoRow(goodsRow, now)).join('')}
+        ${farm.express ? ticketPicker('dock', availableTickets() ? '这船多赚 ' + rideBonus(cargoPrice(goods, false, now)) + ' 枚' : '') : ''}
         <div class="dispatch">${normal}${express}</div>
         <div class="freight-tools">${dockButton('hold', pinned ? '取消留货' : '为这单留货')}
             ${btn('freightQuiz', '算算这船货')}</div>
@@ -171,7 +172,8 @@ function dockAction(op) {
         if (!sendCargo(day, manifestTab, action === 'express', now)) {
             return;
         }
-        notify('已发船　+' + shipment(now).coins + ' 金币');
+        const {coins, bonus} = shipment(now);
+        notify('已发船　+' + coins + ' 金币' + (bonus ? ' · 顺风车多赚 ' + bonus : ''));
     } else if (action === 'hold') {
         toggleHold(day, manifestTab);
     } else if (action === 'eggs') {

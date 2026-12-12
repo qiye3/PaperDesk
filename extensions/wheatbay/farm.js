@@ -486,10 +486,10 @@ function fieldAction(n) {
         return true;
     }
 }
-function takeOrder(k, express = farm.express > 0) {
+function takeOrder(k, express = availableTickets() > 0, combined = false) {
     const id = farm.orders[k],
         [name, req] = sheets[id];
-    if (!have(req) || (express && !farm.express)) {
+    if (!have(req) || (express && !availableTickets())) {
         return false;
     }
     pay(req);
@@ -511,13 +511,22 @@ function takeOrder(k, express = farm.express > 0) {
     if (farm.waybill) {
         farm.waybill.keys = farm.waybill.keys.filter((key) => key !== 'v' + id);
     }
-    track(name + ' · +' + coins + ' 枚金币');
+    const bonus = express ? coins - orderValue(req, false) : 0;
+    const extra = bonus ? ' · 顺风车多赚 ' + bonus : '';
+    if (!combined) {
+        rideReceipt([{name, bonus}], farmNow());
+        if (express) {
+            lens?.refreshTicket?.();
+        }
+        notify(name + '　+' + coins + ' 金币' + extra);
+    }
+    track(name + ' · +' + coins + ' 枚金币' + extra);
     return true;
 }
-function orderValue(requirements, express = farm.express > 0) {
+function orderValue(requirements, express = availableTickets() > 0) {
     const goods = requirements.reduce((total, [id, quantity]) => total + quantity * value[id], 0);
     const normal = Math.ceil(goods * 1.65) + 4;
-    return express ? Math.ceil(normal * 1.5) : normal;
+    return express ? normal + rideBonus(normal) : normal;
 }
 // 锁定的委托只影响整批出售，玩家仍可以单卖一份。
 function surplus(id) {
