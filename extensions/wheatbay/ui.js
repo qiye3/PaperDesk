@@ -212,40 +212,21 @@ function recipeCost(product, ingredients) {
     return `<small>按今日价，${caption} ${Math.abs(margin)} 金币</small>`;
 }
 
-function workshopPanel(t) {
-    return (
-        line(
-            '鸡舍 · 两枚蛋',
-            farm.coop ? live(farm.coop + 30 * MIN) : inv([[1, 1]], true),
-            btn(
-                'coop',
-                farm.coop ? '收蛋' : '喂食',
-                'positive',
-                farm.coop ? t < farm.coop + 30 * MIN : !farm.stock[1],
-            ),
-        ) +
-        farm.jobs
-            .map((j, k) =>
-                line(
-                    ico(crafts[j.i][1]) + crafts[j.i][0],
-                    live(j.done),
-                    btn('collect/' + k, '取货', 'positive', j.done > t),
-                ),
-            )
-            .join('') +
-        '<h3>加工配方</h3>' +
-        crafts
-            .map(([nm, o, need, m], i) =>
-                line(
-                    ico(o) + nm + ' · ' + m + ' 分',
-                    inv(need, true) + recipeCost(o, need),
-                    [1, 4].includes(i) && farm.level < 2
-                        ? btn('farm', '建烘焙坊')
-                        : btn('job/' + i, '开工', '', farm.jobs.length >= 2 || !have(need)),
-                ),
-            )
-            .join('')
+function workshopPanel(now) {
+    const opening = nextOpening(now);
+    const coop = line(
+        '鸡舍 · 两枚蛋',
+        farm.coop ? live(farm.coop + 30 * MIN) : inv([[1, 1]], true),
+        btn(
+            'coop',
+            farm.coop ? '收蛋' : '喂食',
+            'positive',
+            farm.coop ? now < farm.coop + 30 * MIN : !farm.stock[1],
+        ),
     );
+    const recipes = crafts.map((_, index) => recipeRow(index, opening, now)).join('');
+    const workshop = schedulePanel(now) + '<h3>加工配方</h3>' + recipes;
+    return ledger === 'coop' ? coop + workshop : workshop + coop;
 }
 
 function projectPanel() {
@@ -334,10 +315,11 @@ function contents(id) {
 function openPanel(which) {
     focusClear();
     ledger = which;
+    const title = which === 'book' && drill?.workshop ? '工坊速算' : tabTitles[which];
     $('#side').hidden = false;
     $('#side').scrollTop = 0;
     $('#side').innerHTML =
-        `<header><strong>${tabTitles[which] || ''}${which === 'cell' ? ' · ' + cellName(selected) : ''}</strong>${btn('close', '×')}</header><div id="list" data-day="${today(farmNow())}">${contents(which)}</div>`;
+        `<header><strong>${title || ''}${which === 'cell' ? ' · ' + cellName(selected) : ''}</strong>${btn('close', '×')}</header><div id="list" data-day="${today(farmNow())}">${contents(which)}</div>`;
 }
 function closePanel() {
     ledger = '';

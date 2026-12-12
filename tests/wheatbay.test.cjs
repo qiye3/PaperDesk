@@ -34,10 +34,10 @@ function simulation() {
             }
         },
         window: {addEventListener() {}, parent: {postMessage() {}}},
-        hud() {}, paintAll() {}, openPanel() {},
+        hud() {}, paintAll() {}, openPanel() {}, notify() {},
     });
     const run = code => vm.runInContext(code, context);
-    for (const file of ['farm.js', 'post.js']) {
+    for (const file of ['farm.js', 'workshop.js', 'post.js']) {
         run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
     }
     return {run, wait(minutes) {now += minutes * 60000;}};
@@ -89,4 +89,60 @@ test('相邻重叠蜂箱按田格产蜜，施肥增花，余量留到下一茬',
     assert.equal(run('farm.nectar'), 1);
     assert.equal(run('gather(93); farm.nectar'), 2);
     assert.equal(run('delete farm.cells[123]; gather(109); farm.nectar'), 2);
+});
+
+test('两张工作台依次接单，离线完成后一次取货，不重复产出', () => {
+    const {run, wait} = simulation();
+    run('farm.stock[1] = 20');
+    for (let index = 0; index < 6; index++) {
+        assert.equal(run('enqueue(0, farmNow())'), true);
+    }
+    assert.equal(run("farm.jobs.map(job => job.bench).join('')"), '010101');
+    assert.equal(run('enqueue(0, farmNow())'), false);
+    assert.equal(run('farm.stock[1]'), 8);
+    wait(8);
+    assert.equal(run('productionState(farmNow())'), 'ready/ready/active/active/queued/queued');
+    assert.equal(run('cancelPending(2, farmNow())'), false);
+    assert.equal(run('collectReady(farmNow()); farm.stock[8]'), 2);
+    wait(24 * 60);
+    assert.equal(run('collectReady(farmNow()); farm.stock[8]'), 6);
+    assert.equal(run('collectReady(farmNow())'), false);
+});
+
+test('撤单只退还排队时扣掉的原料，同一工作台后面的批次提前', () => {
+    const {run} = simulation();
+    run('farm.stock[1] = 12; farm.stock[8] = 1; farm.level = 2');
+    run('enqueue(0, farmNow()); enqueue(0, farmNow()); enqueue(1, farmNow())');
+    assert.equal(run('(farm.jobs[2].done - farmNow()) / MIN'), 34);
+    run('farm.stock[2] = 8; enqueue(2, farmNow()); enqueue(2, farmNow()); enqueue(2, farmNow())');
+    assert.equal(run('cancelPending(2, farmNow())'), true);
+    assert.equal(run('farm.stock[8]'), 1);
+    assert.equal(run('farm.stock[1]'), 8);
+    assert.equal(run('farm.stock[6]'), 1);
+    assert.equal(run('(farm.jobs.at(-1).done - farmNow()) / MIN'), 20);
+    assert.equal(run('farm.jobs.at(-1).bench'), 0);
+    assert.equal(run('cancelPending(0, farmNow())'), false);
+});
+
+test('面包可从小麦连续加工，中间面粉不重复入库，保留烘焙坊门槛', () => {
+    const {run, wait} = simulation();
+    run('farm.stock[1] = 4');
+    assert.equal(run('enqueue(1, farmNow())'), false);
+    assert.equal(run('farm.level = 2; enqueue(1, farmNow())'), true);
+    assert.equal(run('farm.stock[1] + farm.stock[6]'), 0);
+    wait(33);
+    assert.equal(run('collectReady(farmNow())'), false);
+    wait(1);
+    assert.equal(run('collectReady(farmNow()); farm.stock[9]'), 1);
+    assert.equal(run('farm.stock[8]'), 0);
+});
+
+test('旧存档的在制品保持原定时间，跨日按实际队列出题', () => {
+    const {run, wait} = simulation();
+    run('farm.jobs = [{i: 0, done: farmNow() + 3 * MIN}, {i: 2, done: farmNow() + 9 * MIN}]');
+    run('restoreWorkshop()');
+    assert.equal(run('workshopQuestions(farmNow())[2][1]'), 15);
+    assert.equal(run('enqueue(0, farmNow()); (farm.jobs[2].done - farmNow()) / MIN'), 11);
+    wait(3);
+    assert.equal(run('collectReady(farmNow()); farm.stock[8]'), 1);
 });

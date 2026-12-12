@@ -510,19 +510,19 @@ function trade(code) {
             return;
         }
     } else if (cmd === 'job') {
-        const [name, out, need, length] = crafts[i];
-        if (farm.jobs.length >= 2 || !have(need) || ([1, 4].includes(i) && farm.level < 2)) {
+        if (!enqueue(i, t)) {
             return;
         }
-        pay(need);
-        farm.jobs.push({i, done: t + length * MIN});
-    } else if (cmd === 'collect') {
-        const job = farm.jobs[i];
-        if (!job || job.done > t) {
+    } else if (cmd === 'cancelJob') {
+        if (!cancelPending(i, t)) {
+            openPanel(ledger);
             return;
         }
-        farm.stock[crafts[job.i][1]]++;
-        farm.jobs.splice(i, 1);
+        notify('已退还原料');
+    } else if (cmd === 'collectReady') {
+        if (!collectReady(t)) {
+            return;
+        }
     } else if (cmd === 'coop') {
         if (farm.coop && t >= farm.coop + 30 * MIN) {
             farm.stock[6] += 2;
@@ -560,7 +560,7 @@ function trade(code) {
     }
     undo = [];
     save();
-    if (['project', 'coop'].includes(cmd)) {
+    if (['project', 'coop', 'job', 'cancelJob', 'collectReady'].includes(cmd)) {
         paintAll();
     } else {
         hud();

@@ -808,10 +808,17 @@ function model(view) {
         for (let j = 0; j < 10; j++) {
             box(-2 + j * 0.39, 0.452, -1.57, 0.4, 0.031, 0.72, '#e9ca8c');
         }
-        if (farm.jobs.length) {
-            for (const [j, job] of farm.jobs.entries()) {
-                box(-3.22 + j * 0.43, 0.67, -1.31, 0.35, 0.33, 0.34, cedar);
-                box(-3.22 + j * 0.43, 0.85, -1.31, 0.4, 0.05, 0.39, job.done <= farmNow() ? lime : wood);
+        // 箱子按工作台分列。已完工的货物封上金色箱盖，点击即可回到工坊。
+        tag = 201;
+        for (const bench of benches.keys()) {
+            const jobs = jobsAt(bench);
+            for (const [row, job] of jobs.entries()) {
+                const x = -3.22 + bench * 0.42;
+                const y = 0.61 + row * 0.29;
+                const lid = job.done <= farmNow() ? lime : wood;
+                box(x, y, -1.31, 0.34, 0.25, 0.33, cedar);
+                box(x, y + 0.13, -1.31, 0.36, 0.042, 0.35, lid);
+                box(x, y, -1.136, 0.22, 0.12, 0.017, colors[crafts[job.i][1]]);
             }
         }
         tag = 203;

@@ -2,8 +2,17 @@ let drill = null;
 function practice() {
     const day = today(farmNow());
     if (drill) {
-        const trial = drill.questions[drill.step];
-        return `<div class="banner">速算　${drill.step + 1} / 3　·　<span id="remaining">${Math.max(0, Math.ceil((drill.deadline - farmNow()) / 1000))}</span> 秒</div><h3>${trial[0]}</h3><div id="answer"><input name="num" type="number" aria-label="答案" required autocomplete="off"><button data-op="answer" class="positive">提交</button></div>`;
+        const [question, , , context] = drill.questions[drill.step];
+        const seconds = Math.max(0, Math.ceil((drill.deadline - farmNow()) / 1000));
+        const subject = context ? ico(context.product) + context.title : ico('seed') + '田间速算';
+        return `<div class="quiz-card">
+            <div class="quiz-top"><strong>${subject}</strong>
+            <div>${drill.step + 1} / 3 <span class="quiz-time"><b id="remaining">${seconds}</b> 秒</span></div></div>
+            <h3>${question}</h3>
+            <div id="answer">
+                <label><input name="num" type="number" aria-label="答案" required autocomplete="off">
+                ${context?.unit ?? ''}</label>${btn('answer', '提交', 'positive')}
+            </div></div>`;
     }
     return (
         `<h3>田间速算</h3>${line('45 秒 · 三道题', farm.quiz[day] ? '今天已领过堆肥' : '全对可得一份堆肥', btn('begin', '开练', 'positive'))}` +
@@ -36,7 +45,7 @@ function beeProblem() {
     ];
 }
 
-function startQuiz() {
+function fieldQuestions() {
     const chosen = item(selected);
     const crop = chosen?.crop ? chosen.id : today(farmNow()) % minutes.length;
     const quantity = 4 + Math.floor(Math.random() * 8);
@@ -45,23 +54,30 @@ function startQuiz() {
     const extra = Math.min(farm.fert, quantity);
     const harvest = quantity + extra;
     const name = cropNames[crop];
+    return [
+        [
+            `${name}种子每格 ${seed} 枚。播种 ${quantity} 格，共花多少金币？`,
+            seed * quantity,
+            `${seed} × ${quantity}`,
+        ],
+        [
+            `${quantity} 格${name}每格收一份，另有 ${extra} 格各增收一份。每份卖 ${sale} 枚，销售额是多少？`,
+            harvest * sale,
+            `(${quantity} + ${extra}) × ${sale}`,
+        ],
+        chosen?.b === 1 ? beeProblem() : orderProblem(),
+    ];
+}
+
+function startQuiz(workshop = false) {
+    const now = farmNow();
+    $('#toast').hidden = true;
     drill = {
         step: 0,
         responses: [],
-        deadline: farmNow() + 45000,
-        questions: [
-            [
-                `${name}种子每格 ${seed} 枚。播种 ${quantity} 格，共花多少金币？`,
-                seed * quantity,
-                `${seed} × ${quantity}`,
-            ],
-            [
-                `${quantity} 格${name}每格收一份，另有 ${extra} 格各增收一份。每份卖 ${sale} 枚，销售额是多少？`,
-                harvest * sale,
-                `(${quantity} + ${extra}) × ${sale}`,
-            ],
-            chosen?.b === 1 ? beeProblem() : orderProblem(),
-        ],
+        workshop,
+        deadline: now + 45000,
+        questions: workshop ? workshopQuestions(now) : fieldQuestions(),
     };
     openPanel('book');
     $('#answer input').focus();
@@ -87,6 +103,7 @@ function endQuiz() {
             return line(formula + ' = ' + answer, question, note);
         })
         .join('');
+    const workshop = drill.workshop;
     drill = null;
     if (ledger === 'book') {
         const score = correct + ' / 3' + (earned ? '　堆肥 +1' : '');
@@ -95,9 +112,9 @@ function endQuiz() {
             score +
             '</h2>' +
             review +
-            btn('begin', '再来一次') +
+            btn(workshop ? 'workshopQuiz' : 'begin', '再来一次') +
             ' ' +
-            btn('orders', '看看委托') +
+            (workshop ? btn('gear', '回到工坊') : btn('orders', '看看委托')) +
             (farm.fert ? btn('compost', '去施肥', 'positive') : '');
     }
 }
@@ -207,6 +224,14 @@ function handleAction(op) {
         openPanel('book');
         return;
     }
+    if (op === 'workshopQuiz') {
+        if (drill) {
+            openPanel('book');
+        } else {
+            startQuiz(true);
+        }
+        return;
+    }
     if (op === 'begin') {
         startQuiz();
         return;
@@ -306,6 +331,7 @@ function stateKey() {
     return [
         new Date(farmNow()).getMonth(),
         light(farmNow()),
+        productionState(farmNow()),
         ...Object.values(farm.cells).map((c) =>
             c.crop ? Math.floor(growth(c) * 8) : c.b === 2 && finished(c) ? 1 : 0,
         ),
@@ -332,6 +358,11 @@ function refreshWall() {
     }
     if (!drag && previous !== stateKey()) {
         paintAll();
+        if (ledger === 'gear' || ledger === 'coop') {
+            const scroll = $('#side').scrollTop;
+            openPanel(ledger);
+            $('#side').scrollTop = scroll;
+        }
     }
     if (
         (['market', 'gear', 'coop'].includes(ledger) || (ledger === 'book' && !drill)) &&
@@ -343,6 +374,14 @@ function refreshWall() {
         $('#wall').textContent = clockText(t);
     }
     if (farm.last !== Math.floor(t / MIN)) {
+        if (ledger === 'gear' || ledger === 'coop') {
+            const opening = nextOpening(t);
+            if (opening && opening.start === t) {
+                document.querySelectorAll('[data-recipe-minutes]').forEach((label) => {
+                    label.textContent = timeOfDay(t + Number(label.dataset.recipeMinutes) * MIN, t) + ' 完工';
+                });
+            }
+        }
         farm.last = Math.floor(t / MIN);
         hud();
     }

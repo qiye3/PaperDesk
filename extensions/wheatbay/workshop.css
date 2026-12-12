@@ -1,0 +1,165 @@
+.workshop {
+    border-radius: 15px;
+    background: #efe8d6;
+    padding: 12px;
+    display: grid;
+    gap: 7px;
+}
+.workshop-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+}
+.workshop-title b {
+    margin-right: auto;
+}
+.workshop-title button {
+    font-size: 12px;
+    border-radius: 9px;
+    padding: 7px 10px;
+}
+#list .workshop-title button:not(.positive) {
+    background: #fffcf1;
+}
+.bench {
+    display: grid;
+    grid-template-columns: 18px repeat(3, 1fr);
+    gap: 6px;
+    align-items: center;
+}
+.bench strong {
+    font-size: 12px;
+    color: #75634b;
+}
+.slot {
+    display: grid;
+    grid-template-columns: 25px 1fr;
+    align-items: center;
+    text-align: left;
+    background: #fff8e9;
+    border-radius: 10px;
+    min-height: 60px;
+    padding: 5px 7px;
+    gap: 1px 3px;
+    position: relative;
+    font-size: 12px;
+}
+.slot svg {
+    width: 25px;
+    height: 26px;
+}
+#list .slot small {
+    grid-column: span 2;
+    margin: 0;
+    text-align: center;
+    font-size: 11px;
+    line-height: 1.35;
+}
+.slot.empty {
+    background: #e5dcc7;
+    border: 1px dashed #cbbf9f;
+}
+.slot.ready {
+    background: #f9d784;
+}
+.slot.active {
+    background: #fffdf5;
+    box-shadow: inset 0 -3px #6a9f80;
+}
+.slot.queued em {
+    display: none;
+    font-style: normal;
+}
+#list .slot.queued {
+    background: #f6efde;
+    border: 1px dashed #c7bb95;
+}
+#list .slot.queued:is(:hover, :focus-visible) {
+    background: #f7dbbb;
+}
+#list .slot.queued:is(:hover, :focus-visible) small {
+    display: none;
+}
+#list .slot.queued:is(:hover, :focus-visible) em {
+    display: block;
+    grid-column: span 2;
+    text-align: center;
+    color: #854427;
+}
+#list .make-job {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 90px;
+}
+#list .make-job small {
+    color: inherit;
+    margin: 0;
+    font-weight: 400;
+    font-size: 11px;
+}
+#list .line .actions:has(.make-job) {
+    max-width: 110px;
+}
+
+#side:has(.quiz-card) {
+    height: fit-content;
+    max-height: calc(100% - 195px);
+}
+.quiz-card {
+    border-radius: 15px;
+    background: #f3eedb;
+    padding: 15px;
+}
+.quiz-top,
+.quiz-top strong,
+#answer,
+#answer label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.quiz-top {
+    justify-content: space-between;
+}
+.quiz-time {
+    color: #72471c;
+    padding: 5px 10px;
+    border-radius: 9px;
+    background: #f6dc98;
+    margin-left: 8px;
+    font-variant-numeric: tabular-nums;
+}
+.quiz-card h3 {
+    font-weight: 550;
+    font-size: 16px;
+    line-height: 1.75;
+    border-top: 1px dashed #bdad85;
+    padding-top: 15px;
+    margin-top: 11px;
+}
+#answer label {
+    flex: 1;
+    min-width: 0;
+    background: #fffef8;
+    border: 1px solid #c4c1ae;
+    padding-right: 12px;
+    border-radius: 10px;
+    color: #616d66;
+    white-space: nowrap;
+}
+#answer label:focus-within {
+    outline: 2px solid #39866a;
+}
+#answer label input {
+    background: transparent;
+    width: 100%;
+    min-width: 0;
+    border: none;
+    outline: none;
+    font-variant-numeric: tabular-nums;
+}
+#answer button {
+    padding-inline: 20px;
+}
