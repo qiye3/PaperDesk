@@ -6,6 +6,7 @@ const Sections=require('../shared/sections.js');
 const FormDrafts = require('../shared/form-drafts.js');
 const Timing = require('../shared/exam-timing.js');
 const PaperOrder = require('../shared/paper-order.js');
+const Tutor = require('../shared/tutor.js');
 const Training = require('../shared/training.js');
 const Coding = require('../shared/coding.js');
 function createExamService(store,clock=Date.now,random=Math.random){
@@ -217,6 +218,7 @@ function createExamService(store,clock=Date.now,random=Math.random){
    attempt.sectionPausedMilliseconds = 0;
    attempt.start = now;
    attempt.deadline = attempt.practice ? null : now + Math.max(1, Math.min(1440, Number(attempt.minutes) || 1)) * 60000;
+   if (Tutor.allowed(attempt)) attempt.tutorTracked = true;
    attempt.uploadMinutes = Math.max(1, Math.min(60, Number(next.settings?.uploadMinutes) || 5));
    attempt.answers = Array(count).fill('');
    Coding.initialize(attempt);
@@ -240,6 +242,20 @@ function createExamService(store,clock=Date.now,random=Math.random){
   }
   persist(copy(incoming));
   return {accepted: true};
+ }
+ // 仅更新当前作答或一条归档记录，保留作答版本和人工评分。
+ function appendTutor({attemptId, review, index}, entry) {
+  const source = review ? state.attempts.find(a => a.id === attemptId) : state.active;
+  const tutoring = {...source.tutoring};
+  const rows = [...(tutoring[index] || []), entry];
+  tutoring[index] = rows;
+  const updated = {...source, tutoring};
+  if (review) {
+   persistExam({...state, attempts: state.attempts.map(a => a === source ? updated : a)});
+  } else {
+   persistActive({...state, active: updated});
+  }
+  return rows;
  }
  function commitActive(delta) {
   if (!state?.active || delta.id !== state.active.id) {
@@ -378,6 +394,6 @@ function createExamService(store,clock=Date.now,random=Math.random){
   persist(next);
   return result;
  }
- return {get,startExam,commitPreferences,getVersion,commitExternal,commit,commitActive,setPaused,transition,transitionSection,tick,recordEvent,replaceFormDrafts,restoreWorkspace,commitForm,commitFolderChange};
+ return {get,appendTutor,startExam,commitPreferences,getVersion,commitExternal,commit,commitActive,setPaused,transition,transitionSection,tick,recordEvent,replaceFormDrafts,restoreWorkspace,commitForm,commitFolderChange};
 }
 module.exports={createExamService};

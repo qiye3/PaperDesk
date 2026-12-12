@@ -2038,3 +2038,39 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
     margin-top: 10px;
 }
 .codex-purpose select {width: 100%; min-width: 0}
+
+/* 辅导展开后保留题目与作答区域，窄屏使用底部面板。 */
+.tutor-toggle[aria-expanded=true] {color: var(--accent); background: var(--accent-bg)}
+.tutor-panel {
+    flex: 0 0 clamp(320px, 27vw, 440px);
+    min-height: 0;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: auto;
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+}
+.tutor-head {display: flex; justify-content: space-between; align-items: center; gap: 5px; flex-wrap: wrap}
+.tutor-panel .smallmuted {font-size: 12px; line-height: 1.5}
+.tutor-log {flex: 1; min-height: 130px; overflow: auto; overflow-wrap: anywhere; border-block: 1px solid var(--line)}
+.tutor-log article {padding: 12px 3px}
+.tutor-log .doc, .tutor-stream {font-size: 14px; line-height: 1.75}
+.tutor-label {color: var(--accent); font-weight: 600; margin-bottom: 6px}
+.tutor-user, .tutor-stream {white-space: pre-wrap}
+.tutor-user {background: var(--accent-bg); padding: 10px; border-radius: 10px}
+.tutor-panel .doc {min-height: 0; padding: 0; margin: 0}
+.tutor-panel textarea {resize: vertical; min-height: 56px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: var(--bg); padding: 10px; font: inherit}
+.examgrid.tutor-open .examnav {display: none}
+.examgrid.tutor-open .examquestion {max-width: 36%}
+.review-grid.tutor-open {grid-template-columns: minmax(0, 1fr) clamp(320px, 32vw, 480px)}
+.review-grid.tutor-open > :not(.review-answer-pane, .tutor-panel) {display: none}
+.review-question-heading {flex-wrap: wrap}
+@media(max-width: 1100px) {
+    .examgrid.tutor-open {flex-wrap: wrap; overflow: auto}
+    .examgrid.tutor-open .examquestion, .examgrid.tutor-open .examanswer {height: 56%; max-width: none}
+    .examgrid.tutor-open .tutor-panel {flex: 0 0 100%; height: 44%; display: grid; grid-template-columns: 1fr 1fr; align-content: start; border-top: 1px solid var(--line)}
+    .examgrid .tutor-log {grid-column: 1; grid-row: 2 / 6; max-height: 230px}
+    .review-grid.tutor-open {display: grid}
+}

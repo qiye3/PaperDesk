@@ -14,6 +14,7 @@ const {catalog} = require('./codex-grader.cjs');
 const {createQueue} = require('./grading-queue.cjs');
 const variants = require('./variants.cjs');
 let variantJob;
+let tutor;
 let gradingQueue;
 let gradingTimer;
 let codeRunner;
@@ -55,7 +56,7 @@ function setExamPaused(id, paused) {
  return state;
 }
 function publishState(){const s=service.get();if(s.active?.stage!=='exam'&&win?.isFullScreen())win.setFullScreen(false);emit('pd:exam-state',store.preview(s))}
-function advance(){try{const effective=now();if(service.tick())publishState();codeRunner?.cancelIfInactive();if(lastClockJump){const j=lastClockJump;lastClockJump=null;event('系统时间变化 '+Math.round(j.skew_ms/1000)+' 秒',true)}if(service.get()?.active)emit('pd:clock',effective)}catch(err){console.error('考试状态保存失败',err);emit('pd:save-error',err.message)}}
+function advance(){try{const effective=now();if(service.tick())publishState();codeRunner?.cancelIfInactive();tutor?.check();if(lastClockJump){const j=lastClockJump;lastClockJump=null;event('系统时间变化 '+Math.round(j.skew_ms/1000)+' 秒',true)}if(service.get()?.active)emit('pd:clock',effective)}catch(err){console.error('考试状态保存失败',err);emit('pd:save-error',err.message)}}
 function event(type,skipAdvance=false){try{if(!skipAdvance)advance();const prev=service.get()?.active;const entry=service.recordEvent(type);if(entry)emit('pd:exam-event',entry);else if(prev&&(service.get()?.active?.id!==prev.id||service.get()?.active?.stage!==prev.stage||service.get()?.active?.sectionIndex!==prev.sectionIndex))publishState()}catch(err){console.error('考试事件保存失败',err);emit('pd:save-error',err.message)}}
 function readWindowBounds(){try{const o=JSON.parse(fs.readFileSync(path.join(dir,'window.json'),'utf8'));if(Number.isFinite(o.width)&&Number.isFinite(o.height))return {width:Math.max(900,Math.min(4000,o.width)),height:Math.max(620,Math.min(3000,o.height))};}catch{}return {width:1440,height:940}}
 function rememberWindow(){clearTimeout(layoutTimer);if(!win||win.isDestroyed()||win.isFullScreen()||win.isMaximized())return;const {width,height}=win.getBounds();layoutTimer=setTimeout(()=>{try{atomicWrite(path.join(dir,'window.json'),JSON.stringify({width,height}))}catch(err){console.warn('窗口尺寸保存失败',err.message)}},250)}
@@ -173,6 +174,9 @@ if(lock)app.whenReady().then(async()=>{
    win.setFullScreen(fullscreen);
   });
  });
+ tutor = require('./tutor.cjs').createTutor(service, chunk => emit('pd:tutor-chunk', chunk));
+ handle('pd:tutor', request => tutor.ask(request));
+ handle('pd:cancel-tutor', () => tutor.cancel(true));
  sync('pd:preview', () => {
   service.tick();
   const state = service.get();
@@ -181,7 +185,7 @@ if(lock)app.whenReady().then(async()=>{
  sync('pd:resolve-field', store.resolveField);
  sync('pd:start-exam', (...args) => {
   const result = service.startExam(...args);
-  if (result.accepted) variantJob?.abort();
+  if (result.accepted) { variantJob?.abort(); tutor.cancel(); }
   return result;
  });
  handle('pd:generate-variants', async request => {
@@ -249,6 +253,7 @@ if(lock)app.whenReady().then(async()=>{
   const snapshot = {...state, formDrafts: {...state.formDrafts, ...recoveryDrafts}};
   const backup = safetyBackup(dir, snapshot);
   variantJob?.abort();
+  tutor.cancel();
   const result = service.restoreWorkspace(next);
   if (!result.accepted) {
    throw Error('恢复未完成');
@@ -289,6 +294,7 @@ app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.foc
 app.on('before-quit', () => {
  clearInterval(gradingTimer);
  variantJob?.abort();
+ tutor?.cancel();
  gradingQueue?.stop();
  codeRunner?.cancel();
 });

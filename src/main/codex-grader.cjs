@@ -183,4 +183,4 @@ async function structured(config, signal, schema, prepareInput) {
     }
 }
 
-module.exports = {catalog, grade, prepare, structured, addAttachment};
+module.exports = {codexHome, executables, catalog, grade, prepare, structured, addAttachment};

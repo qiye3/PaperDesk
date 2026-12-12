@@ -268,7 +268,7 @@ window.PaperdeskAttemptsUI = {
             const isCorrection = correcting(attempt);
             const grade = attempt.questionGrades?.[question.id];
             const feedback = grade ? `<details class="review-document" open><summary>本题批改 · ${grading.outcomeLabels[grading.outcome(grade.score, question.score)]} · ${grade.score ?? '待批'} / ${question.score} 分</summary><div class="doc">${mdHTML(grade.comment)}</div></details>` : '<div class="smallmuted">本题尚未批改</div>';
-            return `<section class="review-answer-pane" aria-label="题目与原始答案">
+            return `<section data-tutor-index="${index}" class="review-answer-pane" aria-label="题目与原始答案">
                 <div class="review-question-heading"><h2>${esc(question.number || String(index + 1))}. ${esc(question.title)}</h2>
                     ${btn('加入题库', 'plus', `collectQuestion:${attempt.id}:${index}`, 'small')}</div>
                 ${tagStrip(attempt, question)}
