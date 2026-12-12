@@ -2,7 +2,10 @@
 # 每条 stdio 连接只保留系统自带的 nc。不同版本的应用使用不同的套接字。
 set -eu
 umask 077
-resources=$(cd "$(dirname "$0")" && pwd)
+case "$0" in
+    /*) resources=${0%/*} ;;
+    *) resources=$(cd "$(dirname "$0")" && pwd) ;;
+esac
 runtime="$resources/../MacOS/Paperdesk"
 archive="$resources/app.asar"
 export ELECTRON_RUN_AS_NODE=1
@@ -13,14 +16,19 @@ if [ "$#" -gt 0 ]; then
 fi
 
 directory="$HOME/Library/Caches/local.paperdesk.app/mcp"
-mkdir -p "$directory"
-chmod 700 "$directory"
-socket="$directory/$(stat -f '%i-%m' "$archive").sock"
+socket="$directory/$(/usr/bin/stat -f '%i-%m' "$archive").sock"
 if [ "${#socket}" -gt 100 ]; then
     exec "$runtime" "$archive/src/mcp/server.cjs"
 fi
 
-# 锁只覆盖探测与启动，不能让一个客户端占用其他会话的连接。
+# 热连接并行探测，只有服务尚未就绪时才串行启动。探测不能消费客户端输入。
+if [ -S "$socket" ] && /usr/bin/nc -U "$socket" </dev/null >/dev/null 2>&1; then
+    exec /usr/bin/nc -U "$socket"
+fi
+
+mkdir -p "$directory"
+chmod 700 "$directory"
+# 等锁期间其他客户端可能已启动服务，因此持锁后再次探测。
 /usr/bin/lockf -k -t 15 "$socket.lock" /bin/sh -ec '
     if [ -S "$1" ] && /usr/bin/nc -U "$1" </dev/null >/dev/null 2>&1; then
         exit 0
