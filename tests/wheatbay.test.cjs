@@ -36,7 +36,7 @@ function simulation(now = Date.now()) {
         hud() {}, paintAll() {}, openPanel() {}, notify() {},
     });
     const run = code => vm.runInContext(code, context);
-    for (const file of ['farm.js', 'workshop.js', 'freight.js', 'post.js']) {
+    for (const file of ['farm.js', 'workshop.js', 'coop.js', 'freight.js', 'post.js']) {
         run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
     }
     return {run, wait(minutes) {now += minutes * 60000;}};
@@ -201,4 +201,64 @@ test('跨午夜生成的货单题只按开题时的市价结算', () => {
     wait(2);
     assert.notEqual(run('price(0, started)'), run('price(0)'));
     assert.equal(run('JSON.stringify(freightQuestions(started)) === JSON.stringify(initial)'), true);
+});
+
+test('旧存档的半小时鸡舍保持原到点时间，收蛋不重复，普通喂食不需要放养坪', () => {
+    const {run, wait} = simulation();
+    run('farm.coop = farmNow() - 29 * MIN');
+    assert.equal(run('collectNest(farmNow())'), false);
+    wait(1);
+    assert.equal(run('collectNest(farmNow())'), true);
+    assert.equal(run('collectNest(farmNow())'), false);
+    assert.equal(run('feedFlock(1, farmNow())'), false);
+    assert.equal(run('feedFlock(0, farmNow())'), true);
+    assert.equal(run('feedFlock(0, farmNow())'), false);
+    assert.equal(run('farm.stock[1]'), 2);
+    wait(30);
+    run('collectNest(farmNow())');
+    assert.equal(run('farm.stock[6]'), 5);
+    assert.equal(run('farm.fert'), 2);
+});
+
+test('放养坪只能建一块，树荫按周围八格判定，不叠加，迁场保留当前一餐', () => {
+    const {run, wait} = simulation();
+    assert.equal(run("farm.coop = 0; tool = 'b9'; fieldAction(141)"), true);
+    assert.equal(run('fieldAction(140)'), false);
+    assert.equal(run('farm.coins'), 60);
+    assert.equal(run("tool = 'b2'; fieldAction(140)"), true);
+    assert.equal(run('rationPlan(1).eggs'), 4);
+    assert.equal(run('rationPlan(0).eggs'), 2);
+    assert.equal(run('feedFlock(1, farmNow())'), true);
+    assert.equal(run('farm.stock[0] + farm.stock[1]'), 2);
+    assert.equal(run("tool = 'move'; moveFrom = 141; fieldAction(130)"), true);
+    assert.equal(run('rationPlan(1).eggs'), 3);
+    assert.equal(run('nest(farmNow()).eggs'), 4);
+    wait(119);
+    assert.equal(run('collectNest(farmNow())'), false);
+    wait(1);
+    assert.equal(run('collectNest(farmNow())'), true);
+    assert.equal(run('farm.stock[6]'), 5);
+    assert.equal(run('farm.fert'), 3);
+    assert.equal(run('feedFlock(1, farmNow())'), false);
+    assert.equal(run('farm.stock[1]'), 2);
+});
+
+test('南瓜夜粮跨日离线，移除放养坪也保留产出，鸡舍速算按原餐和开题日定价', () => {
+    const {run, wait} = simulation(new Date(2026, 11, 12, 23, 5).getTime());
+    run("farm.coop = 0; tool = 'b9'; fieldAction(141)");
+    assert.equal(run('feedFlock(2, farmNow())'), false);
+    assert.equal(run('farm.stock[1]'), 3);
+    assert.equal(run('farm.stock[4] = 1; feedFlock(2, farmNow())'), true);
+    assert.equal(run('farm.stock[4]'), 0);
+    assert.equal(run('farm.stock[1]'), 1);
+    run("tool = 'remove'; fieldAction(141); const started = farmNow(); farm = JSON.parse(JSON.stringify(farm))");
+    wait(479);
+    assert.equal(run('collectNest(farmNow())'), false);
+    assert.equal(run("coopQuestions(started).map(q => q[1]).join(',')"), '47,51,3');
+    wait(24 * 60);
+    assert.equal(run('collectNest(farmNow())'), true);
+    assert.equal(run('collectNest(farmNow())'), false);
+    assert.equal(run('farm.stock[6]'), 8);
+    assert.equal(run('farm.fert'), 4);
+    assert.equal(run('rationPlan(2).locked'), true);
 });

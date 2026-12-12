@@ -742,6 +742,32 @@ function model(view) {
             });
         }
     }
+    const yard = pasture();
+    const flock = nest(farmNow());
+    const ranging = yard != null && flock?.index > 0 && !flock.ready;
+
+    function grazingYard(x, z) {
+        local(x, 0.46, z, 0, 1, () => {
+            box(0, 0, 0, 0.99, 0.05, 0.99, inOrchard(yard) ? '#84b446' : '#acbd61');
+            for (const side of [-1, 1]) {
+                for (const end of [-1, 1]) {
+                    box(0.44 * side, 0.16, end * 0.43, 0.072, 0.32, 0.072, cedar);
+                    box(0.44 * side, 0.33, end * 0.43, 0.09, 0.048, 0.09, ivory);
+                }
+                box(0.44 * side, 0.21, 0, 0.04, 0.06, 0.87, ivory);
+            }
+            box(0, 0.21, -0.43, 0.88, 0.06, 0.04, ivory);
+            box(0, 0.083, 0.364, 0.52, 0.14, 0.16, wood);
+            box(0, 0.16, 0.364, 0.46, 0.03, 0.13, ranging ? lime : '#744327');
+            for (let j = 0; j < 4; j++) {
+                const x = j % 2 ? 0.34 : -0.34;
+                const z = j < 2 ? 0.31 : -0.32;
+                pole(x, 0.08, z, 0.016, 0.16, '#537c3e');
+                shape('rock', x, 0.18, z, 0.055, 0.052, 0.055, j % 3 ? ivory : lime);
+            }
+        });
+    }
+
     function buildFields() {
         const skyBlue = '#508894';
         for (const n of all) {
@@ -840,6 +866,8 @@ function model(view) {
                 lamp(x, z);
             } else if (c.b === 7) {
                 house(x, z, 0, skyBlue, 0.81);
+            } else if (c.b === pastureId) {
+                grazingYard(x, z);
             } else if (c.b === 8) {
                 box(x, 0.803, z, 0.81, 0.66, 0.81, '#82ccba');
                 for (const k of [-1, 1]) {
@@ -853,6 +881,68 @@ function model(view) {
         }
     }
     buildFields();
+    // 四只鸡共用三组几何体。走动时只更新实例矩阵，喙下探时脚仍落在草地上。
+    function buildFlock() {
+        const birds = [];
+        const parts = {round: [], rock: [], tube: []};
+        for (let index = 0; index < 4; index++) {
+            const outside = ranging && index < 2;
+            const [x, z] = outside ? coords(yard) : [2.26 + index * 0.672, -1.55];
+            const feet = new T.Object3D();
+            const body = new T.Object3D();
+            feet.scale.setScalar(outside ? 0.87 : 1);
+            birds.push({feet, body, x, z, outside});
+            const coat = index % 2 ? '#eea446' : ivory;
+            const id = outside ? yard : 203;
+            function part(type, dx, y, dz, w, h, d, tint, joint = body) {
+                const offset = matrix(dx, y, dz, 0, 0, 0, w, h, d);
+                parts[type].push({joint, offset, tint, id});
+            }
+            part('round', 0, 0.178, 0, 0.156, 0.144, 0.201, coat);
+            part('round', 0, 0.286, 0.127, 0.094, 0.096, 0.098, coat);
+            part('rock', 0, 0.39, 0.137, 0.034, 0.063, 0.055, roof);
+            part('rock', 0, 0.268, 0.23, 0.043, 0.032, 0.057, lime);
+            part('rock', 0, 0.241, -0.189, 0.07, 0.088, 0.084, index % 2 ? dark : ivory);
+            for (const side of [-1, 1]) {
+                part('rock', side * 0.074, 0.3, 0.18, 0.015, 0.016, 0.015, dark);
+                part('tube', side * 0.06, 0.043, 0, 0.016, 0.085, 0.016, cedar, feet);
+            }
+        }
+        const layers = Object.entries(parts).map(([type, list]) => {
+            const mesh = new T.InstancedMesh(geos[type], mat, list.length);
+            mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+            mesh.castShadow = mesh.receiveShadow = true;
+            mesh.userData.ids = list.map((part) => part.id);
+            list.forEach((part, i) => mesh.setColorAt(i, color(part.tint)));
+            world.add(mesh);
+            targets.push(mesh);
+            return {mesh, list};
+        });
+        const pose = new T.Matrix4();
+        clock.push((t) => {
+            birds.forEach(({feet, body, x, z, outside}, j) => {
+                const phase = t * 0.8 + j;
+                const peck = Math.max(0, Math.cos(phase * 3.6)) ** 3;
+                const step = outside ? 0.052 : 0.135;
+                feet.position.set(
+                    x + (outside ? (j ? 0.205 : -0.205) : 0) + step * Math.sin(phase),
+                    outside ? 0.487 : 0.46,
+                    z - (outside ? 0.085 : 0) + step * Math.cos(phase * 1.35),
+                );
+                feet.rotation.y = Math.cos(phase) * (outside ? 0.7 : 1.3);
+                feet.updateMatrix();
+                body.position.y = 0.014 * Math.abs(Math.cos(phase * 7));
+                body.rotation.x = peck * 0.76;
+                body.updateMatrix();
+                body.matrix.premultiply(feet.matrix);
+            });
+            for (const {mesh, list} of layers) {
+                list.forEach(({joint, offset}, i) => mesh.setMatrixAt(i, pose.multiplyMatrices(joint.matrix, offset)));
+                mesh.instanceMatrix.needsUpdate = true;
+            }
+        });
+    }
+
     function buildVillage() {
         for (let j = -6; j <= 6; j++) {
             if (Math.abs(j) > 2) {
@@ -902,28 +992,17 @@ function model(view) {
         for (const i of [-1, 1]) {
             fence(3.67 + i * 1.847, -1.966, pi / 2, 1.75);
         }
-        for (let j = 0; j < 4; j++) {
-            const hen = new T.Group();
-            world.add(hen);
-            for (const [ty, x, y, z, w, h, d, c] of [
-                ['round', 0, 0.166, 0, 0.156, 0.144, 0.201, ivory],
-                ['round', 0, 0.286, 0.127, 0.09, 0.092, 0.094, ivory],
-                ['rock', 0, 0.39, 0.137, 0.034, 0.063, 0.055, roof],
-                ['cone', 0, 0.268, 0.234, 0.043, 0.073, 0.046, lime],
-                ['rock', 0, 0.241, -0.189, 0.07, 0.088, 0.084, j % 2 ? dark : ivory],
-            ]) {
-                hen.add(moving(ty, x, y, z, w, h, d, c));
+        // 收成到点后鸡群回到鸡舍，篮里的鸡蛋一直留到玩家领取。
+        box(5.03, 0.61, -1.51, 0.7, 0.27, 0.49, wood);
+        box(5.03, 0.74, -1.51, 0.74, 0.08, 0.53, cedar);
+        if (flock?.ready) {
+            for (let j = 0; j < flock.eggs; j++) {
+                const row = Math.floor(j / 4);
+                shape('round', 4.78 + 0.16 * (j % 4) + row * 0.08, 0.827, -1.42 - row * 0.19,
+                    0.083, 0.13, 0.085, ivory);
             }
-            clock.push((t) => {
-                hen.position.set(
-                    2.3 + j * 0.746 + 0.22 * Math.sin(t * 0.7 + j),
-                    0.48 + 0.02 * Math.abs(Math.cos(t * 6)),
-                    -1.529 + 0.219 * Math.cos(t * 0.89 + j),
-                );
-                hen.rotation.y = Math.cos(t * 0.75 + j) * 1.3;
-                hen.rotation.x = Math.sin(t * 3 + j) * 0.24;
-            });
         }
+        buildFlock();
         tag = -1;
         if (farm.level >= 2) {
             tag = 201;
@@ -955,7 +1034,7 @@ function model(view) {
         }
         for (const i of [-1, 1]) {
             fence(i * 6.12, 1.42, pi / 2, 3.75);
-            lamp(i * 5.92, 3.39);
+            lamp(i * 6.18, 2.93);
             pine(i * 5.86, -2, 0.96);
         }
         sailboat(-6.45, 4.8, 0.83, 0.4);
@@ -1086,16 +1165,18 @@ function model(view) {
     }
     function hover(e, n) {
         preview.forEach((o) => (o.visible = false));
-        const b = tool.startsWith('b') ? +tool.slice(1) : item(n)?.b;
-        if ([0, 1, 8].includes(b) && canUse(n)) {
+        const b = previewBuilding(n);
+        const orchardPreview = b === pastureId || b === 2;
+        if (([0, 1, 8].includes(b) || orchardPreview) && canUse(n)) {
             fields
                 .filter((k) => k !== n && canUse(k) && range(k, n) <= (b === 1 ? 2 : 1))
+                .filter((k) => !orchardPreview || shadePair(b, k))
                 .forEach((k, i) => {
                     const [xx, zz] = coords(k),
                         m = preview[i];
                     m.visible = true;
-                    m.position.set(xx, 0.662, zz);
-                    m.material.color.set(b === 1 ? '#ffdd66' : '#85ecff');
+                    m.position.set(xx, orchardPreview ? 0.77 : 0.662, zz);
+                    m.material.color.set(orchardPreview || b === 1 ? '#ffdd66' : '#85ecff');
                 });
         }
         const card = $('#hover');
@@ -1110,7 +1191,13 @@ function model(view) {
             cursor.visible = false;
         } else {
             const c = item(n);
-            const description = !c && canUse(n) && tool !== 'hand' ? title(tool) : tileLabel(n);
+            let description = !c && canUse(n) && tool !== 'hand' ? title(tool) : tileLabel(n);
+            if (!c && canUse(n) && orchardPreview) {
+                const shade = b === pastureId ? inOrchard(n) : by(n, pastureId);
+                if (shade) {
+                    description += ' · 放养多一枚蛋';
+                }
+            }
             card.textContent = cellName(n) + '　' + description;
             const [x, z] = coords(n);
             cursor.position.set(x, 0.619, z);
@@ -1250,6 +1337,10 @@ function model(view) {
     };
 
     return {
+        isOnRight(plot) {
+            const [x, z] = plot == null ? [3.7, -2.27] : coords(plot);
+            return vector(x, 0.6, z).project(cam).x > 0;
+        },
         reset() {
             scale = 1;
             center = [0, 0];

@@ -46,6 +46,7 @@ const structures = [
     ['路灯', 12, '入夜自动亮灯。'],
     ['木屋', 95, '增加一座带露台的海边小屋。'],
     ['玻璃温室', 145, '持续供水，周围八格播种时生长期缩短 25%。'],
+    ['放养坪', 48, '全岛一块。鸡群可放养两小时或八小时，旁边有苹果树时放养多收一枚蛋。'],
 ];
 const crafts = [
     ['风磨面粉', 8, [[1, 2]], 8],
@@ -401,7 +402,11 @@ function allowed(n) {
         return !c && farm.coins >= seedPrice[+tool.slice(1)];
     }
     if (tool.startsWith('b')) {
-        return !c && farm.coins >= structures[+tool.slice(1)][1];
+        const building = Number(tool.slice(1));
+        if (building === pastureId && pasture() != null) {
+            return false;
+        }
+        return !c && farm.coins >= structures[building][1];
     }
     return false;
 }
@@ -525,14 +530,12 @@ function trade(code) {
         if (!collectReady(t)) {
             return;
         }
+    } else if (cmd === 'feed') {
+        if (!feedFlock(i, t)) {
+            return;
+        }
     } else if (cmd === 'coop') {
-        if (farm.coop && t >= farm.coop + 30 * MIN) {
-            farm.stock[6] += 2;
-            farm.coop = 0;
-        } else if (!farm.coop && farm.stock[1] > 0) {
-            farm.stock[1]--;
-            farm.coop = t;
-        } else {
+        if (!collectNest(t)) {
             return;
         }
     } else if (cmd === 'project') {
@@ -562,7 +565,7 @@ function trade(code) {
     }
     undo = [];
     save();
-    if (['project', 'coop', 'job', 'cancelJob', 'collectReady'].includes(cmd)) {
+    if (['project', 'feed', 'coop', 'job', 'cancelJob', 'collectReady'].includes(cmd)) {
         paintAll();
     } else {
         hud();

@@ -106,7 +106,7 @@ function hud() {
     const now = farmNow();
     $('#top').innerHTML =
         `<div class="chip timeChip">${btn('info', ico(getSun()) + '<b id="wall">' + clockText(now) + '</b><span>' + dayText(now) + '</span>')}<i></i>${money(farm.coins)}</div>
- <div class="chip menu">${menus.map(([t, l]) => btn(t, ico(t) + '<span>' + l + '</span>', (t === 'book' && readPost().length) || (t === 'orders' && hasOrder()) || (t === 'gear' && farm.jobs.some((j) => j.done <= now)) ? 'dot' : '')).join('')}</div>`;
+ <div class="chip menu">${menus.map(([t, l]) => btn(t, ico(t) + '<span>' + l + '</span>', (t === 'book' && readPost().length) || (t === 'orders' && hasOrder()) || (t === 'gear' && (nest(now)?.ready || farm.jobs.some((j) => j.done <= now))) ? 'dot' : '')).join('')}</div>`;
     $('#bar').innerHTML =
         toolset
             .map(([t, l]) => {
@@ -159,7 +159,12 @@ function seedShop() {
 
 function buildingShop() {
     return structures
-        .map(([n, c, d], i) => line(n, d, btn('b' + i, c ? money(c) : '免费', '', c > farm.coins)))
+        .map(([n, c, d], i) => {
+            if (i === pastureId && pasture() != null) {
+                return line(n + ' · ' + cellName(pasture()), d, btn('coopPanel', '去鸡舍'));
+            }
+            return line(n, d, btn('b' + i, c ? money(c) : '免费', '', c > farm.coins));
+        })
         .join('');
 }
 
@@ -216,16 +221,6 @@ function recipeCost(product, ingredients) {
 
 function workshopPanel(now) {
     const opening = nextOpening(now);
-    const coop = line(
-        '鸡舍 · 两枚蛋',
-        farm.coop ? live(farm.coop + 30 * MIN) : inv([[1, 1]], true),
-        btn(
-            'coop',
-            farm.coop ? '收蛋' : '喂食',
-            'positive',
-            farm.coop ? now < farm.coop + 30 * MIN : !farm.stock[1],
-        ),
-    );
     const recipes = crafts.map((_, index) => recipeRow(index, opening, now)).join('');
     const freightLink =
         farm.hold?.day === today(now)
@@ -236,7 +231,7 @@ function workshopPanel(now) {
               )
             : '';
     const workshop = schedulePanel(now) + freightLink + '<h3>加工配方</h3>' + recipes;
-    return ledger === 'coop' ? coop + workshop : workshop + coop;
+    return coopSummary(now) + workshop;
 }
 
 function projectPanel() {
@@ -308,7 +303,10 @@ function contents(id) {
     if (id === 'orders') {
         return ordersPanel();
     }
-    if (id === 'gear' || id === 'coop') {
+    if (id === 'coop') {
+        return coopPanel(t);
+    }
+    if (id === 'gear') {
         return workshopPanel(t);
     }
     if (id === 'farm') {
@@ -329,6 +327,10 @@ function openPanel(which) {
     focusClear();
     ledger = which;
     const title = which === 'book' && drill ? quizModes[drill.kind].title : tabTitles[which];
+    // 鸡舍和地块的操作栏放在另一侧，给正在观察的设施留出视野。
+    const showCoop = which === 'coop' || (which === 'book' && drill?.kind === 'coop');
+    const left = showCoop ? lens.isOnRight(pasture()) : which === 'cell' && lens.isOnRight(selected);
+    $('#side').classList.toggle('on-left', left);
     $('#side').hidden = false;
     $('#side').scrollTop = 0;
     $('#side').innerHTML =

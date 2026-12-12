@@ -1,5 +1,5 @@
 // 平面图和三维场景共用同一块田，适合精确布置设施，也可在无 WebGL 时操作。
-const buildingMarks = ['💦', '🐝', '🌳', '·', '╫', '🌸', '🏮', '🏡', '🌱'];
+const buildingMarks = ['💦', '🐝', '🌳', '·', '╫', '🌸', '🏮', '🏡', '🌱', '🐓'];
 let flat = false;
 let supports3D = true;
 
@@ -7,6 +7,9 @@ function tileLabel(index) {
     const cell = item(index);
     if (!canUse(index)) {
         return '未开垦';
+    }
+    if (cell?.b === pastureId) {
+        return '放养坪' + (inOrchard(index) ? ' · 果树遮荫' : '');
     }
     if (!cell) {
         return '空地';
@@ -30,6 +33,9 @@ function planTile(index) {
     } else if (cell) {
         symbol = buildingMarks[cell.b];
         classes.push('built');
+        if (cell.b === pastureId) {
+            classes.push('pasture');
+        }
     }
     if (finished(cell)) {
         classes.push('ripe');
@@ -37,6 +43,18 @@ function planTile(index) {
     return `<button class="${classes.join(' ')}" title="${cellName(index)} · ${tileLabel(index)}"
         data-plot="${index}" style="grid-column:${(index % 16) - 1};grid-row:${(index >> 4) - 4}">
         ${symbol}<small>${cellName(index)}</small></button>`;
+}
+
+function previewBuilding(index) {
+    if (tool === 'move') {
+        return item(moveFrom)?.b;
+    }
+    return tool.startsWith('b') ? Number(tool.slice(1)) : item(index)?.b;
+}
+
+function shadePair(building, index) {
+    return (building === pastureId && item(index)?.b === 2) ||
+        (building === 2 && item(index)?.b === pastureId);
 }
 
 function drawPlan(view) {
@@ -54,9 +72,13 @@ function drawPlan(view) {
             return;
         }
         const index = Number(target.dataset.plot);
-        const building = tool.startsWith('b') ? Number(tool.slice(1)) : item(index)?.b;
+        const building = previewBuilding(index);
         for (const plot of grid.children) {
             const distance = range(index, Number(plot.dataset.plot));
+            plot.classList.toggle(
+                'orchard',
+                distance === 1 && shadePair(building, Number(plot.dataset.plot)),
+            );
             plot.classList.toggle(
                 'covered',
                 [0, 1, 8].includes(building) &&
@@ -67,9 +89,12 @@ function drawPlan(view) {
         }
     };
     grid.onpointerleave = () => {
-        grid.querySelectorAll('.covered').forEach((plot) => plot.classList.remove('covered'));
+        grid.querySelectorAll('.covered, .orchard').forEach((plot) => plot.classList.remove('covered', 'orchard'));
     };
     return {
+        isOnRight(plot) {
+            return plot != null && plot % 16 >= 8;
+        },
         dispose() {
             grid.remove();
         },

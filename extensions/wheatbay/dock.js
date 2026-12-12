@@ -50,6 +50,13 @@ function cargoRow([id, count], now) {
     if (item.ready) {
         return line(name, notes.join(' · '), dockButton('collect', '工坊取货'));
     }
+    const batch = id === 6 ? nest(now) : null;
+    if (batch) {
+        const when = batch.ready ? '待收' : timeOfDay(batch.done, now) + ' 可收';
+        notes.push('鸡舍 ' + batch.eggs + ' 枚' + when);
+        const action = batch.ready ? dockButton('eggs', '收蛋') : btn('coopPanel', '去鸡舍');
+        return line(name, notes.join(' · '), action);
+    }
     if (item.recipe < 0) {
         return line(name, notes.join(' · '), rawSource(id));
     }
@@ -166,6 +173,10 @@ function dockAction(op) {
         notify('已发船　+' + shipment(now).coins + ' 金币');
     } else if (action === 'hold') {
         toggleHold(day, manifestTab);
+    } else if (action === 'eggs') {
+        if (!collectNest(now)) {
+            return;
+        }
     } else if (action === 'collect') {
         if (!collectReady(now)) {
             return;

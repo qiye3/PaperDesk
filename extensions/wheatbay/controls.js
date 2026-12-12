@@ -78,6 +78,13 @@ const quizModes = {
         back: 'gear',
         label: '回到工坊',
     },
+    coop: {
+        title: '鸡舍速算',
+        questions: coopQuestions,
+        retry: 'coopQuiz',
+        back: 'coopPanel',
+        label: '回到鸡舍',
+    },
     freight: {
         title: '码头速算',
         questions: freightQuestions,
@@ -172,12 +179,14 @@ function useAt(n) {
     }
     if (tool === 'hand' && !finished(item(n))) {
         selected = n;
-        openPanel('cell');
+        openPanel(item(n)?.b === pastureId ? 'coop' : 'cell');
         return;
     }
     batch([n]);
 }
 function batch(nodes) {
+    const moving = tool === 'move';
+    const settingYard = tool === 'b' + pastureId || (moving && item(moveFrom)?.b === pastureId);
     const nectarBefore = farm.nectar;
     const before = farm.stock.slice(),
         amount = farm.coins;
@@ -186,6 +195,10 @@ function batch(nodes) {
     for (const n of new Set(nodes)) {
         if (fieldAction(n)) {
             changed++;
+            // 一次搬迁只取第一个有效落点，防止拖过的后续地块触发采收。
+            if (settingYard || moving) {
+                break;
+            }
         }
     }
     if (!changed) {
@@ -203,8 +216,14 @@ function batch(nodes) {
         notify((farm.coins > amount ? '+' : '') + (farm.coins - amount) + ' 金币');
     }
     selected = -1;
+    if (settingYard) {
+        tool = 'hand';
+    }
     save();
     paintAll();
+    if (settingYard) {
+        openPanel('coop');
+    }
 }
 function select(t) {
     tool = t;
@@ -287,6 +306,13 @@ function handleAction(op) {
         hud();
         return;
     }
+    if (op === 'moveYard') {
+        moveFrom = pasture();
+        if (moveFrom != null) {
+            select('move');
+        }
+        return;
+    }
     if (op === 'move') {
         moveFrom = selected;
         select('move');
@@ -360,6 +386,7 @@ function stateKey() {
         today(farmNow()),
         light(farmNow()),
         productionState(farmNow()),
+        nest(farmNow())?.ready,
         ...Object.values(farm.cells).map((c) =>
             c.crop ? Math.floor(growth(c) * 8) : c.b === 2 && finished(c) ? 1 : 0,
         ),
@@ -412,7 +439,12 @@ function refreshWall() {
             }
             $('#side').scrollTop = scroll;
         }
-        if (ledger === 'gear' || ledger === 'coop') {
+        if (ledger === 'coop') {
+            document.querySelectorAll('[data-feed-minutes]').forEach((label) => {
+                label.textContent = timeOfDay(t + Number(label.dataset.feedMinutes) * MIN, t) + ' 收蛋';
+            });
+        }
+        if (ledger === 'gear') {
             const opening = nextOpening(t);
             if (opening && opening.start === t) {
                 document.querySelectorAll('[data-recipe-minutes]').forEach((label) => {

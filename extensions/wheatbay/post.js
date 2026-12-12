@@ -45,7 +45,7 @@ function collectPost(stamp) {
     track(parcels[kind][0] + ' · ' + rewardLabel(kind));
     save();
     paintAll();
-    openPanel('book');
+    openPanel(ledger === 'coop' ? 'coop' : 'book');
 }
 
 function postHTML() {
