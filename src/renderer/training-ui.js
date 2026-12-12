@@ -25,7 +25,7 @@ window.PaperdeskTrainingUI = (() => {
     }
 
     function create({getState, getExam, render, save, esc, btn, opts, toast, openModal,
-        beginExam, answerChanged, formula, closeModal, examNow,
+        beginExam, answerChanged, closeModal, examNow,
         isAnswered, sectionAllowed, folders, busy}) {
         function preferences(kind) {
             return {...defaults[kind], ...getState().settings.training?.[kind]};
@@ -258,13 +258,7 @@ window.PaperdeskTrainingUI = (() => {
             input.focus();
         }
 
-        function calculationStem(question) {
-            // 复用标准题干的块级公式，已知条件和待求式分行展示。
-            return question.stem.slice(1, -1).split(',\\quad ')
-                .map(expression => formula(expression, true)).join('');
-        }
-
-        return {home, start, configure, paperDialog, navigate, remind, advanceCalculation, bindCalculation, calculationStem};
+        return {home, start, configure, paperDialog, navigate, remind, advanceCalculation, bindCalculation};
     }
 
     return {create, summary};
