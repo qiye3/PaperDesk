@@ -1,0 +1,548 @@
+const $ = (q) => document.querySelector(q);
+const MIN = 60000,
+    all = Array.from({length: 192}, (_, n) => n);
+const cropNames = [
+    '胡萝卜',
+    '小麦',
+    '番茄',
+    '薰衣草',
+    '南瓜',
+    '向日葵',
+    '鸡蛋',
+    '蜂蜜',
+    '面粉',
+    '面包',
+    '番茄酱',
+    '香草蜜',
+    '南瓜派',
+    '苹果',
+];
+const minutes = [5, 25, 60, 120, 240, 480];
+const seedPrice = [1, 3, 7, 8, 12, 16],
+    value = [3, 6, 11, 16, 24, 33, 14, 25, 17, 59, 37, 58, 98, 12];
+const colors = [
+    '#ed7e33',
+    '#d9a132',
+    '#df5338',
+    '#8263b5',
+    '#df791c',
+    '#e6ab31',
+    '#d4ae86',
+    '#d9982d',
+    '#b29467',
+    '#b96932',
+    '#bf3624',
+    '#9c6896',
+    '#d6853a',
+    '#cf442b',
+];
+const structures = [
+    ['喷灌器', 55, '周围八格自动浇水，覆盖范围随位置变化。'],
+    ['蜂箱', 90, '两格以内的薰衣草与向日葵多收一份。收花时同时收蜜。'],
+    ['苹果树', 40, '每 3 小时结两颗苹果，成熟后保留。'],
+    ['小路', 0, '相邻小路会自动连接。'],
+    ['栅栏', 0, '沿相邻地块自动连接。'],
+    ['花丛', 0, '种一簇绣球花。'],
+    ['路灯', 12, '入夜自动亮灯。'],
+    ['木屋', 95, '增加一座带露台的海边小屋。'],
+    ['玻璃温室', 145, '持续供水，周围八格播种时生长期缩短 25%。'],
+];
+const crafts = [
+    ['风磨面粉', 8, [[1, 2]], 8],
+    [
+        '奶香面包',
+        9,
+        [
+            [8, 2],
+            [6, 1],
+        ],
+        18,
+    ],
+    ['慢熬番茄酱', 10, [[2, 2]], 12],
+    [
+        '薰衣草蜜',
+        11,
+        [
+            [3, 1],
+            [7, 1],
+        ],
+        30,
+    ],
+    [
+        '金秋南瓜派',
+        12,
+        [
+            [4, 1],
+            [8, 1],
+            [6, 1],
+        ],
+        40,
+    ],
+];
+const projects = [
+    [
+        '溪畔田垄',
+        85,
+        [
+            [0, 2],
+            [1, 3],
+        ],
+        '南岸新增八格耕地。',
+    ],
+    [
+        '海风烘焙坊',
+        120,
+        [
+            [8, 1],
+            [6, 1],
+        ],
+        '建造烘焙坊，开放面包和南瓜派。',
+    ],
+    [
+        '林间集市',
+        165,
+        [
+            [9, 1],
+            [10, 1],
+            [7, 1],
+        ],
+        '支起帆布摊位，所有直售价格提高 20%。',
+    ],
+    [
+        '丰收灯节',
+        220,
+        [
+            [12, 1],
+            [11, 1],
+            [13, 2],
+        ],
+        '挂起节庆彩旗与灯串，夜晚点亮海岸。',
+    ],
+];
+const sheets = [
+    [
+        '小满的早饭',
+        [
+            [0, 2],
+            [6, 1],
+        ],
+    ],
+    ['磨坊新粮', [[1, 4]]],
+    ['阿禾的香囊', [[3, 2]]],
+    [
+        '一筐夏天',
+        [
+            [2, 3],
+            [0, 1],
+        ],
+    ],
+    [
+        '秋收餐桌',
+        [
+            [4, 2],
+            [1, 1],
+        ],
+    ],
+    [
+        '夜班船餐',
+        [
+            [8, 1],
+            [6, 2],
+        ],
+    ],
+    [
+        '花店的礼物',
+        [
+            [5, 2],
+            [3, 1],
+        ],
+    ],
+    [
+        '港口杂货铺',
+        [
+            [10, 1],
+            [13, 1],
+        ],
+    ],
+    [
+        '远洋野餐',
+        [
+            [9, 1],
+            [11, 1],
+        ],
+    ],
+];
+const coords = (n) => [(n % 16) - 7.5, (n >> 4) - 5.5],
+    cellName = (n) => String.fromCharCode(65 + (n % 16)) + ((n >> 4) + 1);
+const bounds = [
+    '................',
+    '...ssssssssss...',
+    '..sggggggggggs..',
+    '.sggggggggggggs.',
+    '.sggggggggggggs.',
+    '.sggggggggggggs.',
+    '.sggggggggggggs.',
+    '.sggggggggggggs.',
+    '.sggggggggggggs.',
+    '..ssggggggggss..',
+    '....ssssssss....',
+    '................',
+];
+const tile = (n) => bounds[n >> 4]?.[n % 16],
+    range = (n, k) => Math.max(Math.abs((n % 16) - (k % 16)), Math.abs((n >> 4) - (k >> 4)));
+const fields = all.filter((n) => tile(n) === 'g' && n >> 4 >= 5 && n >> 4 <= 9);
+const canUse = (n) => fields.includes(n) && (n >> 4 < 9 || farm.level > 0);
+const farmNow = () => Date.now();
+const layout = () => {
+    const t = farmNow(),
+        cells = {};
+    const put = (id, list, age = 1) =>
+        list.forEach(
+            (n, i) =>
+                (cells[n] = {
+                    id,
+                    at: t - MIN * minutes[id] * (age + i * 0.015),
+                    time: MIN * minutes[id],
+                    crop: true,
+                }),
+        );
+    put(1, [82, 83, 84, 98, 99, 100, 114, 115, 116]);
+    put(0, [85, 86, 101, 102], 0.96);
+    put(2, [117, 118, 133, 134], 0.77);
+    put(3, [88, 89, 104, 105, 120, 121]);
+    put(4, [90, 91, 106, 107], 0.88);
+    put(5, [92, 93, 108, 109]);
+    for (const n of [87, 103, 119, 135, 136, 137, 138, 139]) {
+        cells[n] = {b: 3};
+    }
+    cells[122] = {b: 1};
+    cells[125] = {b: 2, at: t - 180 * MIN};
+    cells[132] = {b: 0};
+    return {
+        v: 1,
+        cells,
+        coins: 108,
+        level: 0,
+        stock: [1, 3, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+        jobs: [],
+        coop: t - 30 * MIN,
+        fert: 2,
+        orders: [0, 1, 2],
+        deliveries: 0,
+        history: {},
+        quiz: {},
+        last: 0,
+        fieldBook: [],
+        express: 0,
+        timber: 0,
+        mail: [],
+        claimed: [],
+        pinned: null,
+    };
+};
+let farm = layout();
+let sky,
+    tool = 'hand',
+    selected = -1,
+    ledger = '',
+    az = 0.23,
+    el = 0.785,
+    scale = 1,
+    center = [0, 0],
+    lens = null,
+    sharedGL = null,
+    drag = null,
+    quiet = false,
+    moveFrom = -1,
+    undo = [];
+
+const clockText = (t) =>
+    new Date(t).toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit', hour12: false});
+const dayText = (t) =>
+    new Date(t).toLocaleDateString('zh-CN', {month: 'long', day: 'numeric', weekday: 'short'});
+const light = (t) => {
+    const h = new Date(t).getHours();
+    return h < 6 || h >= 20 ? 'night' : h < 8 || h >= 17 ? 'gold' : 'day';
+};
+const timeText = (ms) => {
+    let m = Math.ceil(ms / MIN);
+    return ms <= 0
+        ? '已完成'
+        : ms < MIN
+          ? Math.ceil(ms / 1000) + ' 秒'
+          : m >= 60
+            ? Math.floor(m / 60) + ' 小时 ' + (m % 60 ? (m % 60) + ' 分' : '')
+            : m + ' 分';
+};
+const by = (n, b) => fields.some((k) => farm.cells[k]?.b === b && range(n, k) <= (b === 1 ? 2 : 1));
+const wet = (n) => by(n, 0) || by(n, 8);
+const item = (n) => farm.cells[n];
+const due = (c) => (c?.crop && c.at != null ? c.at + c.time : c?.b === 2 ? c.at + 180 * MIN : Infinity);
+const finished = (c) => due(c) <= farmNow();
+const growth = (c) =>
+    c?.at == null ? 0 : Math.max(0, Math.min(1, (farmNow() - c.at) / (c.time || 180 * MIN)));
+const today = (t) => {
+    const d = new Date(t);
+    return d.getFullYear() * 10000 + 100 * (d.getMonth() + 1) + d.getDate();
+};
+const price = (i) =>
+    Math.round(value[i] * (i === today(farmNow()) % 6 ? 1.45 : 1) * (farm.level >= 3 ? 1.2 : 1));
+const have = (need) => need.every(([i, q]) => farm.stock[i] >= q);
+function pay(need) {
+    need.forEach(([i, q]) => (farm.stock[i] -= q));
+}
+function save() {
+    sendToDesk('save', JSON.stringify(farm));
+}
+function track(s) {
+    farm.fieldBook.unshift([farmNow(), s]);
+    farm.fieldBook.length = Math.min(35, farm.fieldBook.length);
+}
+function remember() {
+    undo.push(JSON.stringify(farm));
+    if (undo.length > 24) {
+        undo.shift();
+    }
+}
+function syncWater() {
+    for (const [k, c] of Object.entries(farm.cells)) {
+        if (c.crop && c.at == null && wet(+k)) {
+            c.at = farmNow();
+        }
+    }
+}
+function gather(n) {
+    const c = item(n);
+    if (!finished(c)) {
+        return false;
+    }
+    if (c.b === 2) {
+        farm.stock[13] += 2;
+        c.at = farmNow();
+        return true;
+    }
+    const flower = (c.id === 5 || c.id === 3) && by(n, 1);
+    farm.stock[c.id] += 1 + Number(flower) + Number(c.rich || 0);
+    if (flower) {
+        farm.stock[7]++;
+    }
+    farm.history[n] = c.id;
+    if (c.id === 2 && (c.round || 0) < 2) {
+        farm.cells[n] = {
+            crop: true,
+            id: 2,
+            at: wet(n) ? farmNow() : null,
+            time: 30 * MIN,
+            round: (c.round || 0) + 1,
+        };
+    } else {
+        delete farm.cells[n];
+    }
+    return true;
+}
+function gainLabel(before) {
+    return farm.stock
+        .map((n, i) => (n > before[i] ? cropNames[i] + ' +' + (n - before[i]) : ''))
+        .filter(Boolean)
+        .join('　');
+}
+function water(n) {
+    const c = item(n);
+    if (c?.crop && c.at == null) {
+        c.at = farmNow();
+        return true;
+    }
+    return false;
+}
+function allowed(n) {
+    if (!canUse(n)) {
+        return false;
+    }
+    const c = item(n);
+    if (tool === 'hand') {
+        return true;
+    }
+    if (tool === 'water') {
+        return c?.crop && c.at == null;
+    }
+    if (tool === 'compost') {
+        return c?.crop && !finished(c) && !c.rich && farm.fert > 0;
+    }
+    if (tool === 'remove') {
+        return c != null;
+    }
+    if (tool === 'move') {
+        return !c && item(moveFrom)?.b != null;
+    }
+    if (tool.startsWith('s')) {
+        return !c && farm.coins >= seedPrice[+tool.slice(1)];
+    }
+    if (tool.startsWith('b')) {
+        return !c && farm.coins >= structures[+tool.slice(1)][1];
+    }
+    return false;
+}
+function fieldAction(n) {
+    if (!allowed(n)) {
+        return false;
+    }
+    if (tool === 'hand') {
+        return gather(n);
+    }
+    if (tool === 'water') {
+        return water(n);
+    }
+    if (tool === 'compost') {
+        item(n).rich = true;
+        farm.fert--;
+        return true;
+    }
+    if (tool === 'remove') {
+        const c = item(n);
+        if (c.b != null) {
+            farm.coins += Math.floor(structures[c.b][1] * 0.65);
+        }
+        delete farm.cells[n];
+        return true;
+    }
+    if (tool === 'move') {
+        farm.cells[n] = item(moveFrom);
+        delete farm.cells[moveFrom];
+        syncWater();
+        moveFrom = -1;
+        tool = 'hand';
+        return true;
+    }
+    if (tool.startsWith('s')) {
+        const i = +tool.slice(1),
+            rotate = farm.history[n] != null && farm.history[n] !== i;
+        farm.cells[n] = {
+            crop: true,
+            id: i,
+            at: wet(n) ? farmNow() : null,
+            time: minutes[i] * MIN * (rotate ? 0.85 : 1) * (by(n, 8) ? 0.75 : 1),
+            rotate,
+        };
+        farm.coins -= seedPrice[i];
+        return true;
+    }
+    if (tool.startsWith('b')) {
+        const b = +tool.slice(1);
+        farm.cells[n] = {b, at: farmNow()};
+        farm.coins -= structures[b][1];
+        if (b === 0 || b === 8) {
+            syncWater();
+        }
+        return true;
+    }
+}
+function takeOrder(k) {
+    const id = farm.orders[k],
+        [name, req] = sheets[id];
+    if (!have(req)) {
+        return false;
+    }
+    pay(req);
+    const coins = orderValue(req);
+    farm.coins += coins;
+    if (farm.express > 0) {
+        farm.express--;
+    }
+    if (farm.pinned === id) {
+        farm.pinned = null;
+    }
+    farm.deliveries++;
+    farm.fert += 1;
+    let j = (id + 3) % sheets.length;
+    while (farm.orders.includes(j)) {
+        j = (j + 1) % sheets.length;
+    }
+    farm.orders[k] = j;
+    track(name + ' · +' + coins + ' 枚金币');
+    return true;
+}
+function orderValue(requirements) {
+    const goods = requirements.reduce((total, [id, quantity]) => total + quantity * value[id], 0);
+    const normal = Math.ceil(goods * 1.65) + 4;
+    return farm.express ? Math.ceil(normal * 1.5) : normal;
+}
+// 锁定的委托只影响整批出售，玩家仍可以单卖一份。
+function surplus(id) {
+    const request = sheets[farm.pinned]?.[1].find(([product]) => product === id);
+    return Math.max(0, farm.stock[id] - (request?.[1] || 0));
+}
+function trade(code) {
+    const [cmd, arg] = code.split('/'),
+        i = +arg,
+        t = farmNow();
+    if (cmd === 'pin') {
+        farm.pinned = farm.pinned === i ? null : i;
+    } else if (cmd === 'sell' || cmd === 'all') {
+        const q = cmd === 'sell' ? 1 : surplus(i);
+        if (!q || farm.stock[i] < q) {
+            return;
+        }
+        farm.stock[i] -= q;
+        farm.coins += q * price(i);
+    } else if (cmd === 'order') {
+        if (!takeOrder(i)) {
+            return;
+        }
+    } else if (cmd === 'job') {
+        const [name, out, need, length] = crafts[i];
+        if (farm.jobs.length >= 2 || !have(need) || ([1, 4].includes(i) && farm.level < 2)) {
+            return;
+        }
+        pay(need);
+        farm.jobs.push({i, done: t + length * MIN});
+    } else if (cmd === 'collect') {
+        const job = farm.jobs[i];
+        if (!job || job.done > t) {
+            return;
+        }
+        farm.stock[crafts[job.i][1]]++;
+        farm.jobs.splice(i, 1);
+    } else if (cmd === 'coop') {
+        if (farm.coop && t >= farm.coop + 30 * MIN) {
+            farm.stock[6] += 2;
+            farm.coop = 0;
+        } else if (!farm.coop && farm.stock[1] > 0) {
+            farm.stock[1]--;
+            farm.coop = t;
+        } else {
+            return;
+        }
+    } else if (cmd === 'project') {
+        const p = projects[farm.level];
+        if (!p || farm.coins < projectCost(p) || !have(p[2])) {
+            return;
+        }
+        farm.level++;
+        pay(p[2]);
+        farm.coins -= projectCost(p);
+        if (farm.timber) {
+            farm.timber--;
+        }
+        track(p[0] + '落成');
+        if (farm.level === projects.length && farm.timber) {
+            farm.coins += 40 * farm.timber;
+            track('剩余建材折现 · +' + 40 * farm.timber + ' 枚金币');
+            farm.timber = 0;
+        }
+    } else if (cmd === 'relief') {
+        if (farm.coins > 0) {
+            return;
+        }
+        farm.coins = 1;
+    } else {
+        return;
+    }
+    undo = [];
+    save();
+    if (['project', 'coop'].includes(cmd)) {
+        paintAll();
+    } else {
+        hud();
+    }
+    openPanel(ledger);
+}

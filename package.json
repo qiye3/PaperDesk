@@ -1,6 +1,6 @@
 {
   "name": "paperdesk",
-  "version": "4.10.0",
+  "version": "4.11.0",
   "private": true,
   "description": "Offline personal math and written exam desktop application",
   "main": "src/main/main.cjs",
@@ -11,9 +11,10 @@
     "build:mac": "electron-builder --mac dmg --arm64",
     "build:mac:intel": "electron-builder --mac dmg --x64",
     "build:code-editor": "node scripts/build-code-editor.cjs",
-    "prestart": "npm run build:code-editor",
-    "prebuild:mac": "npm run build:code-editor",
-    "prebuild:mac:intel": "npm run build:code-editor"
+    "build:wheatbay": "node scripts/build-wheatbay.cjs",
+    "prestart": "npm run build:code-editor && npm run build:wheatbay",
+    "prebuild:mac": "npm run build:code-editor && npm run build:wheatbay",
+    "prebuild:mac:intel": "npm run build:code-editor && npm run build:wheatbay"
   },
   "engines": {
     "node": ">=22.13.0"

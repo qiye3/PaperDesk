@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+    <meta charset="utf-8" /><title>麦穗湾 · 群岛来信</title
+    ><meta name="viewport" content="width=device-width,initial-scale=1" />
+
+    <meta
+        http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; object-src 'none'; form-action 'none'; base-uri 'none'"
+    />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="plan.css" />
+    <body>
+        <div id="land"></div>
+        <div id="top"></div>
+        <div id="signature"><small>群岛来信</small><b>麦穗湾</b></div>
+        <div id="batch"></div>
+        <nav class="chip" id="bar"></nav>
+        <div class="chip" id="corner"></div>
+        <aside hidden id="side"></aside>
+        <div id="hover" hidden></div>
+        <div id="toast" hidden></div>
+        <dialog id="planting">
+            <p></p>
+            <button data-cancel>取消</button> <button class="positive" data-confirm>确认播种</button>
+        </dialog>
+        <script src="three.min.js"></script>
+        <script src="farm.js"></script>
+        <script src="ui.js"></script>
+        <script src="plan.js"></script>
+        <script src="scene.js"></script>
+        <script src="controls.js"></script>
+        <script src="post.js"></script>
+    </body>
+</html>

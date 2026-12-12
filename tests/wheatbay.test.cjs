@@ -1,0 +1,79 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const test = require('node:test');
+const {letters} = require('../src/renderer/wheatbay-host.js');
+const {localDate} = require('../src/shared/daily-question.js');
+
+test('交卷奖励按本地日期和训练类型去重，不计旧记录、空卷、草稿或待补交', () => {
+    const since = new Date(2026, 11, 12, 9).getTime();
+    const example = {
+        start: since + 1000, finishTime: new Date(since + 3000).toISOString(),
+        stage: 'done', training: {kind: 'calc'}, answers: ['1'],
+    };
+    const attempts = [
+        example, {...example}, {...example, training: {kind: 'rush'}},
+        {...example, training: null, paperId: 'p', answers: [''], attachments: [['file']]},
+        {...example, training: null, answers: [' '], drafts: ['1']},
+        {...example, training: null, stage: 'upload'},
+        {...example, training: null, start: since - 1},
+        {...example, training: null, finishTime: new Date(2026, 11, 13, 0, 1).toISOString()},
+    ];
+    assert.deepEqual(letters(attempts, since, localDate), [
+        '2026-12-12/calc', '2026-12-12/rush', '2026-12-12/mock', '2026-12-13/practice',
+    ]);
+});
+
+function simulation() {
+    let now = Date.now();
+    const context = vm.createContext({
+        Date: class extends Date {
+            static now() {
+                return now;
+            }
+        },
+        window: {addEventListener() {}, parent: {postMessage() {}}},
+        hud() {}, paintAll() {}, openPanel() {},
+    });
+    const run = code => vm.runInContext(code, context);
+    for (const file of ['farm.js', 'post.js']) {
+        run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
+    }
+    return {run, wait(minutes) {now += minutes * 60000;}};
+}
+
+test('真实时间只推进已浇水的田块，堆肥和轮作独立结算', () => {
+    const {run, wait} = simulation();
+    run("gather(82); gather(83); tool = 's0'; fieldAction(82); fieldAction(83); water(82)");
+    run("tool = 'compost'; fieldAction(82)");
+    wait(4);
+    assert.equal(run('finished(item(82))'), false);
+    wait(0.25);
+    assert.equal(run('finished(item(82))'), true);
+    wait(1440);
+    assert.equal(run('finished(item(83))'), false);
+    assert.equal(run('gather(82); farm.stock[0]'), 3);
+    assert.equal(run('gather(82)'), false);
+});
+
+test('留货保护整单，限时抢分奖励只能在交付成功时消耗一次', () => {
+    const {run} = simulation();
+    run("farm.mail.push('2026-12-12/rush'); collectPost(farm.mail[0]); collectPost(farm.mail[0])");
+    assert.equal(run('takeOrder(1)'), false);
+    assert.equal(run('farm.express'), 1);
+    assert.equal(run('farm.pinned = 1; farm.stock[1] = 7; surplus(1)'), 3);
+    assert.equal(run('takeOrder(1); farm.coins'), 108 + 66);
+    assert.equal(run('farm.express'), 0);
+    assert.equal(run('farm.pinned'), null);
+});
+
+test('模拟考试建材抵扣一次，满级后可折现', () => {
+    const {run} = simulation();
+    run("farm.mail.push('2026-12-12/mock'); collectPost(farm.mail[0]); farm.stock[0] = 2; trade('project')");
+    assert.equal(run('farm.coins'), 108 - 45);
+    assert.equal(run('farm.timber'), 0);
+    assert.equal(run('canUse(148)'), true);
+    run("farm.level = projects.length; farm.mail.push('2026-12-13/mock'); collectPost(farm.mail[1])");
+    assert.equal(run('farm.coins'), 108 - 45 + 40);
+});

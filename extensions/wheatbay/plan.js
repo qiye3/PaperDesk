@@ -1,0 +1,118 @@
+// 平面图和三维场景共用同一块田，适合精确布置设施，也可在无 WebGL 时操作。
+const buildingMarks = ['💦', '🐝', '🌳', '·', '╫', '🌸', '🏮', '🏡', '🌱'];
+let flat = false;
+let supports3D = true;
+
+function tileLabel(index) {
+    const cell = item(index);
+    if (!canUse(index)) {
+        return '未开垦';
+    }
+    if (!cell) {
+        return '空地';
+    }
+    if (cell.crop) {
+        const remaining = cell.at == null ? '待浇水' : timeText(due(cell) - farmNow());
+        return cropNames[cell.id] + ' · ' + (finished(cell) ? '可收获' : remaining);
+    }
+    return structures[cell.b][0] + (finished(cell) ? ' · 可收获' : '');
+}
+
+function planTile(index) {
+    const cell = item(index);
+    const classes = ['plot'];
+    let symbol = '';
+    if (!canUse(index)) {
+        classes.push('uncleared');
+    } else if (cell?.crop) {
+        symbol = ico(cell.id);
+        classes.push(cell.at == null ? 'dry' : 'growing');
+    } else if (cell) {
+        symbol = buildingMarks[cell.b];
+        classes.push('built');
+    }
+    if (finished(cell)) {
+        classes.push('ripe');
+    }
+    return `<button class="${classes.join(' ')}" title="${cellName(index)} · ${tileLabel(index)}"
+        data-plot="${index}" style="grid-column:${(index % 16) - 1};grid-row:${(index >> 4) - 4}">
+        ${symbol}<small>${cellName(index)}</small></button>`;
+}
+
+function drawPlan(view) {
+    view.innerHTML = '<div id="plan">' + fields.map(planTile).join('') + '</div>';
+    const grid = $('#plan');
+    grid.onclick = (event) => {
+        const target = event.target.closest('[data-plot]');
+        if (target) {
+            useAt(Number(target.dataset.plot));
+        }
+    };
+    grid.onpointerover = (event) => {
+        const target = event.target.closest('[data-plot]');
+        if (!target) {
+            return;
+        }
+        const index = Number(target.dataset.plot);
+        const building = tool.startsWith('b') ? Number(tool.slice(1)) : item(index)?.b;
+        for (const plot of grid.children) {
+            const distance = range(index, Number(plot.dataset.plot));
+            plot.classList.toggle(
+                'covered',
+                [0, 1, 8].includes(building) &&
+                    distance > 0 &&
+                    distance <= (building === 1 ? 2 : 1) &&
+                    canUse(Number(plot.dataset.plot)),
+            );
+        }
+    };
+    grid.onpointerleave = () => {
+        grid.querySelectorAll('.covered').forEach((plot) => plot.classList.remove('covered'));
+    };
+    return {
+        dispose() {
+            grid.remove();
+        },
+    };
+}
+
+function switchPlan() {
+    closePanel();
+    lens?.dispose();
+    lens = null;
+    flat = !flat;
+    paintAll();
+}
+
+function sceneTools() {
+    if (flat) {
+        return supports3D ? btn('plan', '回到岛上') : '';
+    }
+    return (
+        btn('zoomout', '−') +
+        btn('fit', '⌖') +
+        btn('zoomin', '＋') +
+        btn('plan', '田垄图') +
+        btn('photo', '相机') +
+        btn('full', '观景')
+    );
+}
+
+function confirmPlanting() {
+    const cost = seedPrice[Number(tool.slice(1))];
+    const plots = fields.filter(allowed);
+    const count = Math.min(plots.length, Math.floor(farm.coins / cost));
+    if (!count) {
+        notify('没有可播种的空地或金币不足');
+        return;
+    }
+    const dialog = $('#planting');
+    dialog.querySelector('p').textContent =
+        `在 ${count} 格空地播种${title(tool)}，花费 ${count * cost} 枚金币？`;
+    dialog.querySelector('[data-confirm]').onclick = () => {
+        dialog.close();
+        batch(plots);
+    };
+    dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
+    dialog.showModal();
+}

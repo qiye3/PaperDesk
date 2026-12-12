@@ -1,0 +1,396 @@
+* {
+    box-sizing: border-box;
+}
+body {
+    font:
+        14px system-ui,
+        -apple-system,
+        'PingFang SC',
+        sans-serif;
+    user-select: none;
+    margin: 0;
+    overflow: hidden;
+    color: #293f37;
+    background: #8bc7cc;
+}
+#land,
+#land canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+}
+button,
+a {
+    font: inherit;
+    font-weight: 550;
+    color: inherit;
+    border: none;
+    background: none;
+    cursor: pointer;
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 12px;
+    border-radius: 12px;
+    transition:
+        background 0.14s,
+        transform 0.14s;
+    text-decoration: none;
+}
+button:hover:not(:disabled),
+a:hover {
+    background: #e9ebdc;
+}
+button:active:not(:disabled) {
+    transform: translateY(1px);
+}
+button:disabled {
+    opacity: 0.44;
+    cursor: default;
+}
+.chip,
+#side {
+    background: #fffdf2f7;
+    border: 1px solid #fffdf5;
+    border-radius: 19px;
+    box-shadow:
+        0 6px 26px #142f3d28,
+        0 2px 2px #63483119;
+    backdrop-filter: blur(16px);
+}
+.chip,
+.num,
+.actions,
+header,
+.line,
+#top,
+#corner,
+#bar {
+    display: flex;
+    align-items: center;
+}
+.chip {
+    padding: 5px;
+}
+.num {
+    display: inline-flex;
+    gap: 3px;
+    white-space: nowrap;
+    font-weight: 650;
+    font-size: 14px;
+}
+.num svg {
+    width: 23px;
+    height: 23px;
+    vertical-align: middle;
+}
+#top {
+    position: absolute;
+    top: 22px;
+    left: 24px;
+    right: 24px;
+    justify-content: space-between;
+    pointer-events: none;
+}
+#top > * {
+    pointer-events: auto;
+}
+.timeChip {
+    padding-right: 16px;
+    gap: 10px;
+}
+.timeChip b {
+    font-size: 17px;
+    font-variant-numeric: tabular-nums;
+}
+.timeChip button span {
+    font-weight: 450;
+    font-size: 13px;
+    color: #62776e;
+}
+.timeChip button {
+    padding: 4px 5px;
+}
+.menu button {
+    padding: 8px 12px;
+    position: relative;
+}
+.menu button svg {
+    width: 24px;
+    height: 24px;
+}
+.dot:after {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 99px;
+    background: #e4923d;
+    position: absolute;
+    top: 4px;
+    right: 4px;
+}
+i {
+    height: 22px;
+    width: 1px;
+    background: #243d3726;
+    margin: 0 4px;
+}
+#bar {
+    position: absolute;
+    bottom: 23px;
+    left: 50%;
+    transform: translateX(-50%);
+    gap: 4px;
+    padding: 7px;
+}
+#bar button {
+    padding: 6px 10px;
+    min-width: 61px;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 12px;
+    position: relative;
+    white-space: nowrap;
+}
+#bar button.undo {
+    min-width: 38px;
+    font-size: 24px;
+}
+#bar button em {
+    position: absolute;
+    right: 4px;
+    top: 0;
+    font-style: normal;
+    background: #744e2f;
+    color: white;
+    border-radius: 22px;
+    padding: 0 4px;
+    font-size: 11px;
+}
+#bar button.picked,
+button.positive,
+#list a {
+    background: #265e4c;
+    color: white;
+}
+button.positive:hover:not(:disabled),
+#list a:hover {
+    background: #377059;
+}
+#batch {
+    position: absolute;
+    bottom: 112px;
+    left: 50%;
+    transform: translateX(-50%);
+}
+#batch button {
+    box-shadow: 0 4px 17px #102f4266;
+    border: 1px solid #ffffff82;
+    padding: 10px 18px;
+    border-radius: 25px;
+}
+#corner {
+    position: absolute;
+    bottom: 25px;
+    right: 23px;
+    font-size: 13px;
+}
+#corner button {
+    padding: 8px;
+}
+#signature {
+    pointer-events: none;
+    position: absolute;
+    bottom: 29px;
+    left: 32px;
+    color: #fff9eb;
+    letter-spacing: 3px;
+    text-shadow: 0 2px 15px #16374777;
+}
+#signature b {
+    font:
+        700 35px 'Songti SC',
+        serif;
+    display: block;
+}
+#signature small {
+    font-size: 11px;
+    letter-spacing: 5px;
+}
+#side {
+    position: absolute;
+    right: 22px;
+    top: 88px;
+    bottom: 105px;
+    width: min(408px, 92vw);
+    max-height: 750px;
+    overflow: auto;
+    padding: 0 20px 22px;
+}
+header {
+    justify-content: space-between;
+    font-size: 18px;
+    position: sticky;
+    top: 0;
+    background: #fffdf2;
+    z-index: 2;
+    padding: 12px 0 8px;
+}
+header button {
+    font-size: 25px;
+    padding: 3px 10px;
+}
+#list .line {
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 0;
+    border-top: 1px solid #2e483b1c;
+}
+#list .line b {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    line-height: 1.6;
+}
+#list .line b svg {
+    width: 27px;
+}
+#list small,
+details {
+    font-size: 13px;
+    line-height: 1.7;
+    color: #616d66;
+}
+#list small {
+    display: block;
+    margin-top: 6px;
+}
+#list button:not(.positive) {
+    background: #e9ecdc;
+}
+#list button:not(.positive):hover {
+    background: #d6dec8;
+}
+.actions {
+    gap: 6px;
+    flex-shrink: 0;
+}
+#list .actions button {
+    font-size: 13px;
+    padding: 9px 10px;
+}
+#list .num {
+    margin-right: 5px;
+}
+.low {
+    color: #b34f39;
+}
+h3 {
+    font-size: 15px;
+}
+p {
+    font-size: 13px;
+    line-height: 1.7;
+    color: #526659;
+}
+details {
+    margin: 16px 0;
+}
+summary {
+    cursor: pointer;
+}
+.seedgrid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+.seedCard {
+    flex-direction: column;
+    padding: 14px;
+}
+.seedCard > svg {
+    width: 48px;
+    height: 48px;
+}
+.banner {
+    background: #f6e8bd;
+    padding: 12px;
+    border-radius: 12px;
+    margin-bottom: 14px;
+}
+#hover,
+#toast {
+    position: absolute;
+    z-index: 7;
+    background: #163f34e8;
+    color: white;
+    padding: 9px 14px;
+    border-radius: 12px;
+    pointer-events: none;
+    font-size: 13px;
+}
+#toast {
+    top: 90px;
+    left: 50%;
+    transform: translateX(-50%);
+}
+#answer input {
+    font-size: 20px;
+    width: 62%;
+    border: 1px solid #638168;
+    border-radius: 10px;
+    padding: 8px;
+}
+[hidden],
+.quiet > :not(#land) {
+    display: none !important;
+}
+@media (max-width: 1060px) {
+    #corner {
+        right: 15px;
+        bottom: 128px;
+        flex-direction: column;
+    }
+    #side {
+        right: 12px;
+    }
+    #top {
+        left: 12px;
+        right: 12px;
+    }
+    .menu button {
+        padding: 9px;
+    }
+    .timeChip button span {
+        display: none;
+    }
+}
+@media (max-width: 760px) {
+    #signature {
+        display: none;
+    }
+    .menu button {
+        font-size: 0;
+        gap: 0;
+        padding: 6px;
+    }
+    .timeChip {
+        gap: 2px;
+    }
+    .timeChip button svg {
+        display: none;
+    }
+    #bar {
+        gap: 0;
+    }
+    #bar button {
+        min-width: 41px;
+        padding: 6px;
+    }
+    .chip {
+        padding: 3px;
+    }
+}

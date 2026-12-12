@@ -5,3 +5,5 @@ dist/
 
 __pycache__/
 *.pyc
+
+src/renderer/vendor/wheatbay.html

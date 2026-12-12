@@ -1,0 +1,356 @@
+let drill = null;
+function practice() {
+    const day = today(farmNow());
+    if (drill) {
+        const trial = drill.questions[drill.step];
+        return `<div class="banner">速算　${drill.step + 1} / 3　·　<span id="remaining">${Math.max(0, Math.ceil((drill.deadline - farmNow()) / 1000))}</span> 秒</div><h3>${trial[0]}</h3><div id="answer"><input name="num" type="number" aria-label="答案" required autocomplete="off"><button data-op="answer" class="positive">提交</button></div>`;
+    }
+    return (
+        `<h3>田间速算</h3>${line('45 秒 · 三道题', farm.quiz[day] ? '今天已领过堆肥' : '全对可得一份堆肥', btn('begin', '开练', 'positive'))}` +
+        studyHTML()
+    );
+}
+function orderProblem() {
+    const order = farm.pinned ?? farm.orders[0];
+    const [title, goods] = sheets[order];
+    const direct = goods.reduce((total, [id, qty]) => total + price(id) * qty, 0);
+    const components = goods.map(([id, qty]) => `${qty} × ${price(id)}`);
+    const labels = goods.map(([id, qty]) => `${cropNames[id]} ${qty} 份，每份 ${price(id)}`);
+    const offer = orderValue(goods);
+    return [
+        `「${title}」出价 ${offer}。直售${labels.join('，')}。接单与直售相差多少金币？`,
+        Math.abs(offer - direct),
+        `|${offer} − (${components.join(' + ')})|`,
+    ];
+}
+
+function startQuiz() {
+    const chosen = item(selected);
+    const crop = chosen?.crop ? chosen.id : today(farmNow()) % minutes.length;
+    const quantity = 4 + Math.floor(Math.random() * 8);
+    const seed = seedPrice[crop];
+    const sale = price(crop);
+    const extra = Math.min(farm.fert, quantity);
+    const harvest = quantity + extra;
+    const name = cropNames[crop];
+    drill = {
+        step: 0,
+        responses: [],
+        deadline: farmNow() + 45000,
+        questions: [
+            [
+                `${name}种子每格 ${seed} 枚。播种 ${quantity} 格，共花多少金币？`,
+                seed * quantity,
+                `${seed} × ${quantity}`,
+            ],
+            [
+                `${quantity} 格${name}每格收一份，另有 ${extra} 格各增收一份。每份卖 ${sale} 枚，销售额是多少？`,
+                harvest * sale,
+                `(${quantity} + ${extra}) × ${sale}`,
+            ],
+            orderProblem(),
+        ],
+    };
+    openPanel('book');
+    $('#answer input').focus();
+}
+
+function endQuiz() {
+    const day = today(farmNow());
+    const correct = drill.questions.filter(([, answer], index) => drill.responses[index] === answer).length;
+    const earned = correct === drill.questions.length && !farm.quiz[day];
+    if (earned) {
+        farm.fert++;
+        farm.quiz[day] = true;
+        undo = [];
+        track('田间速算 · 堆肥 +1');
+        save();
+        hud();
+    }
+    const review = drill.questions
+        .map(([question, answer, formula], index) => {
+            const response = drill.responses[index];
+            const feedback = response === undefined ? '未作答' : '你的答案 ' + response;
+            const note = response === answer ? '✓' : `<span class="low">${feedback}</span>`;
+            return line(formula + ' = ' + answer, question, note);
+        })
+        .join('');
+    drill = null;
+    if (ledger === 'book') {
+        const score = correct + ' / 3' + (earned ? '　堆肥 +1' : '');
+        $('#list').innerHTML =
+            '<h2>' +
+            score +
+            '</h2>' +
+            review +
+            btn('begin', '再来一次') +
+            ' ' +
+            btn('orders', '看看委托') +
+            (farm.fert ? btn('compost', '去施肥', 'positive') : '');
+    }
+}
+
+// 在隔离页面中由按键和按钮直接判题，无需浏览器表单提交权限。
+function submitAnswer() {
+    const input = $('#answer input');
+    if (!drill || !input?.reportValidity()) {
+        return;
+    }
+    if (farmNow() >= drill.deadline) {
+        endQuiz();
+        return;
+    }
+    drill.responses.push(input.valueAsNumber);
+    drill.step++;
+    if (drill.step === drill.questions.length) {
+        endQuiz();
+        return;
+    }
+    openPanel('book');
+    $('#answer input').focus();
+}
+function useAt(n) {
+    if (!fields.includes(n)) {
+        return;
+    }
+    if (!canUse(n)) {
+        selected = n;
+        openPanel('cell');
+        return;
+    }
+    if (tool === 'hand' && !finished(item(n))) {
+        selected = n;
+        openPanel('cell');
+        return;
+    }
+    batch([n]);
+}
+function batch(nodes) {
+    const before = farm.stock.slice(),
+        amount = farm.coins;
+    remember();
+    let changed = 0;
+    for (const n of new Set(nodes)) {
+        if (fieldAction(n)) {
+            changed++;
+        }
+    }
+    if (!changed) {
+        undo.pop();
+        return;
+    }
+    const msg = gainLabel(before);
+    if (msg) {
+        notify(msg);
+        track(msg);
+    } else if (farm.coins !== amount) {
+        notify((farm.coins > amount ? '+' : '') + (farm.coins - amount) + ' 金币');
+    }
+    selected = -1;
+    save();
+    paintAll();
+}
+function select(t) {
+    tool = t;
+    closePanel();
+    focusClear();
+    hud();
+}
+function focusClear() {
+    $('#hover').hidden = true;
+}
+function handleAction(op) {
+    if (!op) {
+        return;
+    }
+    if (op === 'answer') {
+        submitAnswer();
+        return;
+    }
+    if (op === 'close') {
+        closePanel();
+        return;
+    }
+    if (op === 'plan') {
+        switchPlan();
+        return;
+    }
+    if (op.startsWith('desk/')) {
+        sendToDesk(op.slice(5));
+        return;
+    }
+    if (op.startsWith('claim/')) {
+        collectPost(op.slice(6));
+        return;
+    }
+    if (['book', 'seed', 'build', 'farm', 'market', 'gear', 'orders', 'info', 'coopPanel'].includes(op)) {
+        openPanel(op === 'coopPanel' ? 'coop' : op);
+        return;
+    }
+    if (op === 'study') {
+        openPanel('book');
+        return;
+    }
+    if (op === 'begin') {
+        startQuiz();
+        return;
+    }
+    if (op === 'undo') {
+        if (undo.length) {
+            farm = JSON.parse(undo.pop());
+            select('hand');
+            save();
+            paintAll();
+        }
+        return;
+    }
+    if (op === 'sowall') {
+        closePanel();
+        confirmPlanting();
+        return;
+    }
+    if (op === 'waterall' || op === 'harvestall') {
+        const prev = tool;
+        closePanel();
+        tool = op === 'waterall' ? 'water' : 'hand';
+        batch(fields.filter((n) => allowed(n) && (tool !== 'hand' || finished(item(n)))));
+        tool = prev;
+        hud();
+        return;
+    }
+    if (op === 'move') {
+        moveFrom = selected;
+        select('move');
+        return;
+    }
+    if (['one', 'onewater', 'addfert'].includes(op)) {
+        const n = selected;
+        select(op === 'one' ? 'hand' : op === 'onewater' ? 'water' : 'compost');
+        batch([n]);
+        select('hand');
+        return;
+    }
+    if (op === 'photo') {
+        lens.snap();
+        return;
+    }
+    if (op === 'full') {
+        quiet = !quiet;
+        document.body.classList.toggle('quiet', quiet);
+        closePanel();
+        return;
+    }
+    if (op === 'zoomout' || op === 'zoomin') {
+        lens.zoom(op === 'zoomin' ? 1.18 : 0.84);
+        return;
+    }
+    if (op === 'fit') {
+        lens.reset();
+        return;
+    }
+    if (['hand', 'water', 'remove', 'compost'].includes(op) || /^[sb]\d+$/.test(op)) {
+        select(op);
+        return;
+    }
+    trade(op);
+}
+document.onclick = (e) => {
+    const b = e.target.closest('button[data-op]');
+    if (b) {
+        handleAction(b.dataset.op);
+    }
+};
+document.onkeydown = (e) => {
+    if (e.key === 'Enter' && !e.isComposing && e.target.matches('#answer input')) {
+        e.preventDefault();
+        submitAnswer();
+        return;
+    }
+    if ($('#planting').open) {
+        return;
+    }
+    if (e.key === 'Escape') {
+        if (quiet) {
+            handleAction('full');
+        } else if (ledger) {
+            closePanel();
+        } else {
+            select('hand');
+        }
+    }
+    if (e.target.tagName === 'INPUT') {
+        return;
+    }
+    if (!drill && (e.metaKey || e.ctrlKey) && e.key === 'z') {
+        e.preventDefault();
+        handleAction('undo');
+    }
+};
+function stateKey() {
+    return [
+        new Date(farmNow()).getMonth(),
+        light(farmNow()),
+        ...Object.values(farm.cells).map((c) =>
+            c.crop ? Math.floor(growth(c) * 8) : c.b === 2 && finished(c) ? 1 : 0,
+        ),
+    ].join('-');
+}
+let previous = '';
+function paintAll() {
+    sky = light(farmNow());
+    previous = stateKey();
+    lens?.dispose(true);
+    lens = flat ? drawPlan($('#land')) : model($('#land'));
+    hud();
+}
+function refreshWall() {
+    const t = farmNow();
+    if (document.hidden) {
+        return;
+    }
+    if (drill && t >= drill.deadline) {
+        endQuiz();
+    }
+    if ($('#remaining') && drill) {
+        $('#remaining').textContent = Math.ceil((drill.deadline - t) / 1000);
+    }
+    if (!drag && previous !== stateKey()) {
+        paintAll();
+    }
+    if (
+        (ledger === 'market' || (ledger === 'book' && !drill)) &&
+        $('#list')?.dataset.day !== String(today(t))
+    ) {
+        openPanel(ledger);
+    }
+    if ($('#wall')) {
+        $('#wall').textContent = clockText(t);
+    }
+    if (farm.last !== Math.floor(t / MIN)) {
+        farm.last = Math.floor(t / MIN);
+        hud();
+    }
+    if (!ledger) {
+        return;
+    }
+    document.querySelectorAll('[data-due]').forEach((n) => {
+        if (+n.dataset.due <= t && n.textContent !== '已完成') {
+            openPanel(ledger);
+            hud();
+        } else {
+            n.textContent = timeText(+n.dataset.due - t);
+        }
+    });
+}
+function init() {
+    const testContext = document.createElement('canvas').getContext('webgl2');
+    supports3D = Boolean(testContext);
+    testContext?.getExtension('WEBGL_lose_context')?.loseContext();
+    flat = !supports3D;
+    save();
+    paintAll();
+    window.addEventListener('pagehide', () => lens?.dispose(), {once: true});
+    setInterval(refreshWall, 1000);
+    document.addEventListener('visibilitychange', refreshWall);
+    window.addEventListener('pageshow', refreshWall);
+}

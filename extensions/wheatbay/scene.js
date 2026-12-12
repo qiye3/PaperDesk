@@ -1,0 +1,1207 @@
+let terrain;
+function model(view) {
+    const T = THREE,
+        world = new T.Scene(),
+        cam = new T.OrthographicCamera(-10, 10, 8, -8, 0.1, 130);
+    const gl = (sharedGL ??= new T.WebGLRenderer({
+        antialias: true,
+        alpha: false,
+        preserveDrawingBuffer: false,
+    }));
+    gl.shadowMap.enabled = true;
+    gl.shadowMap.type = T.PCFSoftShadowMap;
+    gl.setPixelRatio(Math.min(devicePixelRatio, 1.65));
+    view.prepend(gl.domElement);
+    const night = sky === 'night',
+        sunset = sky === 'gold';
+    const color = (c) => new T.Color(c),
+        pi = Math.PI;
+    world.background = color(night ? 0x152e57 : sunset ? 0xf5b993 : 0xa1deda);
+    world.fog = new T.FogExp2(world.background, 0.014);
+    const sun = new T.DirectionalLight(
+        night ? 0xb5ddff : sunset ? 0xffc58c : 0xffefd9,
+        night ? 1.48 : sunset ? 3.0 : 2.28,
+    );
+    const ambient = new T.HemisphereLight(
+        night ? 0xd4dcff : sunset ? 0xffdfd6 : 0xfff7ec,
+        night ? 0x785484 : sunset ? 0xb27778 : 0xa7c2c4,
+        night ? 1.52 : sunset ? 1.54 : 1.57,
+    );
+    sun.position.set(sunset ? -12 : -7, sunset ? 7 : 14, 6);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1536, 1536);
+    Object.assign(sun.shadow.camera, {left: -11, right: 11, top: 11, bottom: -11, near: 0.5, far: 43});
+    sun.shadow.normalBias = 0.018;
+    sun.shadow.bias = -0.0003;
+    world.add(ambient, sun);
+    const skyFill = new T.DirectionalLight(night ? 0x7099ef : 0xfff8de, night ? 0.38 : 0.46);
+    skyFill.position.set(6, 6, -9);
+    world.add(skyFill);
+    let seed = 98343;
+    function rnd() {
+        seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+        return seed / 4294967296;
+    }
+    const chooseOne = (list) => list[Math.floor(rnd() * list.length)];
+    const geos = {
+        box: new T.BoxGeometry(),
+        rock: new T.DodecahedronGeometry(1, 0),
+        round: new T.IcosahedronGeometry(1, 1),
+        tube: new T.CylinderGeometry(1, 1, 1, 12),
+        cone: new T.CylinderGeometry(0.01, 1, 1, 9),
+        pot: new T.CylinderGeometry(0.75, 1, 1, 12),
+        tri: new T.CylinderGeometry(1, 1, 1, 3),
+    };
+    const mat = new T.MeshStandardMaterial({roughness: 1, flatShading: true}),
+        lit = new T.MeshBasicMaterial();
+    const groups = new Map(),
+        clock = [],
+        targets = [];
+    let frame = new T.Matrix4(),
+        tag = -1;
+    const vector = (x, y, z) => new T.Vector3(x, y, z);
+    const matrix = (x, y, z, rx, ry, rz, w, h, d) =>
+        new T.Matrix4().compose(
+            vector(x, y, z),
+            new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz, 'YXZ')),
+            vector(w, h, d),
+        );
+    function local(x, y, z, rot, s, fn) {
+        const prior = frame;
+        frame = frame.clone().multiply(matrix(x, y, z, 0, rot, 0, s, s, s));
+        fn();
+        frame = prior;
+    }
+    function shape(type, x, y, z, w, h, d, c, rx = 0, ry = 0, rz = 0, bright = false) {
+        const k = type + (bright ? '!' : '');
+        if (!groups.has(k)) {
+            groups.set(k, []);
+        }
+        groups.get(k).push([frame.clone().multiply(matrix(x, y, z, rx, ry, rz, w, h, d)), color(c), tag]);
+    }
+    const box = (...args) => shape('box', ...args);
+    const orb = (x, y, z, r, c) => shape('rock', x, y, z, r, r, r, c, 0, rnd() * 6);
+    const pole = (x, y, z, r, h, c) => shape('tube', x, y, z, r, h, r, c);
+    const roof = '#d45936',
+        dark = '#364750',
+        wood = '#945b34',
+        cedar = '#bc8045',
+        ivory = '#fff2cf',
+        lime = '#ffd36c',
+        glass = night ? '#ffd67c' : '#32647a';
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 96;
+    const ctx = cv.getContext('2d'),
+        gr = ctx.createRadialGradient(48, 48, 0, 48, 48, 48);
+    gr.addColorStop(0, 'rgba(255,250,193,1)');
+    gr.addColorStop(0.16, 'rgba(255,193,73,.7)');
+    gr.addColorStop(0.5, 'rgba(255,144,16,.17)');
+    gr.addColorStop(1, 'rgba(255,145,28,0)');
+    ctx.fillStyle = gr;
+    ctx.fillRect(0, 0, 96, 96);
+    const glowTex = new T.CanvasTexture(cv),
+        glowMat = new T.SpriteMaterial({
+            map: glowTex,
+            blending: T.AdditiveBlending,
+            depthWrite: false,
+            opacity: 0.83,
+        });
+    function glow(x, y, z, r) {
+        if (!night && !sunset) {
+            return;
+        }
+        const m = new T.Sprite(glowMat);
+        m.position.copy(vector(x, y, z).applyMatrix4(frame));
+        m.scale.setScalar(r * (night ? 1 : 0.45));
+        world.add(m);
+    }
+    function moving(type, x, y, z, w, h, d, c, bright = false) {
+        const m = new T.Mesh(geos[type], (bright ? lit : mat).clone());
+        m.material.color.set(c);
+        m.castShadow = !bright;
+        m.receiveShadow = !bright;
+        m.position.set(x, y, z);
+        m.scale.set(w, h, d);
+        world.add(m);
+        return m;
+    }
+    function finish() {
+        for (const [k, list] of groups) {
+            const m = new T.InstancedMesh(geos[k.replace('!', '')], k.endsWith('!') ? lit : mat, list.length);
+            list.forEach(([tr, c], i) => {
+                m.setMatrixAt(i, tr);
+                m.setColorAt(i, c);
+            });
+            m.castShadow = m.material === mat;
+            m.receiveShadow = true;
+            if (list.some((l) => l[2] >= 0)) {
+                m.userData.ids = list.map((l) => l[2]);
+                targets.push(m);
+            }
+            world.add(m);
+        }
+    }
+    // Smoothed signed coast field, with shallows shaded by distance from the beach.
+    // 海岸距离场与地形固定，保留静态网格以减少每次操作的计算量。
+    function createTerrain() {
+        const field = (x, z, grass = false) => {
+            let best = 10;
+            const u = x + 7.5,
+                v = z + 5.5;
+            for (let j = Math.max(0, Math.floor(v) - 2); j <= Math.min(11, Math.ceil(v) + 2); j++) {
+                for (let i = Math.max(0, Math.floor(u) - 2); i <= Math.min(15, Math.ceil(u) + 2); i++) {
+                    const g = tile(j * 16 + i);
+                    if (g === '.' || (grass && g === 's')) {
+                        continue;
+                    }
+                    const dx = Math.abs(i - u),
+                        dz = Math.abs(j - v);
+                    best = Math.min(best, Math.pow(dx ** 4 + dz ** 4, 0.25));
+                }
+            }
+            return best + 0.032 * Math.sin(x * 5 + z * 2) + 0.027 * Math.sin(z * 8 - x);
+        };
+        const floor = new T.PlaneGeometry(22, 18, 198, 162);
+        floor.rotateX(-pi / 2);
+        const points = floor.attributes.position,
+            clamp = (t) => Math.max(0, Math.min(1, t)),
+            rgb = [];
+        const herbs = 0xa7c66d;
+        for (let i = 0; i < points.count; i++) {
+            const x = points.getX(i),
+                z = points.getZ(i),
+                u = field(x, z),
+                v = field(x, z, true);
+            const h =
+                0.21 +
+                0.235 * clamp((0.72 - v) * 6) -
+                0.62 * clamp((u - 0.51) * 4) +
+                0.009 * Math.sin(x * 9 - z * 7);
+            points.setY(i, h);
+            const c = color(0xf9d68a)
+                .lerp(color(herbs), clamp((0.62 - v) * 16))
+                .multiplyScalar(0.96 + 0.05 * Math.cos(x * 2.7 + z * 2) + rnd() * 0.055);
+            rgb.push(c.r, c.g, c.b);
+        }
+        floor.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
+        floor.computeVertexNormals();
+        const mask = new Uint8Array(256 * 256);
+        for (let i = 0; i < mask.length; i++) {
+            mask[i] = Math.floor(
+                clamp((field(((i % 256) - 127.5) / 12, (Math.floor(i / 256) - 127.5) / 12) - 0.46) * 0.5) * 255,
+            );
+        }
+        const dist = new T.DataTexture(mask, 256, 256, T.RedFormat);
+        dist.magFilter = T.LinearFilter;
+        dist.minFilter = T.LinearFilter;
+        dist.needsUpdate = true;
+        return {floor, dist, seed};
+    }
+    terrain ??= createTerrain();
+    const {floor, dist} = terrain;
+    seed = terrain.seed;
+    const land = new T.Mesh(floor, new T.MeshStandardMaterial({vertexColors: true, roughness: 1}));
+    land.receiveShadow = true;
+    land.castShadow = true;
+    world.add(land);
+    const seaGeo = new T.PlaneGeometry(110, 110, 1, 1);
+    seaGeo.rotateX(-pi / 2);
+    const water = new T.ShaderMaterial({
+        uniforms: {
+            time: {value: 0},
+            coast: {value: dist},
+            deep: {value: color(night ? 0x112340 : sunset ? 0x576a92 : 0x308da9)},
+            light: {value: color(night ? 0x176083 : sunset ? 0xf4aa78 : 0x73e3d1)},
+            foam: {value: color(night ? 0x54a0b8 : sunset ? 0xffd28e : 0xe5fff5)},
+        },
+        vertexShader: `
+ varying vec2 p;
+ void main(){p=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+ `,
+        fragmentShader: `
+ uniform sampler2D coast;uniform vec3 deep,light,foam;uniform float time;varying vec2 p;
+ float hash(vec2 v){return fract(sin(dot(v,vec2(31.32,9.91)))*11238.14);}
+ void main(){
+ float d=texture2D(coast,p*12./256.+.5).r;
+ float w=sin(p.x*2.8+p.y*2.+time)+sin(p.y*4.2-time*.7);
+ float v=sin(p.y*24.+time*1.4+w*1.4+p.x*2.+sin(p.x*3.-time))*0.5+0.5;
+ float patchiness=0.5+0.5*sin(2.2*p.x+cos(5.*p.y-time)+time*.45);
+ float edge=d+w*.008;
+ vec3 c=mix(light,deep,smoothstep(.03,.97,edge)*.74+.12+.05*w);
+ c=mix(c,foam,.85*(1.-smoothstep(.073,.085,edge))+.37*(1.-smoothstep(.001,.008,abs(edge-.109-.013*sin(time)))));
+ c+=foam*(.04*step(.8,v)+.78*smoothstep(.93,.99,v)*step(.8,hash(floor(p*vec2(2.,9.)))))*patchiness*(.7+.3*sin(time*2.+p.x));
+ c+=foam*.135*patchiness*smoothstep(.62,.97,v)*step(.88,hash(floor(p*vec2(1.4,3.))));c=mix(c,light,.38*smoothstep(6.,16.,length(p)));
+ gl_FragColor=vec4(c,1.);
+ #include <colorspace_fragment>
+ }`,
+    });
+    const ocean = new T.Mesh(seaGeo, water);
+    world.add(ocean);
+    function pine(x, z, k) {
+        const c = chooseOne(['#287e62', '#236c5b', '#388363', '#4b9861']);
+        pole(x, 0.45 + 0.32 * k, z, 0.055 * k, 0.68 * k, wood);
+        for (let j = 0; j < 3; j++) {
+            const r = k * (0.41 - j * 0.075);
+            shape(
+                'cone',
+                x,
+                0.45 + k * (0.62 + j * 0.32),
+                z,
+                r,
+                k * 0.87,
+                r,
+                j === 2 ? '#60a35b' : c,
+                0,
+                rnd(),
+            );
+        }
+    }
+    function fruit(x, z, k) {
+        pole(x, 0.45 + 0.3 * k, z, 0.065 * k, 0.6 * k, wood);
+        for (const [dx, h, dz, r] of [
+            [0, 0.92, 0, 0.44],
+            [0.23, 0.71, 0.1, 0.31],
+            [-0.25, 0.69, 0.1, 0.34],
+            [0.01, 0.68, -0.23, 0.34],
+        ]) {
+            orb(x + dx * k, 0.45 + h * k, z + dz * k, r * k, chooseOne(['#74a738', '#8cb638', '#628f39']));
+        }
+        for (let j = 0; j < 6; j++) {
+            const angle = j * 2.4;
+            orb(
+                x + 0.42 * k * Math.sin(angle),
+                0.45 + k * (0.88 + rnd() * 0.2),
+                z + 0.4 * k * Math.cos(angle),
+                0.055 * k,
+                j % 2 ? '#f57931' : '#ffb631',
+            );
+        }
+    }
+    function flowers(x, z, r) {
+        for (let j = 0; j < 13; j++) {
+            const u = x + (rnd() - 0.5) * r,
+                v = z + (rnd() - 0.5) * r;
+            orb(u, 0.52, v, 0.12, '#4d932e');
+            orb(u, 0.63 + rnd() * 0.04, v, 0.065, chooseOne(['#fff6cf', '#f85f4c', '#ffbe26', '#ed7f9b']));
+        }
+    }
+    function fence(x, z, rot, length) {
+        local(x, 0.44, z, rot, 1, () => {
+            for (let i = 0; i <= length * 4; i++) {
+                box(-length / 2 + i * 0.25, 0.14, 0, 0.059, 0.29, 0.062, ivory);
+            }
+            for (const h of [0.09, 0.22]) {
+                box(0, h, 0, length, 0.047, 0.04, '#e5c58c');
+            }
+        });
+    }
+    function house(x, z, r, tint, k = 1, fancy = true) {
+        local(x, 0.45, z, r, k, () => {
+            box(0, 0.36, 0, 1.04, 0.72, 0.84, ivory);
+            box(0, 0.06, 0, 1.09, 0.12, 0.9, '#bda788');
+            for (const sign of [-1, 1]) {
+                box(sign * 0.29, 0.915, 0, 0.795, 0.085, 1.04, tint, 0, 0, -sign * 0.69);
+                for (let i = 0; i < 4; i++) {
+                    box(
+                        sign * (0.14 + 0.135 * i),
+                        1.09 - 0.112 * i,
+                        0,
+                        0.05,
+                        0.07,
+                        1.05,
+                        tint,
+                        0,
+                        0,
+                        -sign * 0.69,
+                    );
+                }
+                box(sign * 0.52, 0.686, 0, 0.05, 0.09, 1.05, wood);
+                for (const j of [-0.22, 0.22]) {
+                    box(0.523 * sign, 0.42, j, 0.027, 0.25, 0.18, glass, 0, 0, 0, night);
+                    box(0.54 * sign, 0.42, j, 0.035, 0.027, 0.2, ivory);
+                    box(0.54 * sign, 0.42, j, 0.036, 0.25, 0.022, ivory);
+                }
+            }
+            box(0, 0.72, 0, 0.67, 0.67, 0.83, ivory, 0, 0, pi / 4);
+            box(0, 1.17, 0, 0.09, 0.08, 1.07, tint);
+            box(0.28, 1.1, -0.2, 0.14, 0.45, 0.155, '#e9c59b');
+            box(0.28, 1.34, -0.2, 0.18, 0.065, 0.195, roof);
+            for (const sign of [-1, 1]) {
+                const f = sign * 0.43;
+                box(-0.17, 0.26, f, 0.235, 0.47, 0.04, dark);
+                box(-0.17, 0.26, f + 0.022 * sign, 0.19, 0.44, 0.034, tint);
+                box(0.216, 0.398, f, 0.27, 0.246, 0.04, glass, 0, 0, 0, night);
+                box(0.216, 0.398, f + 0.02 * sign, 0.027, 0.25, 0.04, ivory);
+                box(0.216, 0.405, f + 0.02 * sign, 0.28, 0.024, 0.04, ivory);
+                box(0.216, 0.253, f + 0.02 * sign, 0.34, 0.045, 0.1, wood);
+                shape('tube', 0, 0.87, f, 0.092, 0.04, 0.092, glass, pi / 2, 0, 0, night);
+                if (sign === 1) {
+                    glow(0.21, 0.42, 0.52, 0.61);
+                }
+            }
+            if (fancy) {
+                box(-0.16, 0.052, 0.525, 0.36, 0.09, 0.21, '#e5d5b3');
+                for (let j = 0; j < 6; j++) {
+                    orb(0.06 + j * 0.055, 0.301, 0.495, 0.046, j % 2 ? '#f45943' : '#4d9639');
+                }
+            }
+        });
+    }
+    function windmill(x, z) {
+        shape('pot', x, 1.49, z, 0.65, 2.1, 0.65, ivory);
+        shape('cone', x, 2.84, z, 0.76, 0.85, 0.76, roof);
+        box(x, 0.8, z + 0.61, 0.36, 0.72, 0.12, wood);
+        pole(x, 2.39, z, 0.6, 0.13, tintBlue);
+        const rotor = new T.Group();
+        rotor.position.set(x, 2.16, z + 0.74);
+        world.add(rotor);
+        for (let i = 0; i < 4; i++) {
+            const arm = new T.Group();
+            arm.rotation.z = (i * pi) / 2;
+            rotor.add(arm);
+            for (const [dx, y, w, h, c] of [
+                [0, 0.73, 0.064, 1.49, wood],
+                [0.15, 0.956, 0.26, 1, ivory],
+                [0.28, 0.96, 0.035, 1, cedar],
+                [0.15, 1.42, 0.28, 0.045, wood],
+                [0.15, 0.52, 0.28, 0.04, wood],
+                [0.15, 1, 0.28, 0.04, wood],
+            ]) {
+                arm.add(moving('box', dx, y, 0, w, h, 0.055, c));
+            }
+        }
+        orb(x, 2.16, z + 0.8, 0.135, wood);
+        clock.push((t) => (rotor.rotation.z = 0.48 + t * 0.45));
+    }
+    const tintBlue = '#39798b';
+    function sailboat(x, z, k, phase) {
+        const boat = new T.Group();
+        world.add(boat);
+        for (const [ty, u, y, v, w, h, d, c, rot] of [
+            ['pot', 0, 0.14, 0, 0.4, 0.28, 0.87, wood, pi],
+            ['tube', 0, 0.287, 0, 0.4, 0.04, 0.865, ivory, 0],
+            ['tube', 0, 1.04, 0, 0.027, 1.55, 0.027, wood, 0],
+
+            ['box', 0, 1.77, 0.17, 0.042, 0.18, 0.35, roof, 0],
+        ]) {
+            const piece = moving(ty, u, y, v, w, h, d, c);
+            piece.rotation.z = rot;
+            boat.add(piece);
+        }
+        for (const q of [-1, 1]) {
+            const g = new T.BufferGeometry();
+            g.setAttribute(
+                'position',
+                new T.Float32BufferAttribute(
+                    [0, 0.39, 0.03 * q, 0, 0.39, q * 0.74, 0, q === 1 ? 1.65 : 1.36, 0.03 * q],
+                    3,
+                ),
+            );
+            g.computeVertexNormals();
+            const sail = new T.Mesh(
+                g,
+                new T.MeshStandardMaterial({
+                    color: q === 1 ? ivory : phase ? roof : '#eba944',
+                    side: T.DoubleSide,
+                }),
+            );
+            sail.castShadow = true;
+            boat.add(sail);
+        }
+        boat.scale.setScalar(k);
+        clock.push((t) => {
+            boat.position.set(
+                x + 0.31 * Math.cos(0.31 * t + phase),
+                0.016 + 0.032 * Math.sin(t * 1.4 + phase),
+                z + 0.27 * Math.sin(t * 0.32 + phase),
+            );
+            boat.rotation.set(
+                0.04 * Math.sin(t * 1.5),
+                -1.06 + 0.23 * Math.cos(0.31 * t + phase),
+                0.04 * Math.cos(t),
+            );
+        });
+    }
+
+    const season = Math.floor(((new Date(farmNow()).getMonth() + 10) % 12) / 3);
+    const foliage = ['#efa3ac', '#76ad45', '#de773b', '#a8ceba'][season];
+    function canopy(x, z, k) {
+        pole(x, 0.83, z, 0.089 * k, 0.94 * k, wood);
+        for (let i = 0; i < 5; i++) {
+            orb(
+                x + 0.37 * k * Math.cos(i * 1.25),
+                0.58 + k * (i === 4 ? 1.22 : 0.9),
+                z + 0.34 * k * Math.sin(i * 1.25),
+                0.48 * k,
+                i % 2 ? foliage : season === 3 ? '#eff7e9' : season === 0 ? '#ffc8c1' : '#9abc4a',
+            );
+        }
+    }
+    function lamp(x, z) {
+        pole(x, 1, z, 0.047, 1.12, wood);
+        box(x, 1.56, z, 0.19, 0.24, 0.19, '#ffce61', 0, 0, 0, night);
+        shape('cone', x, 1.76, z, 0.23, 0.2, 0.23, dark);
+        glow(x, 1.59, z, 1.26);
+    }
+    function pathTile(n, x, z) {
+        box(x, 0.459, z, 0.94, 0.028, 0.94, '#ebcb92');
+        for (let j = 0; j < 4; j++) {
+            shape(
+                'tube',
+                x + ((j % 2) - 0.5) * 0.43,
+                0.476,
+                z + (Math.floor(j / 2) - 0.5) * 0.49,
+                0.205,
+                0.033,
+                0.196,
+                chooseOne(['#f3d89b', '#edce91', '#ebc383']),
+            );
+        }
+    }
+    function hive(x, z) {
+        for (let i = 0; i < 4; i++) {
+            box(x, 0.66 + i * 0.129, z, 0.56, 0.12, 0.46, i === 1 ? ivory : '#ecaa35');
+        }
+        box(x, 0.63, z + 0.235, 0.251, 0.065, 0.043, dark);
+        for (let s of [-1, 1]) {
+            box(x + s * 0.17, 1.152, z, 0.42, 0.059, 0.58, '#418879', 0, 0, -s * 0.51);
+        }
+        for (let i = 0; i < 4; i++) {
+            const b = moving('rock', x, 1.24, z, 0.049, 0.046, 0.062, '#ffc22f');
+            clock.push((t) =>
+                b.position.set(
+                    x + 0.66 * Math.sin(t * 1.6 + i * 1.67),
+                    1.18 + 0.24 * Math.cos(t * 3.7 + i),
+                    z + 0.55 * Math.cos(t * 1.4 + i * 2),
+                ),
+            );
+        }
+    }
+    function grow(n, x, z, c) {
+        const i = c.id,
+            v = growth(c),
+            k = 0.18 + v * 0.82,
+            wet = c.at != null;
+        box(x, 0.48, z, 0.98, 0.126, 0.98, wet ? '#7c4b33' : '#b07849');
+        for (let j = 0; j < 4; j++) {
+            box(x - 0.359 + j * 0.24, 0.542, z, 0.18, 0.063, 0.951, wet ? '#935b39' : '#c48857');
+        }
+        if (!wet) {
+            const u = moving('rock', x, 0.794, z, 0.068, 0.089, 0.068, '#6fdafa', true);
+            clock.push((t) => (u.position.y = 0.8 + 0.046 * Math.cos(t * 1.9 + n)));
+        }
+        if (c.rich) {
+            for (let q = 0; q < 6; q++) {
+                orb(x + rnd() - 0.5, 0.577, z + rnd() - 0.5, 0.035, '#f5d6aa');
+            }
+        }
+        const count = [3, 5, 2, 4, 2, 3][i];
+        for (let j = 0; j < count; j++) {
+            for (let m = 0; m < count; m++) {
+                const X = x + (j + 0.5) / count - 0.5 + (rnd() - 0.5) * 0.066,
+                    Z = z + (m + 0.5) / count - 0.5 + (rnd() - 0.5) * 0.061;
+                const y = 0.57 + k * 0.5;
+                if (i === 1 || i === 3) {
+                    const H = (i === 1 ? 0.68 : 0.56) * k * (0.74 + rnd() * 0.41);
+                    shape(
+                        'tube',
+                        X,
+                        0.568 + H / 2,
+                        Z,
+                        0.018,
+                        H,
+                        0.02,
+                        i === 1 && v > 0.67 ? '#d58c19' : '#628832',
+                    );
+                    shape(
+                        'rock',
+                        X,
+                        0.56 + H,
+                        Z,
+                        0.068 * k,
+                        0.154 * k,
+                        0.063 * k,
+                        i === 1
+                            ? v < 0.64
+                                ? '#93b735'
+                                : chooseOne(['#ffc431', '#ffe57e', '#ffbd18'])
+                            : v < 0.45
+                              ? '#588b46'
+                              : chooseOne(['#b78ae6', '#8b58b9', '#9e71df']),
+                        0,
+                        0,
+                        0.21,
+                    );
+                } else if (i === 0) {
+                    if (v > 0.46) {
+                        shape('pot', X, 0.585, Z, 0.113 * k, 0.15 * k, 0.11 * k, '#fa7024');
+                    }
+                    for (let j = -1; j < 2; j++) {
+                        shape(
+                            'rock',
+                            X + j * 0.054 * k,
+                            0.58 + 0.192 * k,
+                            Z,
+                            0.054 * k,
+                            0.158 * k,
+                            0.05 * k,
+                            j === 1 ? '#80c137' : '#419138',
+                            0,
+                            0.4,
+                            -j * 0.5,
+                        );
+                    }
+                } else if (i === 2) {
+                    pole(X, 0.99, Z, 0.019, 0.88, cedar);
+                    for (let q = 0; q < 6; q++) {
+                        const a = q * 1.8;
+                        orb(
+                            X + Math.cos(a) * 0.094 * k,
+                            0.594 + q * 0.099 * k,
+                            Z + Math.sin(a) * 0.104 * k,
+                            0.138 * k,
+                            q % 2 ? '#479744' : '#78a837',
+                        );
+                        if (q % 2 && v > 0.47) {
+                            orb(
+                                X + Math.cos(a) * 0.174,
+                                0.65 + q * 0.075 * k,
+                                Z + Math.sin(a) * 0.2,
+                                0.092 * k,
+                                v > 0.75 ? '#ec4922' : '#a3c34a',
+                            );
+                        }
+                    }
+                } else if (i === 4) {
+                    for (let q = 0; q < 3; q++) {
+                        orb(
+                            X + 0.115 * Math.sin(q * 2),
+                            0.58,
+                            Z + 0.127 * Math.cos(q * 2),
+                            0.138 * k,
+                            '#618b31',
+                        );
+                    }
+                    if (v > 0.29) {
+                        for (let q = 0; q < 5; q++) {
+                            shape(
+                                'rock',
+                                X + 0.089 * k * Math.sin(q * 1.257),
+                                0.56 + 0.17 * k,
+                                Z + 0.088 * k * Math.cos(q * 1.257),
+                                0.147 * k,
+                                0.163 * k,
+                                0.147 * k,
+                                v > 0.7 ? '#ff8315' : '#efb437',
+                            );
+                        }
+                        pole(X, 0.58 + 0.357 * k, Z, 0.024, 0.13, '#456d2c');
+                    }
+                } else {
+                    const h = (0.63 + rnd() * 0.22) * k;
+                    pole(X, 0.56 + h / 2, Z, 0.021, h, '#558140');
+                    for (let j of [-1, 1]) {
+                        shape(
+                            'rock',
+                            X + j * 0.064,
+                            0.6 + h * 0.46,
+                            Z,
+                            0.115 * k,
+                            0.045 * k,
+                            0.08 * k,
+                            '#76a840',
+                            0,
+                            0,
+                            j * 0.46,
+                        );
+                    }
+                    if (v > 0.5) {
+                        shape('tube', X, 0.58 + h, Z, 0.143 * k, 0.055, 0.143 * k, '#ffbf13', 1.22, 0, 0);
+                        shape(
+                            'tube',
+                            X,
+                            0.59 + h,
+                            Z + 0.042,
+                            0.078 * k,
+                            0.056,
+                            0.078 * k,
+                            '#713215',
+                            1.22,
+                            0,
+                            0,
+                        );
+                    }
+                }
+            }
+        }
+        if (v === 1) {
+            const Y = [1.09, 1.69, 1.58, 1.54, 1.25, 1.75][i];
+            const star = moving('rock', x, Y, z, 0.041, 0.102, 0.041, '#ffeb87', true);
+            const glint = moving('rock', x, Y, z, 0.1, 0.036, 0.036, '#ffef91', true);
+            clock.push((t) => {
+                const s = Math.max(0.06, Math.sin(t * 1.8 + n * 0.81));
+                star.scale.y = 0.102 * s;
+                glint.scale.x = 0.1 * s;
+            });
+        }
+    }
+    function buildFields() {
+        const skyBlue = '#508894';
+        for (const n of all) {
+            const [x, z] = coords(n),
+                g = tile(n);
+            if (g === '.') {
+                continue;
+            }
+            if (g === 's') {
+                if (rnd() > 0.58) {
+                    shape('rock', x, 0.225, z, 0.115, 0.054, 0.083, '#e5b36e');
+                }
+                if (n % 5 === 0) {
+                    for (let j = -2; j <= 2; j++) {
+                        shape('cone', x + j * 0.056, 0.376, z, 0.051, 0.345, 0.045, '#91ad49', 0, 0, -j * 0.18);
+                    }
+                }
+                continue;
+            }
+            if (n < 80) {
+                continue;
+            }
+            tag = n;
+            const c = item(n);
+            if (!canUse(n)) {
+                for (let i = 0; i < 9; i++) {
+                    shape(
+                        'cone',
+                        x + rnd() - 0.5,
+                        0.57,
+                        z + rnd() - 0.5,
+                        0.083,
+                        0.3,
+                        0.07,
+                        '#88a654',
+                        0,
+                        0,
+                        0.33,
+                    );
+                }
+                if (n % 2 === 0) {
+                    flowers(x, z, 0.6);
+                }
+            } else if (!c) {
+                for (let i = 0; i < 5; i++) {
+                    shape(
+                        'cone',
+                        x + rnd() - 0.5,
+                        0.51,
+                        z + rnd() - 0.5,
+                        0.035,
+                        0.15,
+                        0.03,
+                        '#6aa448',
+                        0,
+                        0,
+                        0.23,
+                    );
+                }
+            } else if (c.crop) {
+                grow(n, x, z, c);
+            } else if (c.b === 0) {
+                pole(x, 0.78, z, 0.069, 0.67, '#68848b');
+                pole(x, 1.12, z, 0.159, 0.156, skyBlue);
+                box(x, 1.19, z, 0.54, 0.06, 0.08, dark);
+                for (let j = 0; j < 9; j++) {
+                    const u = j * 0.71,
+                        b = moving('round', x, 1, z, 0.032, 0.044, 0.034, '#83ebfe', true);
+                    clock.push((t) => {
+                        const q = (t * 0.67 + j * 0.1) % 1;
+                        b.position.set(
+                            x + q * 1.2 * Math.sin(u + t),
+                            1.22 + 0.9 * q - 1.56 * q * q,
+                            z + q * 1.2 * Math.cos(u + t),
+                        );
+                    });
+                }
+            } else if (c.b === 1) {
+                hive(x, z);
+            } else if (c.b === 2) {
+                fruit(x, z, 0.91);
+                if (finished(c)) {
+                    for (let j = 0; j < 6; j++) {
+                        orb(x + 0.41 * Math.sin(j), 1.26 + j * 0.034, z + 0.38 * Math.cos(j), 0.084, '#d52e1c');
+                    }
+                }
+            } else if (c.b === 3) {
+                pathTile(n, x, z);
+            } else if (c.b === 4) {
+                const turn =
+                    [16, -16].some((k) => item(n + k)?.b === 4) && ![-1, 1].some((k) => item(n + k)?.b === 4);
+                fence(x, z, turn ? pi / 2 : 0, 1);
+            } else if (c.b === 5) {
+                flowers(x, z, 0.714);
+            } else if (c.b === 6) {
+                lamp(x, z);
+            } else if (c.b === 7) {
+                house(x, z, 0, skyBlue, 0.81);
+            } else if (c.b === 8) {
+                box(x, 0.803, z, 0.81, 0.66, 0.81, '#82ccba');
+                for (const k of [-1, 1]) {
+                    box(x + k * 0.21, 1.21, z, 0.52, 0.06, 0.94, '#caeee4', 0, 0, -k * 0.55);
+                }
+                for (let j = -1; j <= 1; j++) {
+                    box(x + j * 0.39, 0.81, z + 0.41, 0.043, 0.68, 0.05, ivory);
+                }
+            }
+            tag = -1;
+        }
+    }
+    buildFields();
+    function buildVillage() {
+        for (let j = -6; j <= 6; j++) {
+            if (Math.abs(j) > 2) {
+                if (j % 3 === 0) {
+                    canopy(j, -3.55, 1.25);
+                } else {
+                    pine(j, -3.36, 1 + rnd() * 0.72);
+                }
+            }
+        }
+        tag = 202;
+        house(-0.42, -2.64, 0, '#c34b33', 1.54);
+        house(0.59, -2.79, pi / 2, '#a9432b', 1.13);
+        box(-0.62, 0.56, -1.81, 1.48, 0.22, 0.46, cedar);
+        for (let i = 0; i < 2; i++) {
+            box(-0.62, 0.52, -1.59 + i * 0.14, 0.58, 0.13, 0.32, '#f5dab1');
+        }
+        lamp(0.56, -1.78);
+        tag = 201;
+        windmill(-3.79, -2.22);
+        tag = -1;
+        for (const dx of [-5.5, -4.95, -3.08, -2.45, 1.24, 5.77]) {
+            flowers(dx, -1.44, 0.59);
+        }
+        for (let j = 0; j < 10; j++) {
+            box(-2 + j * 0.39, 0.452, -1.57, 0.4, 0.031, 0.72, '#e9ca8c');
+        }
+        if (farm.jobs.length) {
+            for (const [j, job] of farm.jobs.entries()) {
+                box(-3.22 + j * 0.43, 0.67, -1.31, 0.35, 0.33, 0.34, cedar);
+                box(-3.22 + j * 0.43, 0.85, -1.31, 0.4, 0.05, 0.39, job.done <= farmNow() ? lime : wood);
+            }
+        }
+        tag = 203;
+        house(3.7, -2.27, 0, '#527a7c', 0.963);
+        for (let j = 0; j < 3; j++) {
+            box(3.64, 0.494 + j * 0.078, -1.75 - j * 0.103, 0.46, 0.072, 0.13, wood);
+        }
+        fence(3.67, -1.083, 0, 3.75);
+        for (const i of [-1, 1]) {
+            fence(3.67 + i * 1.847, -1.966, pi / 2, 1.75);
+        }
+        for (let j = 0; j < 4; j++) {
+            const hen = new T.Group();
+            world.add(hen);
+            for (const [ty, x, y, z, w, h, d, c] of [
+                ['round', 0, 0.166, 0, 0.156, 0.144, 0.201, ivory],
+                ['round', 0, 0.286, 0.127, 0.09, 0.092, 0.094, ivory],
+                ['rock', 0, 0.39, 0.137, 0.034, 0.063, 0.055, roof],
+                ['cone', 0, 0.268, 0.234, 0.043, 0.073, 0.046, lime],
+                ['rock', 0, 0.241, -0.189, 0.07, 0.088, 0.084, j % 2 ? dark : ivory],
+            ]) {
+                hen.add(moving(ty, x, y, z, w, h, d, c));
+            }
+            clock.push((t) => {
+                hen.position.set(
+                    2.3 + j * 0.746 + 0.22 * Math.sin(t * 0.7 + j),
+                    0.48 + 0.02 * Math.abs(Math.cos(t * 6)),
+                    -1.529 + 0.219 * Math.cos(t * 0.89 + j),
+                );
+                hen.rotation.y = Math.cos(t * 0.75 + j) * 1.3;
+                hen.rotation.x = Math.sin(t * 3 + j) * 0.24;
+            });
+        }
+        tag = -1;
+        if (farm.level >= 2) {
+            tag = 201;
+            house(-2.12, -2.67, 0, '#c7893b', 1.07);
+            tag = -1;
+        } else {
+            fruit(-2.2, -2.53, 0.96);
+        }
+        if (farm.level >= 3) {
+            tag = 204;
+            for (let k = 0; k < 7; k++) {
+                box(1.04 + 0.151 * k, 1.36, -2.24, 0.155, 0.076, 0.83, k % 2 ? ivory : roof, 0.22);
+            }
+            box(1.49, 0.726, -2.17, 1.04, 0.38, 0.63, cedar);
+            for (let k = 0; k < 3; k++) {
+                orb(1.28 + 0.224 * k, 0.961, -2, 0.101, k ? lime : roof);
+            }
+            for (const i of [-1, 1]) {
+                pole(1.49 + i * 0.422, 1.03, -2.45, 0.037, 0.64, wood);
+            }
+            tag = -1;
+        }
+        if (farm.level >= 4) {
+            for (let j = -12; j <= 12; j++) {
+                const y = 2 + Math.cos(j * 0.61) * 0.27;
+                box(j * 0.43, y, -1.31, 0.206, 0.255, 0.027, [ivory, lime, roof][(j + 12) % 3]);
+                glow(j * 0.43, y, -1.26, 0.75);
+            }
+        }
+        for (const i of [-1, 1]) {
+            fence(i * 6.12, 1.42, pi / 2, 3.75);
+            lamp(i * 5.92, 3.39);
+            pine(i * 5.86, -2, 0.96);
+        }
+        sailboat(-6.45, 4.8, 0.83, 0.4);
+        sailboat(6.8, 4.13, 0.6, 0.55);
+        for (let j = 0; j < 8; j++) {
+            box(-0.65, 0.24, 4.44 + j * 0.18, 1.26, 0.11, 0.17, cedar);
+        }
+        for (let k of [-1, 1]) {
+            for (let j = 0; j < 3; j++) {
+                pole(-0.65 + k * 0.52, 0.216, 4.46 + 0.61 * j, 0.071, 0.62, wood);
+            }
+        }
+        // 来信在码头直接可见。
+        if (readPost().length) {
+            tag = 205;
+            pole(-1.16, 0.74, 4.53, 0.068, 0.94, wood);
+            box(-1.16, 1.19, 4.53, 0.54, 0.43, 0.4, roof);
+            box(-1.16, 1.21, 4.75, 0.42, 0.23, 0.035, ivory);
+            box(-1.16, 1.38, 4.53, 0.58, 0.068, 0.47, dark);
+            box(-0.87, 1.43, 4.54, 0.05, 0.53, 0.07, cedar);
+            box(-0.75, 1.61, 4.54, 0.24, 0.16, 0.07, lime);
+            glow(-1.16, 1.5, 4.8, 0.94);
+            tag = -1;
+        }
+        for (let j = 0; j < 55; j++) {
+            const petal = moving(
+                'rock',
+                0,
+                0,
+                0,
+                0.026,
+                0.011,
+                0.043,
+                season === 3 ? '#fffbe7' : season === 0 ? '#ffcacc' : '#f3c572',
+                true,
+            );
+            clock.push((t) => {
+                petal.position.set(
+                    ((j * 1.713 + t * 0.48) % 15) - 7.5,
+                    4 - ((j * 2.3 + t * 0.43) % 3.55),
+                    Math.sin(j * 3.72) * 4.5 + 0.25 * Math.cos(j + t),
+                );
+                petal.rotation.z = t + j;
+            });
+        }
+    }
+    buildVillage();
+    finish();
+
+    // 视角与工具始终由同一套指针事件驱动。
+    const canvas = gl.domElement,
+        ray = new T.Raycaster();
+    function size() {
+        dirty = true;
+        const w = view.clientWidth,
+            h = view.clientHeight;
+        if (!w || !h) {
+            return;
+        }
+        gl.setSize(w, h, false);
+        const k = Math.max(17.15, (w / h) * 12.1) / 2 / scale;
+        cam.left = -k;
+        cam.right = k;
+        cam.top = (k * h) / w;
+        cam.bottom = -cam.top;
+        cam.updateProjectionMatrix();
+    }
+
+    let raf = 0,
+        prev = -1,
+        pointer = null,
+        stop = false,
+        t = 0,
+        dirty = true;
+    const ro = new ResizeObserver(size);
+    ro.observe(view);
+    size();
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function render(time) {
+        if (stop) {
+            return;
+        }
+        raf = requestAnimationFrame(render);
+        if (
+            document.hidden ||
+            (!document.hasFocus() && !dirty) ||
+            (!dirty &&
+                (reduced || !document.getElementById('side').hidden || time - prev < (pointer ? 16 : 41)))
+        ) {
+            return;
+        }
+        dirty = false;
+        t += Math.min(0.08, (time - prev) / 1000);
+        prev = time;
+        cam.position.set(
+            center[0] + Math.sin(az) * Math.cos(el) * 25,
+            25 * Math.sin(el),
+            center[1] + Math.cos(az) * Math.cos(el) * 25,
+        );
+        cam.lookAt(center[0], 0.7, center[1]);
+        cam.updateMatrixWorld();
+        water.uniforms.time.value = reduced ? 0 : t;
+        clock.forEach((fn) => fn(reduced ? 0 : t));
+        gl.render(world, cam);
+    }
+    render(performance.now());
+    function hit(e) {
+        const b = canvas.getBoundingClientRect();
+        ray.setFromCamera(
+            {x: ((e.clientX - b.left) / b.width) * 2 - 1, y: 1 - ((e.clientY - b.top) / b.height) * 2},
+            cam,
+        );
+        const p = ray.ray.intersectPlane(new T.Plane(vector(0, 1, 0), -0.46), new T.Vector3());
+        if (!p) {
+            return -1;
+        }
+        const x = Math.floor(p.x + 8),
+            z = Math.floor(p.z + 6);
+        return x >= 0 && x < 16 && z >= 0 && z < 12 ? z * 16 + x : -1;
+    }
+    const cursor = new T.Mesh(
+        new T.BoxGeometry(0.986, 0.048, 0.986),
+        new T.MeshBasicMaterial({color: 0xfffbaf, transparent: true, opacity: 0.49}),
+    );
+    world.add(cursor);
+    cursor.visible = false;
+    function pick(e) {
+        const n = hit(e);
+        const top = ray.intersectObjects(targets, false)[0];
+        const tag = top ? top.object.userData.ids[top.instanceId] : -1;
+        if (tool === 'hand' && (tag >= 200 || (canUse(tag) && item(tag)))) {
+            return tag;
+        }
+        return n;
+    }
+    function hover(e, n) {
+        preview.forEach((o) => (o.visible = false));
+        const b = tool.startsWith('b') ? +tool.slice(1) : item(n)?.b;
+        if ([0, 1, 8].includes(b) && canUse(n)) {
+            fields
+                .filter((k) => k !== n && canUse(k) && range(k, n) <= (b === 1 ? 2 : 1))
+                .forEach((k, i) => {
+                    const [xx, zz] = coords(k),
+                        m = preview[i];
+                    m.visible = true;
+                    m.position.set(xx, 0.662, zz);
+                    m.material.color.set(b === 1 ? '#ffdd66' : '#85ecff');
+                });
+        }
+        const card = $('#hover');
+        if (!fields.includes(n) && n < 200) {
+            card.hidden = true;
+            cursor.visible = false;
+            return;
+        }
+        card.hidden = false;
+        if (n >= 200) {
+            card.textContent = ['风车工坊', '农舍', '鸡舍', '集市', '栈桥来信'][n - 201];
+            cursor.visible = false;
+        } else {
+            const c = item(n);
+            const description = !c && canUse(n) && tool !== 'hand' ? title(tool) : tileLabel(n);
+            card.textContent = cellName(n) + '　' + description;
+            const [x, z] = coords(n);
+            cursor.position.set(x, 0.619, z);
+            cursor.visible = true;
+            cursor.material.color.set(allowed(n) ? 0xfff6b0 : 0xff8979);
+        }
+        card.style.left = Math.min(innerWidth - card.offsetWidth - 10, e.clientX + 16) + 'px';
+        card.style.top = Math.max(10, e.clientY - 49) + 'px';
+    }
+    const preview = [];
+    for (let i = 0; i < 25; i++) {
+        const g = cursor.clone();
+        g.material = cursor.material.clone();
+        g.material.color.set('#baf5ff');
+        g.material.opacity = 0.27;
+        g.visible = false;
+        world.add(g);
+        preview.push(g);
+    }
+    const marks = [];
+    function trace(n) {
+        if (!fields.includes(n) || !allowed(n) || drag.includes(n)) {
+            return;
+        }
+        drag.push(n);
+        const c = cursor.clone(),
+            [x, z] = coords(n);
+        c.visible = true;
+        c.position.set(x, 0.638, z);
+        marks.push(c);
+        world.add(c);
+    }
+    canvas.oncontextmenu = (e) => e.preventDefault();
+    canvas.onpointerdown = (e) => {
+        if (quiet) {
+            handleAction('full');
+            return;
+        }
+        if (ledger) {
+            closePanel();
+            return;
+        }
+        canvas.setPointerCapture(e.pointerId);
+        drag = [];
+        pointer = [
+            e.clientX,
+            e.clientY,
+            az,
+            el,
+            center.slice(),
+            e.shiftKey,
+            e.button !== 0 || e.altKey || e.shiftKey,
+            pick(e),
+        ];
+        if (!pointer[6]) {
+            trace(pointer[7]);
+        }
+    };
+    canvas.onpointermove = (e) => {
+        dirty = true;
+        if (!pointer) {
+            hover(e, pick(e));
+            return;
+        }
+        focusClear();
+        const dx = e.clientX - pointer[0],
+            dy = e.clientY - pointer[1];
+        if (pointer[6]) {
+            if (pointer[5]) {
+                const u = (dx / canvas.clientWidth) * cam.left * 2,
+                    v = ((dy / canvas.clientWidth) * cam.left * 2) / Math.sin(el);
+                center = [
+                    pointer[4][0] + u * Math.cos(az) + v * Math.sin(az),
+                    pointer[4][1] - u * Math.sin(az) + v * Math.cos(az),
+                ].map((q) => Math.min(7, Math.max(-7, q)));
+            } else {
+                az = pointer[2] - dx * 0.007;
+                el = Math.min(1.48, Math.max(0.43, pointer[3] + dy * 0.005));
+            }
+        } else if (tool !== 'move' && pointer[7] < 200 && Math.hypot(dx, dy) > 5) {
+            const n = tool === 'hand' ? pick(e) : hit(e),
+                last = drag.at(-1);
+            if (last !== undefined && n >= 0 && n < 192) {
+                let x = last % 16,
+                    y = last >> 4;
+                while (x !== n % 16 || y !== n >> 4) {
+                    x += Math.sign((n % 16) - x);
+                    y += Math.sign((n >> 4) - y);
+                    trace(y * 16 + x);
+                }
+            } else {
+                trace(n);
+            }
+        }
+    };
+    function stopDrag() {
+        for (const m of marks) {
+            world.remove(m);
+        }
+        preview.forEach((o) => (o.visible = false));
+        marks.length = 0;
+        dirty = true;
+        pointer = null;
+        drag = null;
+        cursor.visible = false;
+        focusClear();
+    }
+    canvas.onpointerleave = () => {
+        preview.forEach((o) => (o.visible = false));
+        dirty = true;
+        cursor.visible = false;
+        focusClear();
+    };
+    canvas.onpointercancel = stopDrag;
+    canvas.onpointerup = (e) => {
+        const old = pointer,
+            batchCells = drag;
+        stopDrag();
+        if (!old || old[6]) {
+            return;
+        }
+        const n = old[7];
+        if (n >= 200) {
+            openPanel(['gear', 'farm', 'coop', 'market', 'book'][n - 201]);
+            return;
+        }
+        if (batchCells.length > 1) {
+            batch(batchCells);
+        } else {
+            useAt(batchCells[0] ?? n);
+        }
+    };
+    canvas.onwheel = (e) => {
+        e.preventDefault();
+        scale = Math.max(0.71, Math.min(2.65, scale * Math.exp(-e.deltaY * 0.0018)));
+        size();
+    };
+
+    return {
+        reset() {
+            scale = 1;
+            center = [0, 0];
+            el = 0.785;
+            az = 0.23;
+            size();
+        },
+        zoom(k) {
+            scale = Math.min(3.45, Math.max(0.67, scale * k));
+            size();
+        },
+        snap() {
+            gl.render(world, cam);
+            const link = document.createElement('a');
+            link.download = '麦穗湾 · 农场.png';
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        },
+        dispose(keep = false) {
+            stop = true;
+            cancelAnimationFrame(raf);
+            ro.disconnect();
+            const materials = new Set(),
+                geometry = new Set(Object.values(geos));
+            world.traverse((m) => {
+                if (m.geometry) {
+                    geometry.add(m.geometry);
+                }
+                if (m.material) {
+                    materials.add(m.material);
+                }
+                if (m.isInstancedMesh) {
+                    m.dispose();
+                }
+            });
+            geometry.delete(floor);
+            geometry.forEach((o) => o.dispose());
+            materials.forEach((o) => o.dispose());
+            glowTex.dispose();
+            sun.shadow.dispose();
+            if (!keep) {
+                floor.dispose();
+                dist.dispose();
+                terrain = null;
+                gl.dispose();
+                gl.forceContextLoss();
+                sharedGL = null;
+            }
+            canvas.remove();
+        },
+    };
+}
