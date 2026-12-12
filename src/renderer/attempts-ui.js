@@ -372,7 +372,7 @@ window.PaperdeskAttemptsUI = {
                     <div class="review-outcome-counts" aria-label="判定统计">${['correct', 'partial', 'incorrect'].map(value => `<span class="review-outcome-count ${value}" data-review-count="${value}" aria-label="${grading.outcomeLabels[value]} ${result.outcomes[value]} 题" title="${grading.outcomeLabels[value]}">${ic(outcomeIcons[value])}${result.outcomes[value]}</span>`).join('')}</div>
                     <span class="smallmuted">${esc(attempt.date)} · ${fmtTime(attempt.elapsed)}</span>
                     ${result.legacy && !result.legacyOnly ? `<span class="smallmuted">原录入总分 ${result.legacy.score}/${result.legacy.total}</span>` : ''}
-                    ${attempt.behavior?.rows ? '<button class="btn small on" data-diagnosis>考后诊断</button>' : ''}
+                    ${!attempt.practice ? '<button class="btn small on" data-diagnosis>考后诊断</button>' : ''}
                     ${attempt.report ? '<button class="btn small" data-review-action="report">整卷批改</button>' : ''}
                     ${attempt.events.length ? `<details class="review-events"><summary>考试事件 ${attempt.events.length}</summary><div>${attempt.events.map(event => `<p>${esc(event.time)} ${esc(event.type)}</p>`).join('')}</div></details>` : ''}</div>
                 <nav class="review-question-nav" aria-label="逐题查看与批改">${chips}</nav>

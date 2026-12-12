@@ -29,7 +29,9 @@
             ({seconds, answers: 0, graded: 0, correct: 0}));
         const groups = new Map();
         const rows = attempt.questions.map((question, index) => {
-            const visit = attempt.behavior.rows[index];
+            const recorded = attempt.times?.[index];
+            const visit = attempt.behavior?.rows ? attempt.behavior.rows[index]
+                : recorded > 0 ? {seconds: recorded} : null;
             const grade = attempt.questionGrades?.[question.id];
             const scored = Number.isFinite(grade?.score);
             const electronic = attempt.modes[index] === 'electronic';
@@ -61,7 +63,9 @@
                     status = '混合作答';
                 }
             } else if (!answered) {
-                if (!visit) {
+                if (!attempt.behavior?.rows) {
+                    status = '空白';
+                } else if (!visit) {
                     status = '未切到';
                 } else if (visit.firstInput != null) {
                     status = '已清空';

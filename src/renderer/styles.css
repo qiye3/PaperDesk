@@ -1981,3 +1981,30 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
 .diagnosis-line i {display: block; height: 100%; background: var(--accent); border-radius: inherit}
 .diagnosis-over {color: var(--amber)}
 .diagnosis-over i {background: var(--amber)}
+
+/* 今日推荐和训练分析 */
+.daily-plan {display: flex; gap: 18px; align-items: center; justify-content: space-between; margin-bottom: 14px}
+.daily-plan h3 {margin: 0 0 5px; color: var(--accent)}
+.daily-plan p {margin: 0; color: var(--sub); line-height: 1.6}
+.daily-plan > div:last-child {display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end}
+.daily-consent {display: flex; align-items: center; gap: 5px; color: var(--sub); font-size: 12px; white-space: nowrap}
+#analysisFolder {max-width: min(230px, 28vw)}
+.analysis-page .metric-grid {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px}
+.metric-grid button {text-align: left; padding: 14px 18px; border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); color: var(--sub); cursor: pointer}
+.metric-grid button:hover, .metric-grid button[aria-pressed=true] {border-color: var(--accent); background: var(--accent-bg)}
+.metric-grid strong {display: block; font-size: 22px; color: var(--text); margin: 6px 0}
+.metric-grid button[aria-pressed=true] strong {color: var(--accent)}
+.metric-grid small, .trend-bars small {color: var(--sub); font-size: 12px}
+.metric-help {margin: 14px 0; color: var(--sub); line-height: 1.8; font-size: 13px}
+.metric-help summary {cursor: pointer}
+.trend-bars {display: flex; overflow-x: auto; gap: 6px; min-height: 156px}
+.trend-bars button {display: flex; flex: 1 0 68px; background: transparent; border: none; border-radius: 6px; align-items: center; justify-content: flex-end; flex-direction: column; gap: 7px; cursor: pointer; color: var(--text); font-size: 12px; padding: 6px}
+.trend-bars button:hover {background: var(--accent-bg)}
+.trend-bars i {width: 48%; max-width: 44px; border-radius: 4px 4px 0 0; background: var(--accent)}
+.loss-line {display: grid; grid-template-columns: 90px 1fr 85px; align-items: center; gap: 10px; font-size: 13px; line-height: 2.2}
+.loss-line i {height: 8px; background: var(--accent); border-radius: 3px}
+.loss-line b {text-align: right}
+@media(max-width: 900px) {
+    .analysis-page .metric-grid {grid-template-columns: repeat(2, minmax(0, 1fr))}
+    .daily-plan {flex-wrap: wrap}
+}

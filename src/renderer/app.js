@@ -2,6 +2,7 @@
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const R=String.raw;
 const icons={book:'<path d="M4 19V5a2 2 0 0 1 2-2h14v18H6a2 2 0 0 1-2-2zm0 0a2 2 0 0 1 2-2h14M8 7h8m-8 4h6"/>',home:'<path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/>',library:'<rect x="3" y="4" width="4" height="16" rx="1"/><rect x="9" y="4" width="4" height="16" rx="1"/><path d="m16 5 4-1 4 15-4 1z"/>',paper:'<path d="M6 3h9l4 4v14H6zM15 3v5h4M9 12h7m-7 4h7"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="m10 3-1 3-3 1-3 3 2 2-1 3 3 3 3-1 2 3 3-2 3 1 3-3-1-3 2-2-3-3-3-1-1-3z"/>',folder:'<path d="M3 6h7l2 2h9v12H3z"/>',folderopen:'<path d="M3 6h7l2 2h9v4M3 20l3-8h16l-3 8z"/>',chev:'<path d="m9 6 6 6-6 6"/>',down:'<path d="m6 9 6 6 6-6"/>',plus:'<path d="M12 5v14M5 12h14"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',star:'<path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',upload:'<path d="M12 16V3m-5 5 5-5 5 5M4 15v6h16v-6"/>',download:'<path d="M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4"/>',edit:'<path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4"/>',play:'<path d="m8 5 12 7-12 7z"/>',check:'<path d="m5 12 5 5L20 7"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.1"/>',lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',unlock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8-1"/>',monitor:'<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/>',expand:'<path d="M8 3H3v5m13-5h5v5m0 8v5h-5M3 16v5h5"/>',image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-5 4 4 4-5 5 6"/>',flag:'<path d="M5 21V4m0 1c5-4 9 4 14 0v10c-5 4-9-4-14 0"/>',arrowleft:'<path d="m12 5-7 7 7 7M5 12h15"/>',arrowright:'<path d="m12 5 7 7-7 7M19 12H4"/>',trash:'<path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',archive:'<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v12h14V9m-10 4h6"/>',tag:'<path d="M3 3h9l9 9-9 9-9-9z"/><circle cx="8" cy="8" r="1.5"/>',history:'<path d="M3 11a9 9 0 1 1 2 7M3 4v7h7m2-4v5l4 2"/>',grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'};
+icons.analytics = '<path d="M4 3v17h17M8 16v-5m5 5V5m5 11V8"/>';
 icons.sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/>';
 icons.moon = '<path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/>';
 icons.filter = '<path d="M4 6h16M7 12h10m-7 6h4"/>';
@@ -1373,7 +1374,7 @@ function knowledgeTreeHTML() {
 }
 
 function side() {
-    const navigation = [['home', 'home', '首页'], ['library', 'library', '题库'], ['papers', 'paper', '试卷'], ['history', 'history', '历史记录'], ['mistakes', 'flag', '错因'], ['settings', 'settings', '设置']];
+    const navigation = [['home', 'home', '首页'], ['library', 'library', '题库'], ['papers', 'paper', '试卷'], ['history', 'history', '历史记录'], ['analysis', 'analytics', '训练分析'], ['mistakes', 'flag', '错因'], ['settings', 'settings', '设置']];
     return `<aside class="sidebar" id="navigationSidebar">
         <div class="brand"><div class="brandmark">${ic('book')}</div><div><div class="brandname">Paperdesk</div></div></div>
         <div class="sidebar-scroll">
@@ -2452,9 +2453,13 @@ const trainingView = PaperdeskTrainingUI.create({
     isAnswered, sectionAllowed, folders: knowledgeFolderPaths, busy: () => transitionBusy,
 });
 
+const analyticsView = PaperdeskAnalyticsUI({
+    getState: () => db, esc, opts, btn, render, header, start: trainingView.start,
+});
+
 function homePage() {
     const actions = btn('导入试卷', 'upload', 'importPaper') + btn('开始练习', 'play', 'goLibrary', 'primary');
-    return header('首页', '', actions) + `<div class="contentpage">${exam ? '' : trainingView.home()}${dailyView.cardHTML()}<div class="home-rest">
+    return header('首页', '', actions) + `<div class="contentpage">${exam ? '' : analyticsView.recommendation() + trainingView.home()}${dailyView.cardHTML()}<div class="home-rest">
         ${reviewView.pendingHTML()}
         <div class="sectiontitle">最近试卷</div>${db.papers.slice(0, 3).map(paper => paperRow(paper)).join('')}
         <div class="sectiontitle">快捷操作</div><div class="grid2">
@@ -2471,7 +2476,7 @@ function historyPage() {
     return reviewView.pageHTML();
 }
 
-function settingsPage(){return header('设置','',btn('回收站','trash','trash'))+`<div class="contentpage">${recoveryHTML()}<div class="grid2"><div class="panel"><h3>外观与编辑</h3><label class="pilltoggle"><input type="checkbox" id="darkToggle" ${db.settings.dark?'checked':''}> 深色模式</label>${dailyView.settingsHTML()}${btn('自定义公式缩写','edit','editSnippets','small')}</div>${PaperdeskAI.settings(db, opts)}${codeView.settingsHTML()}<div class="panel"><h3>默认考试规则</h3><label class="pilltoggle"><input type="checkbox" id="strictToggle" ${db.settings.strict?'checked':''}> 严格考试（切屏记录、粘贴限制）</label><label class="field"><span>纸笔答案补交时间（分钟）</span><input type="number" min="1" max="30" id="uploadMinutes" value="${db.settings.uploadMinutes}"></label></div><div class="panel"><h3>本地数据</h3><p>${native?`数据目录：<span class="path">${esc(native.workspace())}</span>`:"浏览器预览使用本地存储。"}</p><div class="actions">${native?btn('完整 ZIP 备份','download','backupZIP','primary'):''}${btn('导出 JSON 备份','download','backup')}${btn('恢复备份','upload','restore')}${native?btn('打开数据目录','folder','reveal'):''}</div></div><div class="panel"><h3>关于 Paperdesk</h3><p>个人笔试与题库 · v4.2.0</p>${btn('重置为示例数据','history','resetDemo','danger small')}</div></div></div>`}
+function settingsPage(){return header('设置','',btn('回收站','trash','trash'))+`<div class="contentpage">${recoveryHTML()}<div class="grid2"><div class="panel"><h3>外观与编辑</h3><label class="pilltoggle"><input type="checkbox" id="darkToggle" ${db.settings.dark?'checked':''}> 深色模式</label>${dailyView.settingsHTML()}${btn('自定义公式缩写','edit','editSnippets','small')}</div>${PaperdeskAI.settings(db, opts)}${codeView.settingsHTML()}<div class="panel"><h3>默认考试规则</h3><label class="pilltoggle"><input type="checkbox" id="strictToggle" ${db.settings.strict?'checked':''}> 严格考试（切屏记录、粘贴限制）</label><label class="field"><span>纸笔答案补交时间（分钟）</span><input type="number" min="1" max="30" id="uploadMinutes" value="${db.settings.uploadMinutes}"></label></div><div class="panel"><h3>本地数据</h3><p>${native?`数据目录：<span class="path">${esc(native.workspace())}</span>`:"浏览器预览使用本地存储。"}</p><div class="actions">${native?btn('完整 ZIP 备份','download','backupZIP','primary'):''}${btn('导出 JSON 备份','download','backup')}${btn('恢复备份','upload','restore')}${native?btn('打开数据目录','folder','reveal'):''}</div></div><div class="panel"><h3>关于 Paperdesk</h3><p>个人笔试与题库 · v4.3.0</p>${btn('重置为示例数据','history','resetDemo','danger small')}</div></div></div>`}
 function render() {
     tagView?.closePicker();
     tagView?.closeMenu();
@@ -2496,7 +2501,7 @@ function render() {
         dailyView.prepare();
     }
     PaperdeskPapers.initialize(db);
-    const pages = {library: libraryPage, home: homePage, papers: papersPage, history: historyPage, mistakes: () => mistakeView.pageHTML(), settings: settingsPage};
+    const pages = {library: libraryPage, home: homePage, papers: papersPage, history: historyPage, analysis: analyticsView.page, mistakes: () => mistakeView.pageHTML(), settings: settingsPage};
     $('#app').innerHTML = appShell(pages[page]());
     if (dailyPaused) {
         for (const root of $$('#navigationSidebar, .home-rest, .pagehead')) {
@@ -2510,6 +2515,9 @@ function render() {
     }
     if (page === 'papers') {
         paperView.bindControls();
+    }
+    if (page === 'analysis') {
+        analyticsView.bind();
     }
     if (page === 'history') {
         reviewView.bind();
@@ -3731,6 +3739,17 @@ document.addEventListener('click', async e => {
             case 'retryGrading':
                 PaperdeskAI.retry(db, historyId, openModal, mutateWorkspace, render);
                 break;
+            case 'recommendedStart':
+                analyticsView.launch();
+                break;
+            case 'diagnoseHistory': {
+                const attempt = db.attempts.find(item => item.id === v);
+                if (attempt && !exam) {
+                    openModal('考后诊断 · ' + attempt.title, PaperdeskDiagnosisUI(attempt, esc, mdHTML), null, '', true);
+                    $('#modalCancel').textContent = '关闭';
+                }
+                break;
+            }
             case 'trainingStart':
                 trainingView.start(v);
                 break;

@@ -18,6 +18,49 @@ function validateResult(result, attempt) {
     }
 }
 
+function diagnose(attempt, grade, row) {
+    const {score} = grade;
+    const question = attempt.questions[row.index];
+    if (Number.isFinite(score) && score < question.score) {
+        const evidence = typeof row.evidence === 'string' ? row.evidence.trim() : '';
+        const advice = typeof row.advice === 'string' ? row.advice.trim() : '';
+        const answered = attempt.answers[row.index]?.trim() || attempt.attachments[row.index]?.length;
+        const cause = answered && evidence && causes.includes(row.cause) ? row.cause : '待确认';
+        grade.diagnosis = {cause, evidence: answered ? evidence : '正式答案为空，原因待确认。', advice};
+    }
+}
+
+// 旧卷的分析单独存放，不覆盖旧报告、已给分的评语和未提交的人工草稿。
+function applyHistorical(state, attempt, result, config) {
+    validateResult(result, attempt);
+    if (attempt.practice || attempt.stage !== 'done' || attempt.historicalAnalysis) {
+        throw Error('只能补分析尚未处理的已归档考试');
+    }
+    for (const row of result.grades) {
+        const question = attempt.questions[row.index];
+        const grade = attempt.questionGrades?.[question.id];
+        if (Number.isFinite(grade?.score) && grade.score !== row.score) {
+            throw Error('历史评分不一致，请复核第 ' + (row.index + 1) + ' 题');
+        }
+    }
+    for (const row of result.grades) {
+        const question = attempt.questions[row.index];
+        if (state.formDrafts?.['grading:' + attempt.id + ':' + question.id]) {
+            continue;
+        }
+        let grade = attempt.questionGrades?.[question.id];
+        if (!grade && !attempt.grade) {
+            const missing = attempt.modes[row.index] === 'paper' && !attempt.attachments[row.index].length;
+            grading.setQuestionGrade(attempt, question.id, missing ? null : row.score, row.comment);
+            grade = attempt.questionGrades[question.id];
+        }
+        if (grade && !grade.diagnosis) {
+            diagnose(attempt, grade, row);
+        }
+    }
+    attempt.historicalAnalysis = {model: config.model, effort: config.effort, report: result.report};
+}
+
 function applyReview(state, attempt, result) {
     let manual = 0;
     for (const row of result.grades) {
@@ -31,13 +74,7 @@ function applyReview(state, attempt, result) {
         const score = missing ? null : row.score;
         const comment = missing ? '未收到纸笔附件，请人工确认。' : row.comment;
         grading.setQuestionGrade(attempt, question.id, score, comment);
-        if (Number.isFinite(score) && score < question.score) {
-            const evidence = typeof row.evidence === 'string' ? row.evidence.trim() : '';
-            const advice = typeof row.advice === 'string' ? row.advice.trim() : '';
-            const answered = attempt.answers[row.index]?.trim() || attempt.attachments[row.index]?.length;
-            const cause = answered && evidence && causes.includes(row.cause) ? row.cause : '待确认';
-            attempt.questionGrades[question.id].diagnosis = {cause, evidence: answered ? evidence : '正式答案为空，原因待确认。', advice};
-        }
+        diagnose(attempt, attempt.questionGrades[question.id], row);
     }
     if (!attempt.report && !manual) {
         attempt.report = result.report;
@@ -128,4 +165,4 @@ function createQueue({service, prepare, publish, progress, run = codex.grade}) {
     return {poll, stop, running: () => job?.id};
 }
 
-module.exports = {createQueue, validateResult, applyReview};
+module.exports = {createQueue, validateResult, applyReview, applyHistorical};

@@ -102,11 +102,12 @@ window.PaperdeskTrainingUI = (() => {
             find('#trainingOptions').onsubmit = event => event.preventDefault();
         }
 
-        function start(kind) {
+        function start(kind, recommendation = null) {
             if (getExam()) {
                 return;
             }
-            const rules = {...preferences(kind), kind, allowPause: false};
+            const config = recommendation ? {...defaults[kind], ...recommendation} : preferences(kind);
+            const rules = {...config, kind, allowPause: false};
             if (kind === 'calc') {
                 rules.suggest = false;
                 rules.seed = crypto.getRandomValues(new Uint32Array(1))[0];
@@ -115,7 +116,15 @@ window.PaperdeskTrainingUI = (() => {
                 return;
             }
             rules.autoGrade = rules.autoGrade ? PaperdeskAI.preferences(getState()) : null;
-            const draw = model.draw(getState(), rules);
+            let draw = model.draw(getState(), rules);
+            if (recommendation && !draw.questions.length) {
+                rules.level = '';
+                draw = model.draw(getState(), rules);
+                if (!draw.questions.length) {
+                    start('calc', {kind: 'calc', minutes: 5, recommendedDate: recommendation.recommendedDate});
+                    return;
+                }
+            }
             if (!draw.questions.length) {
                 configure(kind);
                 toast('当前范围没有可用题目，请调整筛选');
@@ -124,7 +133,7 @@ window.PaperdeskTrainingUI = (() => {
             function launch() {
                 beginExam(draw.questions, '限时抢分 · ' + rules.pressure, rules.minutes, false, false, null, false, '', rules);
             }
-            if (draw.minutes < draw.target * 0.8 || draw.minutes > draw.target * 2) {
+            if (!recommendation && (draw.minutes < draw.target * 0.8 || draw.minutes > draw.target * 2)) {
                 openModal('题量与目标不匹配', `<p>可用 ${draw.questions.length} 题，建议用时 ${draw.minutes} 分钟。倒计时仍为 ${rules.minutes} 分钟。</p>`, () => {
                     closeModal();
                     launch();
