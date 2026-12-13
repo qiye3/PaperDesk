@@ -274,7 +274,7 @@ window.PaperdeskAttemptsUI = {
                 ${tagStrip(attempt, question)}
                 ${mistakeStrip(attempt, question)}
                 ${native?.openZhiyan ? '<div class="zy-links">' + PaperdeskZhiyan.strip(
-                    getState().questions.find(item => item.id === question.id || item.id === question.sourceQuestionId) || question, esc) + '</div>' : ''}
+                    {zhiyanPages: PaperdeskZhiyanReview.linksFor(getState(), attempt, question)}, esc) + '</div>' : ''}
                 <details class="review-document" open><summary>题目 <span class="smallmuted">${question.score} 分 · ${mins(attempt.times[index] || 0)}</span></summary>
                     <div class="doc">${mdHTML(question.stem)}${(question.options || []).map((option, number) => `<div class="daily-option"><span>${String.fromCharCode(65 + number)}.</span><div>${mdHTML(option)}</div></div>`).join('')}</div></details>
                 <details class="review-document review-original-answer" open><summary>原始答案</summary>
@@ -375,6 +375,8 @@ window.PaperdeskAttemptsUI = {
                     <span class="smallmuted">${esc(attempt.date)} · ${fmtTime(attempt.elapsed)}</span>
                     ${result.legacy && !result.legacyOnly ? `<span class="smallmuted">原录入总分 ${result.legacy.score}/${result.legacy.total}</span>` : ''}
                     ${!attempt.practice ? '<button class="btn small on" data-diagnosis>考后诊断</button>' : ''}
+                    ${native?.openZhiyan && !getState().active && attempt.stage === 'done' && attempt.training?.kind !== 'calc'
+                        ? '<button class="btn small" data-zy-review>知识点复盘</button>' : ''}
                     ${attempt.report ? '<button class="btn small" data-review-action="report">整卷批改</button>' : ''}
                     ${attempt.events.length ? `<details class="review-events"><summary>考试事件 ${attempt.events.length}</summary><div>${attempt.events.map(event => `<p>${esc(PaperdeskTime.dateTime(event.time))} ${esc(event.type)}</p>`).join('')}</div></details>` : ''}</div>
                 <nav class="review-question-nav" aria-label="逐题查看与批改">${chips}</nav>
@@ -442,6 +444,22 @@ window.PaperdeskAttemptsUI = {
                 return;
             }
             const root = document.querySelector('.attempt-review');
+            const review = root.querySelector('[data-zy-review]');
+            if (review) {
+                review.onclick = () => {
+                    if (!saveCurrent() || (correcting(attempt) && !correctionEditors.flushAll())) {
+                        return;
+                    }
+                    const report = PaperdeskZhiyanReview.analyze(getState(), currentAttempt());
+                    if (!report) {
+                        return;
+                    }
+                    PaperdeskZhiyan.review(report, {esc, openModal, native, toast, jump(index) {
+                        positions.set(attempt.id, index);
+                        render();
+                    }});
+                };
+            }
             const diagnosis = root.querySelector('[data-diagnosis]');
             if (diagnosis) {
                 diagnosis.onclick = () => {

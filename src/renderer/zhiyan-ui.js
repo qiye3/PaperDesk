@@ -19,6 +19,48 @@ function practiceModes(questions) {
 }
 
 window.PaperdeskZhiyan = {
+    review(report, {esc, openModal, native, toast, jump}) {
+        function pageLink(page) {
+            return `<button class="btn small zy-page" data-review-page="${esc(page.id)}">${esc(page.title)} ↗</button>`;
+        }
+        function errorLink(row) {
+            const number = row.q.number || String(row.index + 1);
+            return `<button class="btn small" data-error-index="${row.index}" title="${esc(row.q.title)}">
+                第 ${esc(number)} 题 · ${esc(row.cause || '待确认')} · ${row.score}/${row.q.score} 分</button>`;
+        }
+        const topics = report.topics.map(topic => {
+            const accuracy = topic.accuracy == null ? '无独立样本' : '独立正确率 ' + Math.round(topic.accuracy * 100) + '%';
+            const priority = topic.concepts ? '<span class="zy-priority">优先复习</span>' : '';
+            return `<section class="zy-review-row">
+                <div class="zy-links">${pageLink(topic.page)}${priority}
+                <span class="smallmuted">已批 ${topic.count} 题 · ${accuracy}</span></div>
+                <div class="zy-links">${topic.errors.map(errorLink).join('')}</div></section>`;
+        }).join('');
+        const shared = report.shared.map(({pages, row}) =>
+            `<section class="zy-review-row">${errorLink(row)}<div class="zy-links">${pages.map(pageLink).join('')}</div></section>`).join('');
+        let summary = `本次有 ${report.missed} 道已批题未满分，其中 ${report.unlinked} 道未关联知研。`;
+        if (!report.missed) {
+            summary = '本次暂无已批失分题。未评分的题目不参与分析。';
+        } else if (report.unlinked === report.missed) {
+            summary += '可在题库中为对应题目关联文章或词条。';
+        }
+        const heading = shared ? '<h3>多页关联</h3><p class="smallmuted">仅列出相关页面，不归入单个知识点。</p>' : '';
+        openModal('知识点复盘', `<p class="smallmuted">${summary}</p>${topics}${heading}${shared}`, null);
+        const close = document.getElementById('modalCancel');
+        close.textContent = '关闭';
+        close.closest('.modal').querySelector('.modalbody').onclick = event => {
+            const link = event.target.closest('[data-review-page]');
+            if (link) {
+                native.openZhiyan(link.dataset.reviewPage).catch(() => toast('暂时无法打开知研'));
+                return;
+            }
+            const item = event.target.closest('[data-error-index]');
+            if (item) {
+                close.click();
+                jump(Number(item.dataset.errorIndex));
+            }
+        };
+    },
     practice(questions, {esc, openModal, start}) {
         const modes = practiceModes(questions);
         const options = modes.map(({name, items}, index) =>
