@@ -1,0 +1,182 @@
+#granary .skiff-art {
+    display: block;
+    width: 100%;
+}
+.skiff-rock {
+    transform-origin: 50% 79%;
+}
+.skiff-otter {
+    transform-origin: 0 38px;
+}
+.skiff-stock, .skiff-deal, .skiff-hours, .skiff-hours span, .skiff-table, .skiff-table small, .skiff-routes small {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+.skiff-table {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px 12px;
+    padding: 14px 20px;
+}
+.skiff-table button, .skiff-routes button, .skiff-hours b {
+    background: #efe8cb;
+    color: #724427;
+}
+.skiff-table small {
+    font-size: 13px;
+}
+.skiff-table button {
+    padding: 8px;
+    font-size: 13px;
+    gap: 4px;
+}
+.skiff-deal button[aria-label] {
+    border-radius: 50%;
+    width: 30px;
+    height: 30px;
+    font-size: 17px;
+}
+.skiff-routes {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0,1fr));
+    padding: 0 20px 10px;
+    gap: 9px;
+}
+.skiff-routes button {
+    flex-direction: column;
+    gap: 3px;
+    padding: 8px 0;
+    background: #f9f4df;
+    border: 1px dashed #d2b885;
+}
+.skiff-routes button[aria-pressed="true"], .skiff-table button[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 2px #37826b;
+    background: #dfefcf;
+    border-color: transparent;
+    color: #22533c;
+}
+.skiff-routes small {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+.skiff-routes .num {
+    font-size: 15px;
+    font-weight: 650;
+}
+.skiff-hours {
+    justify-content: center;
+    padding: 16px;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+}
+.skiff-hours b {
+    padding: 5px 8px;
+    border-radius: 10px;
+}
+#granary .skiff-train {
+    background: #e0eeda;
+    color: #285640;
+}
+.skiff-table .num svg, .skiff-routes .num svg, .skiff-train .num svg {
+    width: 18px;
+    height: 18px;
+}
+#list [data-op="skiff/open"] > svg {
+    width: 26px;
+    height: 26px;
+}
+@media (max-width: 775px), (max-height: 666px) {
+    .skiff-routes {
+        padding: 0 12px 7px;
+        gap: 6px;
+    }
+    .skiff-routes button {
+        font-size: 13px;
+        padding: 4px 0;
+    }
+    .skiff-routes small, .skiff-table button, .skiff-table small {
+        font-size: 12px;
+    }
+    .skiff-table {
+        padding: 7px 12px;
+        font-size: 13px;
+        gap: 6px;
+    }
+    .skiff-table button {
+        padding: 6px;
+    }
+    .skiff-deal, .skiff-stock {
+        gap: 5px;
+    }
+    .skiff-scene + .skiff-table + .skiff-routes + .grain-note {
+        min-height: 35px;
+    }
+    #granary .cart-actions .skiff-train {
+        font-size: 12px;
+        padding: 8px;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .skiff-rock {
+        animation: skiff-rock 4.8s ease-in-out infinite;
+    }
+    .skiff-otter {
+        animation: skiff-look 7s ease-in-out infinite;
+    }
+    @keyframes skiff-rock {
+        0%, 100% {transform: translateY(1px) rotate(-0.46deg)}
+        50% {transform: translateY(-1px) rotate(0.46deg)}
+    }
+    @keyframes skiff-look {
+        0%, 44%, 68%, 100% {transform: rotate(0deg)}
+        50%, 61% {transform: rotate(6deg)}
+    }
+}
+.skiff-scene {
+    position: relative;
+}
+.skiff-flags {
+    position: absolute;
+    display: flex;
+    align-items: start;
+    justify-content: flex-end;
+    gap: 2%;
+    right: 31%;
+    width: 18%;
+    inset-block-start: 0;
+}
+#granary .skiff-flags button {
+    display: block;
+    width: 23%;
+    padding: 0;
+    border-radius: 0;
+    transform-origin: center top;
+    background: none;
+}
+.skiff-flags svg {
+    display: block;
+    width: 100%;
+    filter: drop-shadow(0 2px 1px #44302947);
+}
+#granary .skiff-flags button:hover {
+    transform: rotate(-7deg) scale(1.12);
+}
+#granary .skiff-flags button[aria-pressed="true"] {
+    border-top: 5px solid #ffe6ae;
+}
+.skiff-receipt {
+    margin-top: 16px;
+}
+#granary .skiff-welcome button {
+    background: #32634e;
+    color: #fff8e6;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .skiff-receipt {
+        animation: skiff-paper .38s ease-out;
+    }
+    @keyframes skiff-paper {
+        from {opacity: .2; transform: translateY(-7px)}
+    }
+}

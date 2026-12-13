@@ -104,6 +104,9 @@ function goStudy(kind, place = ledger) {
     const visit = {place: deckFocus && place === 'book' ? 'beacon' : place, kind};
     if (place === 'grain') {
         visit.choice = granary.choice;
+        if (granary.skiff) {
+            visit.skiff = granary.skiff;
+        }
         visit.running = granary.running;
     } else if (place === 'bakery') {
         visit.recipe = bakery.recipe;

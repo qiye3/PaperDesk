@@ -37,7 +37,7 @@ function simulation(now = Date.now()) {
         hud() {}, paintAll() {}, openPanel() {}, notify() {},
     });
     const run = code => vm.runInContext(code, context);
-    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'granary.js', 'bakery.js', 'shore.js', 'ride.js', 'pickup.js', 'sowing.js', 'aftercrop.js', 'garden.js', 'terrace.js', 'terrace-move.js', 'flights.js', 'island-clock.js', 'post.js']) {
+    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'granary.js', 'bakery.js', 'shore.js', 'skiff.js', 'ride.js', 'pickup.js', 'sowing.js', 'aftercrop.js', 'garden.js', 'terrace.js', 'terrace-move.js', 'flights.js', 'island-clock.js', 'post.js']) {
         run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
     }
     return {run, wait(minutes) {now += minutes * 60000;}};
@@ -1357,6 +1357,116 @@ test('南岸留料赶集保护工程和旧订单，批卖后仍能开垦，建�
     assert.equal(run('farm.stock[1]===5 && !surplus(1) && farm.waybill.keys.join()==="v1,feed"'),true);
     run('holdShore(t)');
     assert.equal(run('farm.waybill.keys.join()'),'v1,feed');
+});
+
+test('阿栗的麦船按九份余粮比较四条路线，保留开荒用麦，完工不自动卖货', () => {
+    const {run, wait} = simulation(new Date(2026,11,12,9,30).getTime());
+    run('farm.beds=emptyBeds(); const t=farmNow(); const ripe=skiffHarvest(t)');
+    assert.equal(run('skiffQuote({},t).ok'),false);
+    assert.equal(run('ripe.amount'),9);
+    assert.equal(run('collectSkiffWheat(ripe,t)'),true);
+    assert.equal(run('collectSkiffWheat(ripe,t)'),false);
+    run('const quote=skiffQuote({mode:3},t)');
+    assert.equal(run('quote.routes.map(r=>r.total).join()'),'54,74,76,96');
+    assert.equal(run('quote.routes.map(r=>r.cash).join()'),'54,6,48,0');
+    assert.equal(run('quote.amount===9 && quote.reserve===3 && farm.coins===108 && farm.stock[1]===12'),true);
+    assert.equal(run('sendSkiff(quote,t)'),true);
+    assert.equal(run('sendSkiff(quote,t)'),false);
+    assert.equal(run('farm.stock[1]===3 && farm.stock[6]===3 && farm.jobs.length===4 && farm.coop.skiff'),true);
+    assert.equal(run('skiffLoad(t).cash'),0);
+    wait(8);
+    assert.equal(run('const load=()=>skiffLoad(farmNow()); const first=load(); first.cash'),34);
+    wait(8);
+    assert.equal(run('unloadSkiff(first,true,farmNow())'),false);
+    run('farm=JSON.parse(JSON.stringify(farm)); const second=load()');
+    assert.equal(run('farm.coins===108 && second.cash===68 && !farm.stock[8]'),true);
+    assert.equal(run('unloadSkiff(second,true,farmNow())'),true);
+    assert.equal(run('unloadSkiff(second,true,farmNow())'),false);
+    wait(24*60);
+    assert.equal(run('farm.coins===176 && load().eggs===2 && farm.stock[6]===3'),true);
+    assert.equal(run('unloadSkiff(load(),true,farmNow())'),true);
+    assert.equal(run('farm.coins===204 && farm.stock[6]===3 && !skiffBusy()'),true);
+});
+
+test('麦船高价日卖麦比磨面更值钱，送村单和用车票分别确认，过期报价不扣货', () => {
+    const {run,wait}=simulation(new Date(2026,11,14,23,55).getTime());
+    run('farm.stock[1]=12; farm.express=2; farm.ticketHold=1; const q=()=>skiffQuote({mode:3,order:true,ticket:true},farmNow()); const old=q()');
+    wait(6);
+    assert.equal(run('sendSkiff(old,farmNow())'),false);
+    assert.equal(run('skiffQuote({},farmNow()).routes.map(r=>r.total).join()'),'81,77,100,96');
+    assert.equal(run('skiffQuote({order:true},farmNow()).picked.cash'),89);
+    assert.equal(run('const order=q(); order.picked.cash===66 && order.picked.later===62 && order.send===4'),true);
+    run('adjustTickets(1)');
+    assert.equal(run('sendSkiff(order,farmNow())'),false);
+    assert.equal(run('farm.coins===108 && farm.stock[1]===12 && !farm.jobs.length && farm.express===2 && !q().ticket'),true);
+    run('adjustTickets(-1); const calls=[]; window.parent.postMessage=x=>calls.push(x)');
+    assert.equal(run('sendSkiff(q(),farmNow())'),true);
+    assert.equal(run('calls.length'),1);
+    assert.equal(run('farm.coins===174 && farm.express===1 && heldTickets()===1 && farm.deliveries===1 && farm.fert===3'),true);
+    assert.equal(run('farm.stock[1]===3 && farm.jobs.length===2 && farm.lastRide.routes[0].bonus===22'),true);
+    assert.equal(run('sendSkiff(order,farmNow())'),false);
+});
+
+test('麦船不卖工程、配货桌和烘焙原料，留货改变后重算到港价', () => {
+    const {run,wait}=simulation();
+    run('const t=farmNow(); farm.stock[1]=17; farm.waybill={day:today(t),keys:["build0","feed","v1"]}; const s=skiffQuote({hold:true,mode:3},t)');
+    assert.equal(run('s.reserve===8 && s.free===9 && !s.offer && !s.clear'),true);
+    assert.equal(run('skiffQuote({order:true},t).ok'),false);
+    run("farm.waybill.keys.push('flour')");
+    assert.equal(run('sendSkiff(s,t)'),false);
+    run("farm.waybill.keys.pop(); farm.level=2; farm.stock[1]=14; farm.orders=[1,5,8]; farm.waybill.keys.push('v8'); farm.coop=0");
+    assert.equal(run('const plan=skiffQuote({mode:3},t); plan.amount===9 && plan.picked.kept.join()==="8,2"'),true);
+    assert.equal(run('sendSkiff(plan,t)'),true);
+    wait(30);
+    run('const load=()=>skiffLoad(farmNow()); const prior=load(); farm.waybill.keys.push("v5")');
+    assert.equal(run('unloadSkiff(prior,true,farmNow())'),false);
+    assert.equal(run('load().kept.join()'), '8,3,6,2');
+    assert.equal(run('unloadSkiff(load(),true,farmNow())'),true);
+    assert.equal(run('farm.stock[8]===3 && farm.stock[6]===3 && farm.stock[1]===5 && farm.coins===125'),true);
+});
+
+test('麦船与工坊共用队列，取消排队、谷仓收蛋和小车取货后均不能重复出售', () => {
+    const {run,wait}=simulation();
+    run('const t=farmNow(); farm.stock[1]=20; farm.beds=emptyBeds(); enqueue(0,t); const offer=skiffQuote({mode:3,amount:9},t)');
+    assert.equal(run('sendSkiff(offer,t)'),true);
+    assert.equal(run('farm.jobs.filter(j=>j.skiff).length===4 && farm.stock[1]===9'),true);
+    assert.equal(run('cancelPending(4,t) && farm.stock[1]===11'),true);
+    wait(8);
+    assert.equal(run('const load=()=>skiffLoad(farmNow()); load().ready'),1);
+    assert.equal(run('unloadSkiff(load(),false,farmNow())'),true);
+    assert.equal(run('farm.stock[8]===1 && grainOutput(farmNow()).ready===1 && farm.coins===108'),true);
+    wait(30);
+    run("const old=load(); collectNest(farmNow(),false); const cart=cartPlan(cartSources(farmNow()),new Set(['mill'])); unloadCart(cart,farmNow())");
+    assert.equal(run('unloadSkiff(old,true,farmNow())'),false);
+    assert.equal(run('!skiffBusy() && farm.stock[8]===4 && farm.stock[6]===5 && farm.coins===108'),true);
+});
+
+test('麦船前往限时抢分只带回分麦选择，拆信后须另选用票', () => {
+    const {run}=simulation();
+    run('farm.stock[1]=12; const calls=[]; window.parent.postMessage=x=>calls.push(x)');
+    run('const granary={choice:{bags:0,meal:-1},running:false,skiff:{order:true,mode:3,amount:9}}; goStudy("rush","grain")');
+    assert.equal(run('const visit=JSON.parse(calls[0].save).visit; visit.place==="grain" && visit.skiff.order && visit.kind==="rush"'),true);
+    run("farm.mail.push('2026-12-12/rush'); collectPost(farm.mail[0],false)");
+    assert.equal(run('farm.express===1 && !skiffQuote(visit.skiff,farmNow()).ticket && farm.coins===108 && farm.stock[1]===12'),true);
+});
+
+test('麦船成交才有船旗，面粉入仓不算售出，换篷不动库存，四种旗均可保留', () => {
+    const {run,wait}=simulation();
+    run('const t=farmNow(); farm.stock[1]=17; const next=()=>skiffQuote({order:true,mode:3},farmNow())');
+    assert.equal(run('dressSkiff(1)'),false);
+    assert.equal(run('next(); !farm.skiffFlags'),true);
+    assert.equal(run('sendSkiff(next(),t)'),true);
+    assert.equal(run('farm.skiffFlags.join()'),'3,0');
+    wait(8);
+    assert.equal(run('const load=()=>skiffLoad(farmNow()); unloadSkiff(load(),false,farmNow())'),true);
+    assert.equal(run('dressSkiff(1)'),false);
+    wait(24);
+    assert.equal(run('unloadSkiff(load(),true,farmNow())'),true);
+    assert.equal(run('farm.skiffFlags.join()'),'3,0,1,2');
+    run('const before=JSON.stringify([farm.coins,farm.stock]); dressSkiff(1); farm=JSON.parse(JSON.stringify(farm))');
+    assert.equal(run('skiffStripe()===skiffCloth[1].stripe && before===JSON.stringify([farm.coins,farm.stock])'),true);
+    run('stitchFlag(1); dressSkiff(1)');
+    assert.equal(run('farm.skiffFlags.length===4 && skiffStripe()===skiffCloth[0].stripe'),true);
 });
 
 test('农时唤醒按最近的发芽、成熟、工位、鸡舍和整分安排，未浇水不计时', () => {

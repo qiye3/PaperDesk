@@ -55,13 +55,12 @@ function grainChoice(now) {
 }
 
 // 两扇窗和鸡舍可以同时开工。先在队列副本上试排，满位时不拆单扣麦。
-function grainPlan(choice, now) {
+function grainPlan(choice, now, demand = grainDemand(now)) {
     const {bags, meal} = choice;
     if (!Number.isInteger(bags) || bags < 0 || bags > benches.length * slotsPerBench ||
         !Number.isInteger(meal) || meal < -1 || meal >= rations.length) {
         return null;
     }
-    const demand = grainDemand(now);
     const jobs = farm.jobs.slice();
     const [, , cost, duration] = crafts[0];
     for (let i = 0; i < bags; i++) {
@@ -99,7 +98,7 @@ function grainPlan(choice, now) {
         left: farm.stock[1] - spend[1], short, late, ok, version};
 }
 
-function startGrain(plan, now) {
+function startGrain(plan, now, skiff = false) {
     if (!plan?.ok) {
         return false;
     }
@@ -112,16 +111,25 @@ function startGrain(plan, now) {
     }
     if (current.feeding) {
         feedFlock(current.meal, now);
+        if (skiff) {
+            farm.coop.skiff = true;
+        }
     }
     if (current.bags) {
         farm.stock[1] -= current.bags * millCost;
+        if (skiff) {
+            current.milling.forEach((job) => job.skiff = true);
+        }
         farm.jobs.push(...current.milling);
     }
     undo = [];
     const flour = current.bags ? ' · 磨面 ' + current.bags + ' 袋' : '';
     const eggs = current.collect ? ' · 收蛋 ' + current.collect + ' 枚' : '';
     track('谷仓分麦 ' + current.wheat + ' 份' + flour + eggs);
-    save();
+    // 麦船还要送单、卖余麦，整笔交易只在最后存一次。
+    if (!skiff) {
+        save();
+    }
     return true;
 }
 
@@ -174,12 +182,16 @@ function gatherGrain(plan, expected, now) {
         JSON.stringify(grainHarvest(fresh, now)) !== JSON.stringify(expected)) {
         return false;
     }
+    collectGrain(expected, now);
+    return true;
+}
+
+function collectGrain(expected, now) {
     remember();
     expected.plots.forEach((n) => gatherAt(n, now));
     rememberHarvest(expected.plots);
     track('谷仓收麦 · +' + expected.amount + ' 份');
     save();
-    return true;
 }
 
 // 不把尚未喂下的饲料当成未来收成。练习时长沿用 Paperdesk 设置。

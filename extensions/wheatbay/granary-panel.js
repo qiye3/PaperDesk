@@ -7,7 +7,7 @@ function openGranary(now, visit) {
     const output = grainOutput(now);
     const started = output.flour.length > 0 || (output.flock && !output.flock.ready);
     const choice = visit?.choice && grainPlan(visit.choice, now) ? visit.choice : grainChoice(now);
-    granary = {choice, running: Boolean(visit?.running ?? started), training: visit?.kind};
+    granary = {choice, skiff: visit?.skiff, running: Boolean(visit?.running ?? started), training: visit?.kind};
     renderGranary(now);
     dialog.onclose = () => {
         if (!dialog.open) {
@@ -159,6 +159,25 @@ function renderGranary(now, notice = '') {
     const dialog = $('#granary');
     const active = dialog.contains(document.activeElement) ? document.activeElement.dataset.op : null;
     const output = grainOutput(now);
+    Object.assign(granary, {output, minute: Math.floor(now / MIN), working: millingNow(now), free: freeSlots(now)});
+    dialog.innerHTML = granary.skiff ? renderSkiff(now, notice) : grainBody(output, now, notice);
+    if (!granary.skiff && !granary.running) {
+        bindGrainDrag(dialog.querySelector('.grain-scene'));
+    }
+    // 同一只时钟同时照看麦船和谷仓。还剩完整一场练习的那一秒就显示入口。
+    const batch = granary.skiff ? granary.load : granary.running ? output : null;
+    const times = batch ? batch.flour.concat(batch.flock?.done ?? []) : [];
+    granary.nextLesson = Math.min(...times.flatMap((at) =>
+        [at - desk.calcMinutes * MIN, at - desk.rushMinutes * MIN]).filter((at) => at > now));
+    if (dialog.open) {
+        armWall();
+    }
+    if (active) {
+        dialog.querySelector(`[data-op="${active}"]:not(:disabled)`)?.focus({preventScroll: true});
+    }
+}
+
+function grainBody(output, now, notice) {
     const {running} = granary;
     let plan = grainPlan(granary.choice, now);
     if (!plan) {
@@ -166,14 +185,7 @@ function renderGranary(now, notice = '') {
         plan = grainPlan(granary.choice, now);
     }
     const harvest = grainHarvest(plan, now);
-    Object.assign(granary, {plan, output, harvest, minute: Math.floor(now / MIN), working: millingNow(now), free: freeSlots(now)});
-    // 等待还剩完整一场练习的那一秒就显示入口，不等下个整分。
-    const times = running ? output.flour.concat(output.flock?.done ?? []) : [];
-    granary.nextLesson = Math.min(...times.flatMap((at) =>
-        [at - desk.calcMinutes * MIN, at - desk.rushMinutes * MIN]).filter((at) => at > now));
-    if (dialog.open) {
-        armWall();
-    }
+    Object.assign(granary, {plan, harvest});
     const body = running ? grainWait(output, now, plan.demand) :
         grainPortions(plan, output, now) + grainSummary(plan, harvest, now);
     const available = output.ready || output.eggs;
@@ -187,17 +199,12 @@ function renderGranary(now, notice = '') {
     const other = output.flour.length || (output.flock && !output.flock.ready)
         ? btn('grain/wait', '看进度') : btn('grain/clear', '全留仓');
     const change = running ? '' : other + btn('grain/reset', reset);
-    const tools = btn('grain/pack', '配货桌') + (farm.level >= 2 ? btn('grain/bake', '去烘焙') : btn('grain/gear', '工坊'));
-    dialog.innerHTML = `<div class="cart-head"><strong>风车谷仓</strong>${clock}
+    const boat = skiffReady(now) ? '麦船取货' : '阿栗的麦船';
+    const tools = btn('skiff/open', boat) + btn('grain/pack', '配货桌') + (farm.level >= 2 ? btn('grain/bake', '去烘焙') : btn('grain/gear', '工坊'));
+    return `<div class="cart-head"><strong>风车谷仓</strong>${clock}
         <span role="status">${title}</span><button data-op="grain/close" aria-label="关闭">×</button></div>
         ${grainPicture(now, plan, output, running)}${body}
         <div class="cart-actions">${tools}<b></b>${change}${primary}</div>`;
-    if (!running) {
-        bindGrainDrag(dialog.querySelector('.grain-scene'));
-    }
-    if (active) {
-        dialog.querySelector(`[data-op="${active}"]:not(:disabled)`)?.focus({preventScroll: true});
-    }
 }
 
 function refreshGranary(now) {
@@ -207,7 +214,7 @@ function refreshGranary(now) {
     if (now >= granary.nextLesson || Math.floor(now / MIN) !== granary.minute ||
         granary.working !== millingNow(now) || granary.free !== freeSlots(now) ||
         JSON.stringify(grainOutput(now)) !== JSON.stringify(granary.output) ||
-        JSON.stringify(grainHarvest(granary.plan, now)) !== JSON.stringify(granary.harvest)) {
+        JSON.stringify(granary.skiff ? skiffHarvest(now) : grainHarvest(granary.plan, now)) !== JSON.stringify(granary.harvest)) {
         renderGranary(now);
     }
 }
@@ -215,11 +222,19 @@ function refreshGranary(now) {
 function grainAction(op) {
     const dialog = $('#granary');
     const now = farmNow();
+    if (op === 'skiff/open' && !dialog.open) {
+        openGranary(now, {skiff: {}});
+        return;
+    }
     if (op === 'grain/open') {
         openGranary(now);
         return;
     }
     if (!dialog.open) {
+        return;
+    }
+    if (op.startsWith('skiff/')) {
+        skiffAction(op, now);
         return;
     }
     if (op.startsWith('desk/')) {

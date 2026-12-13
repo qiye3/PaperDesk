@@ -198,7 +198,7 @@ function marketPanel(t) {
     }).join('');
     return (
         `<div class="banner">今日收购 · ${cropNames[today(t) % 6]}　${money(price(today(t) % 6, t))}</div>` +
-        returnLink + (rows || '<p>仓库空置</p>') +
+        returnLink + skiffEntry(t) + (rows || '<p>仓库空置</p>') +
         (stops.length ? btn('pack/open', '调整留货') : '') +
         (!farm.coins ? btn('relief', '领取一枚播种币', 'positive') : '')
     );

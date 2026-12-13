@@ -281,7 +281,7 @@ function handleAction(op) {
         packingAction(op);
         return;
     }
-    if ($('#granary').open || op === 'grain/open') {
+    if ($('#granary').open || op === 'grain/open' || op === 'skiff/open') {
         grainAction(op);
         return;
     }
@@ -583,7 +583,9 @@ function refreshWall() {
             checkCart(t);
         }
         refreshPacking(t);
-        if (relightBench || ['gear', 'coop', 'dock', 'bed', 'ride', 'farm', 'build'].includes(ledger)) {
+        const readyAtMarket = ledger === 'market' &&
+            $('#list [data-op="skiff/open"]')?.dataset.ready !== String(skiffReady(t));
+        if (readyAtMarket || relightBench || ['gear', 'coop', 'dock', 'bed', 'ride', 'farm', 'build'].includes(ledger)) {
             const scroll = $('#side').scrollTop;
             openPanel(ledger);
             $('#side').scrollTop = scroll;
