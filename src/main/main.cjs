@@ -16,6 +16,7 @@ const variants = require('./variants.cjs');
 const zhiyan = require('./zhiyan.cjs');
 zhiyan.register(app);
 let variantJob;
+let cancelZhiyanGeneration;
 let islandJob;
 let tutor;
 let gradingQueue;
@@ -189,7 +190,13 @@ if(lock)app.whenReady().then(async()=>{
  sync('pd:resolve-field', store.resolveField);
  sync('pd:start-exam', (...args) => {
   const result = service.startExam(...args);
-  if (result.accepted) { variantJob?.abort(); islandJob?.abort(); tutor.cancel(); questionGrader.cancel(); }
+  if (result.accepted) {
+   cancelZhiyanGeneration();
+   variantJob?.abort();
+   islandJob?.abort();
+   tutor.cancel();
+   questionGrader.cancel();
+  }
   return result;
  });
  handle('pd:design-island-item', async request => {
@@ -314,7 +321,7 @@ if(lock)app.whenReady().then(async()=>{
   },
  });
  mcpBridge = await startBridge({directory: dir, api});
- zhiyan.install({
+ cancelZhiyanGeneration = zhiyan.install({
   app, shell, handle, directory: dir, getState: () => service.get(), emit,
   focus() {
    if (!win) createWindow();

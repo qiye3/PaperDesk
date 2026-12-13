@@ -122,4 +122,4 @@ function describeDraft(q) {
     return {...describe(q), minutes: q.minutes, score: q.score};
 }
 
-module.exports = {generate};
+module.exports = {generate, questions, object, validate, key};
