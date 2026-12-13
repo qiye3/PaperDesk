@@ -1626,3 +1626,27 @@ test('蜂群只飞向开花的田块，夜萤跟随花丛、庭院草图和练�
     assert.equal(run('garden=null;fields.forEach(n=>farm.cells[n]={b:5});fireflySpots().length'),36);
     assert.equal(run('farm.stock[7] + farm.nectar'),0);
 });
+
+test('群岛未开始经营且焦点还在宿主时正常播放，遮挡和窗口失焦时停帧', () => {
+    const {run} = simulation();
+    run(`
+        const document = {hidden: false, hasFocus: () => false};
+        const performance = {now: () => 100000};
+        const pending = new Set();
+        function requestAnimationFrame(draw) {
+            pending.add(draw);
+            return draw;
+        }
+        function cancelAnimationFrame(draw) {
+            pending.delete(draw);
+        }
+        let foreground = true;
+        const frames = islandFrames(() => {}, false, () => foreground);
+        frames.start();
+    `);
+    assert.equal(run('pending.size'), 1);
+    assert.equal(run('foreground = false; frames.sync(); pending.size'), 0);
+    assert.equal(run('foreground = true; sceneCovered = true; frames.sync(); pending.size'), 0);
+    assert.equal(run('sceneCovered = false; frames.sync(); pending.size'), 1);
+    assert.equal(run('frames.dispose(); pending.size'), 0);
+});

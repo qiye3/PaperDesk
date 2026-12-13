@@ -1,10 +1,9 @@
-const homeScale = 3.45;
-const cameraState = {scale: 1, horizontal: 0, vertical: 0};
 const farmNow = () => Date.now();
 const growth = (cell) => Math.min(1, Math.max(0, (Date.now() - cell.at) / (cell.due - cell.at)));
 let sharedGL = null;
 let sky = 'day';
-const quiet = true;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let farmForeground = true;
 function farmPoint(index) {
     const {side} = IslandFarm;
     const origin = (side - 1) / 2;
@@ -110,10 +109,48 @@ function drawShore(scene) {
     }
 }
 
+// 不随地块数量增加粒子。冬季飘雪，春秋落花叶，夏天入夜出现萤火。
+function driftingPetals(scene) {
+    const {season, night, geos, clock, world} = scene;
+    if (season === 1 && !night) {
+        return;
+    }
+    const fireflies = season === 1;
+    const material = new THREE.MeshBasicMaterial({
+        color: ['#ffd9e2', '#ffed6a', '#ffc558', '#fffefa'][season],
+    });
+    const flakes = new THREE.InstancedMesh(geos.rock, material, 72);
+    flakes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    flakes.frustumCulled = false;
+    const pose = new THREE.Object3D();
+    world.add(flakes);
+    clock.push((seconds) => {
+        for (let index = 0; index < flakes.count; index++) {
+            const phase = seconds * 1.3 + index * 4.8;
+            const height = 1 - ((index * 0.618 + seconds * 0.105) % 1);
+            const x = (index * 13.37 + seconds * 0.46) % 31 - 15.5;
+            const z = Math.sin(index * 27.16) * 12.5;
+            const y = fireflies ? 1.2 + Math.sin(phase) * 0.46 : 0.45 + height * 4.1;
+            const radius = fireflies ? 0.035 + 0.03 * Math.sin(phase) : Math.min(0.046, height, 1 - height);
+            pose.position.set(x + 0.16 * Math.sin(phase), y, z + 0.23 * Math.cos(phase));
+            pose.rotation.set(phase, index, seconds);
+            pose.scale.set(radius, radius * 0.45, radius * 1.3);
+            pose.updateMatrix();
+            flakes.setMatrixAt(index, pose.matrix);
+        }
+        flakes.instanceMatrix.needsUpdate = true;
+    });
+}
+
 function drawFloat(item, scene) {
     const x = 1.55,
         z = nearWater(x, 1);
-    placeCollectible(scene, item, x, 0.05, z, 1.58, 2);
+    const lantern = placeCollectible(scene, item, x, 0.05, z, 1.58, 2);
+    scene.clock.push((seconds) => {
+        lantern.position.y = 0.055 + 0.044 * Math.sin(seconds * 1.52);
+        lantern.rotation.z = 0.065 * Math.sin(seconds * 1.25);
+        lantern.rotation.y = -0.38 + 0.15 * Math.cos(seconds * 0.52);
+    });
     scene.glow(x, 0.57, z + 0.51, 2.7);
     scene.water.uniforms.lantern.value.set(x, z);
 }
@@ -189,6 +226,9 @@ function landscape(state, scene) {
         scene.water.uniforms.deep.value.lerp(new THREE.Color('#293384'), 0.3);
     }
     drawShore(scene);
+    scene.sailboat(-15.2, nearWater(-15.2, 1) + 1.3, 1.52, 0.4);
+    scene.sailboat(17.2, nearWater(17.2, -1) - 1.4, 1.14, 0);
+    driftingPetals(scene);
     for (const {id, x, z, width, height} of state.survey ? IslandFarm.parcels : []) {
         if (island.owned.includes(id)) {
             continue;
@@ -288,15 +328,20 @@ function landscape(state, scene) {
 function islandScene(state, scene) {
     const {view, world, cam, water, gl, clock} = scene;
     landscape(state, scene);
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = reducedMotion.matches;
+    // 只有转动的风车要实时更新阴影。静态岛景在日照变化或重建时重画一次。
+    gl.shadowMap.autoUpdate = Object.values(IslandFarm.current(state).cells).some((cell) => cell.type === 'mill');
+    gl.shadowMap.needsUpdate = true;
     const frames = islandFrames((delta) => {
-        islandSeconds += delta;
+        const elapsed = reduced || sceneCovered || !farmForeground ? 0 : delta;
+        camera.update(elapsed);
+        islandSeconds += elapsed;
         water.uniforms.time.value = islandSeconds;
         for (const animate of clock) {
             animate(islandSeconds);
         }
         gl.render(world, cam);
-    }, reduced);
+    }, reduced, () => farmForeground);
     // 保持太阳方位和北京时钟同步。每分钟只调整光源，不重新生成网格。
     let previousHour;
     function setSun(hour) {
@@ -304,6 +349,7 @@ function islandScene(state, scene) {
             return;
         }
         previousHour = hour;
+        gl.shadowMap.needsUpdate = true;
         const {sun, ambient, skyFill, night, sunset} = scene;
         if (night) {
             sun.color.set('#9abaff');
@@ -326,148 +372,18 @@ function islandScene(state, scene) {
         }
         frames.invalidate();
     }
-    const controls = new AbortController();
-    const canvas = gl.domElement;
-    const markers = document.getElementById('markers');
-    const pins = document.getElementById('pins');
-    let lastProjection = '';
-    let firstMarker;
-    function focus() {
-        cameraState.horizontal = 0;
-        cameraState.vertical = 0;
-        cameraState.scale = homeScale;
-        size();
-    }
-    let drag = null;
-    function basePixels() {
-        const compact = innerWidth < 740;
-        const reserve = compact ? 0 : document.getElementById('panel').offsetWidth + 36;
-        const height = compact ? view.clientHeight * 0.54 : view.clientHeight;
-        return Math.min((view.clientWidth - reserve) / 55.6, height / 39.6);
-    }
-    function clampPan() {
-        const max = (cameraState.scale - 1) * 27.8;
-        cameraState.horizontal = Math.max(-max, Math.min(max, cameraState.horizontal));
-        cameraState.vertical = Math.max(-max, Math.min(max, cameraState.vertical));
-    }
-    function zoom(factor) {
-        const next = factor === 0 ? 1 : Math.min(6, Math.max(1, cameraState.scale * factor));
-        const ratio = next / cameraState.scale;
-        cameraState.horizontal *= ratio;
-        cameraState.vertical *= ratio;
-        cameraState.scale = next;
-        clampPan();
-        size();
-    }
-    function wheel(event) {
-        event.preventDefault();
-        zoom(Math.exp(-event.deltaY * 0.002));
-    }
-    for (const target of [canvas, markers]) {
-        target.addEventListener('wheel', wheel, {passive: false, signal: controls.signal});
-    }
-    canvas.addEventListener(
-        'pointerdown',
-        (event) => {
-            if (cameraState.scale <= 1) {
-                return;
-            }
-            canvas.setPointerCapture(event.pointerId);
-            drag = {
-                x: event.clientX,
-                y: event.clientY,
-                left: cameraState.horizontal,
-                top: cameraState.vertical,
-            };
-        },
-        {signal: controls.signal},
-    );
-    canvas.addEventListener(
-        'pointermove',
-        (event) => {
-            if (!drag) {
-                return;
-            }
-            cameraState.horizontal = drag.left + (event.clientX - drag.x) / basePixels();
-            cameraState.vertical = drag.top + (event.clientY - drag.y) / basePixels();
-            clampPan();
-            size();
-        },
-        {signal: controls.signal},
-    );
-    canvas.addEventListener(
-        'lostpointercapture',
-        () => {
-            drag = null;
-        },
-        {signal: controls.signal},
-    );
-
-    function size() {
-        const width = view.clientWidth,
-            height = view.clientHeight;
-        const compact = innerWidth < 740;
-        const reserve = compact ? 0 : document.getElementById('panel').offsetWidth + 36;
-        const heightAvailable = compact ? height * 0.54 : height;
-        const baseScale = Math.max(1, Math.min((width - reserve) / 55.6, heightAvailable / 39.6));
-        const scale = baseScale * cameraState.scale;
-        const panX = cameraState.horizontal * baseScale;
-        const panY = cameraState.vertical * baseScale;
-        if (
-            canvas.width !== Math.floor(width * gl.getPixelRatio()) ||
-            canvas.height !== Math.floor(height * gl.getPixelRatio())
-        ) {
-            gl.setSize(width, height, false);
-        }
-        cam.left = (-(width - reserve) / 2 - panX) / scale;
-        cam.right = cam.left + width / scale;
-        cam.top = (heightAvailable / 2 + panY) / scale;
-        cam.bottom = cam.top - height / scale;
-        cam.position.set(3.8, 33, 34);
-        cam.lookAt(0, 0.58, 0);
-        document
-            .getElementById('markers')
-            .style.setProperty('--pin', Math.max(9, Math.min(27, scale * 0.61)) + 'px');
-        view.dataset.scale = String(cameraState.scale);
-
-        cam.updateMatrixWorld();
-        cam.updateProjectionMatrix();
-        // 拖拽只平移整层。缩放、改变窗口或更新格子时才重新投影。
-        markers.style.width = width - reserve + 'px';
-        markers.style.height = heightAvailable + 'px';
-        pins.style.transform = 'translate3d(' + panX + 'px,' + panY + 'px,0)';
-        const projection = [width, height, reserve, scale].join('/');
-        if (lastProjection === projection && firstMarker === pins.firstElementChild) {
-            frames.invalidate();
-            return;
-        }
-        firstMarker = pins.firstElementChild;
-        lastProjection = projection;
-        for (const marker of pins.children) {
-            const [x, z] = marker.dataset.marker.split(',').map(Number);
-            const projected = new THREE.Vector3(x, 0.49, z).project(cam);
-            const left = ((1 + projected.x) * width) / 2;
-            const top = ((1 - projected.y) * height) / 2;
-
-            marker.style.left = left - panX + 'px';
-            marker.style.top = top - panY + 'px';
-        }
-        frames.invalidate();
-    }
-    const observer = new ResizeObserver(size);
-    observer.observe(view);
-    size();
+    const camera = islandCamera(scene, frames.invalidate);
     frames.start();
     return {
         sync: frames.sync,
         month: PaperdeskTime.parts().month,
         setSun,
-        zoom,
-        focus,
-        size,
+        zoom: camera.zoom,
+        reset: camera.reset,
+        focus: camera.focus,
+        size: camera.size,
         dispose() {
-            controls.abort();
-            observer.disconnect();
+            camera.dispose();
             frames.dispose();
             const geometries = new Set(Object.values(scene.geos)),
                 materials = new Set();

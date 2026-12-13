@@ -83,6 +83,9 @@ function createWindow(){
    emit('pd:paste-image');
   }
  });
+ // 页面焦点可能留在嵌套的农场视图中，以桌面窗口的实际焦点为准。
+ win.on('focus', () => emit('pd:window-focus', true));
+ win.on('blur', () => emit('pd:window-focus', false));
  win.on('blur',()=>{blurAt=now();event('窗口失焦')});win.on('focus',()=>{if(blurAt!==null){const ms=Math.max(0,now()-blurAt);blurAt=null;event('窗口恢复焦点（离开 '+Math.round(ms/1000)+' 秒）')}});win.on('resize',rememberWindow);win.on('enter-full-screen', () => emit('pd:fullscreen-state', true));
  win.on('leave-full-screen', () => {
   emit('pd:fullscreen-state', false);

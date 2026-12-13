@@ -1,0 +1,206 @@
+const homeScale = 3.45;
+const defaultView = {scale: 1, east: 0, south: 0, yaw: 0.112, pitch: 0.76};
+const cameraState = {...defaultView, touring: false};
+
+function islandCamera({view, cam, gl}, invalidate) {
+    const canvas = gl.domElement;
+    const markers = document.getElementById('markers');
+    const pins = document.getElementById('pins');
+    const panel = document.getElementById('panel');
+    const state = cameraState;
+    // 留足浅俯角下近岸和远海的可见深度。
+    const distance = 220;
+    cam.far = distance * 2;
+
+    const controls = new AbortController();
+    const options = {signal: controls.signal};
+    let drag;
+    let pixels;
+    let width;
+    let height;
+    let usableWidth;
+    let usableHeight;
+    let projectionDirty = true;
+    let compass;
+
+    // 地块中心都在同一高度。正交相机下只需投影原点和两个单位向量。
+    const origin = new THREE.Vector3();
+    const east = new THREE.Vector3();
+    const south = new THREE.Vector3();
+    let pinPositions = [];
+    function alignPins() {
+        if (!pinPositions.length) {
+            return;
+        }
+        origin.set(0, 0.49, 0).project(cam);
+        east.set(1, 0.49, 0).project(cam).sub(origin);
+        south.set(0, 0.49, 1).project(cam).sub(origin);
+        for (const {button, x, z} of pinPositions) {
+            const left = (1 + origin.x + east.x * x + south.x * z) * width / 2;
+            const top = (1 - origin.y - east.y * x - south.y * z) * height / 2;
+            button.style.translate = left + 'px ' + top + 'px';
+        }
+    }
+    function project() {
+        const {yaw, pitch, scale} = state;
+        const span = Math.max(39.6, Math.sin(pitch) * 55.6);
+        pixels = Math.max(1, Math.min(usableWidth / 55.6, (usableHeight - 90) / span)) * scale;
+        cam.left = -usableWidth / 2 / pixels;
+        cam.right = cam.left + width / pixels;
+        cam.top = usableHeight / 2 / pixels;
+        cam.bottom = cam.top - height / pixels;
+        const radius = distance * Math.cos(pitch);
+        cam.position.set(
+            state.east + radius * Math.sin(yaw),
+            0.58 + distance * Math.sin(pitch),
+            state.south + radius * Math.cos(yaw),
+        );
+        cam.lookAt(state.east, 0.58, state.south);
+        cam.updateMatrixWorld();
+        cam.updateProjectionMatrix();
+        if (compass) {
+            compass.style.transform = 'rotate(' + yaw + 'rad)';
+        }
+        markers.style.setProperty('--pin', Math.max(9, Math.min(27, pixels * 0.61)) + 'px');
+        alignPins();
+        projectionDirty = false;
+    }
+    function size() {
+        width = view.clientWidth;
+        height = view.clientHeight;
+        const compact = innerWidth < 740;
+        const reserve = compact || panel.hidden ? 0 : panel.offsetWidth + 36;
+        usableWidth = width - reserve;
+        usableHeight = compact && !panel.hidden ? height * 0.54 : height;
+        if (
+            canvas.width !== Math.floor(width * gl.getPixelRatio()) ||
+            canvas.height !== Math.floor(height * gl.getPixelRatio())
+        ) {
+            gl.setSize(width, height, false);
+        }
+        markers.style.width = usableWidth + 'px';
+        markers.style.height = usableHeight + 'px';
+        compass = document.querySelector('[data-op="north"] svg');
+        if (pins.firstElementChild !== (pinPositions[0]?.button ?? null)) {
+            pinPositions = Array.from(pins.children, (button) => {
+                const [x, z] = button.dataset.marker.split(',').map(Number);
+                return {button, x, z};
+            });
+        }
+        project();
+        invalidate();
+    }
+    function update(delta) {
+        if (state.touring && delta > 0) {
+            state.yaw += delta * 0.095;
+            projectionDirty = true;
+        }
+        if (projectionDirty) {
+            project();
+        }
+    }
+    function refresh() {
+        projectionDirty = true;
+        invalidate();
+    }
+    function stopTour() {
+        if (state.touring) {
+            state.touring = false;
+            document.querySelector('[data-op="tour"]')?.setAttribute('aria-pressed', 'false');
+        }
+    }
+    function reset(scale = 1) {
+        stopTour();
+        Object.assign(state, defaultView, {scale});
+        refresh();
+    }
+    function zoom(factor) {
+        stopTour();
+        state.scale = THREE.MathUtils.clamp(state.scale * factor, 1, 6);
+        if (state.scale === 1) {
+            state.east = 0;
+            state.south = 0;
+        }
+        refresh();
+    }
+    function startDrag(event) {
+        if (!event.isPrimary || drag) {
+            return;
+        }
+        stopTour();
+        const editing = markers.classList.contains('placing') && state.scale > 1;
+        const pan = event.shiftKey || event.button === 1 || (editing && event.button === 0 && !event.altKey);
+        drag = {
+            pointer: event.pointerId,
+            x: event.clientX,
+            y: event.clientY,
+            start: {...state},
+            pan,
+            moved: false,
+        };
+        const handle = event.target.closest('button') || canvas;
+        handle.setPointerCapture(event.pointerId);
+    }
+    function moveDrag(event) {
+        if (drag?.pointer !== event.pointerId) {
+            return;
+        }
+        const dx = event.clientX - drag.x;
+        const dy = event.clientY - drag.y;
+        if (!drag.moved && Math.hypot(dx, dy) < 4) {
+            return;
+        }
+        if (!drag.moved) {
+            drag.moved = true;
+            canvas.setPointerCapture(event.pointerId);
+        }
+        const start = drag.start;
+        if (drag.pan) {
+            const right = dx / pixels;
+            const forward = dy / (pixels * Math.sin(start.pitch));
+            const cos = Math.cos(start.yaw);
+            const sin = Math.sin(start.yaw);
+            state.east = THREE.MathUtils.clamp(start.east - right * cos - forward * sin, -20, 20);
+            state.south = THREE.MathUtils.clamp(start.south + right * sin - forward * cos, -20, 20);
+        } else {
+            state.yaw = start.yaw - dx * 0.007;
+            state.pitch = THREE.MathUtils.clamp(start.pitch + dy * 0.005, 0.43, 1.48);
+        }
+        refresh();
+    }
+    function endDrag(event) {
+        if (event.pointerId === drag?.pointer) {
+            drag = null;
+        }
+    }
+    function wheel(event) {
+        event.preventDefault();
+        zoom(Math.exp(-event.deltaY * 0.002));
+    }
+    // 格子也可作为拖动起点。轻点保留按钮行为，拖动后由画布接管指针。
+    for (const target of [canvas, markers]) {
+        target.addEventListener('wheel', wheel, {...options, passive: false});
+        target.addEventListener('contextmenu', (event) => event.preventDefault(), options);
+        target.addEventListener('pointerdown', startDrag, options);
+        target.addEventListener('pointermove', moveDrag, options);
+    }
+    window.addEventListener('pointerup', endDrag, options);
+    window.addEventListener('pointercancel', endDrag, options);
+    window.addEventListener('blur', () => {
+        drag = null;
+    }, options);
+    const observer = new ResizeObserver(size);
+    observer.observe(view);
+    size();
+    return {
+        update,
+        size,
+        reset,
+        zoom,
+        focus: () => reset(homeScale),
+        dispose() {
+            controls.abort();
+            observer.disconnect();
+        },
+    };
+}

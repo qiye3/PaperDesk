@@ -160,6 +160,7 @@ function placeCollectible(scene, item, x, y, z, width, maximum) {
     body.position.set(x, y, z);
     body.rotation.y = -0.38;
     scene.world.add(body);
+    return body;
 }
 
 const preview = (() => {

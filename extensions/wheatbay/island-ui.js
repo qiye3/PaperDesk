@@ -5,6 +5,7 @@ const panel = element('panel');
 let game;
 let scene;
 let screen = 'home';
+let folded = false;
 let selected = null;
 let destination = null;
 let choice = null;
@@ -30,6 +31,19 @@ const back = () => button('home', '返回', 'plain');
 const active = () => farm.playing(game, Date.now());
 const here = () => farm.current(game);
 const send = (action, data = {}) => window.parent.postMessage({wheatbay: 'request', action, ...data}, '*');
+function dailyPanel() {
+    return !active() && !game.pass && !game.lastResult?.pending && !game.claimed;
+}
+function setFolded(value) {
+    folded = value;
+    if (dailyPanel()) {
+        send('foldToday', {folded});
+    }
+}
+function syncVisibility() {
+    sceneCovered = !element('atlas').hidden || element('showcase').open;
+    scene?.sync();
+}
 function notify(text) {
     clearTimeout(noticeTimer);
     element('notice').textContent = text;
@@ -51,13 +65,17 @@ function toolBar() {
         ['build', '建造', 'M2 11L12 3L22 11M5 10V21H19V10M10 21V14H14V21'],
         ['expand', '扩地', 'M4 10V4H10M14 4H20V10M20 14V20H14M10 20H4V14M9 12H15M12 9V15'],
         ['inventory', '仓库', 'M3 7L12 2L21 7V18L12 22L3 18ZM3 7L12 12L21 7M12 12V22M8 5L16 10'],
-        ['home', '农场', 'M2 18Q7 13 12 18T22 18M2 22Q7 17 12 22T22 22M12 14V3L19 13H5L12 3'],
+        panel.hidden && dailyPanel()
+            ? ['home', '今日物品', 'M3 8H21V12H3ZM5 12V21H19V12M12 8V21M12 8Q4 8 6 4Q9 1 12 8Q15 1 18 4Q20 8 12 8']
+            : ['home', '农场', 'M2 18Q7 13 12 18T22 18M2 22Q7 17 12 22T22 22M12 14V3L19 13H5L12 3'],
     ];
     const selectedTool = screen === 'choices' || screen === 'plan' ? category : screen;
     return tools
         .map(([op, label, path]) => {
             const icon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="${path}"/></svg>`;
-            return button(op, icon + label, op === selectedTool ? 'active' : '');
+            const selected = !panel.hidden && op === selectedTool;
+            const attributes = op === 'home' ? `aria-controls="panel" aria-expanded="${selected}"` : '';
+            return button(op, icon + label, selected ? 'active' : '', attributes);
         })
         .join('');
 }
@@ -505,6 +523,11 @@ function surveying() {
     return screen === 'expand' || screen === 'area';
 }
 function markers() {
+    if (panel.hidden) {
+        element('pins').replaceChildren();
+        element('markers').classList.remove('placing');
+        return;
+    }
     const pins = [];
     for (const {id, x, z, label} of surveying() ? farm.parcels : []) {
         if (here().owned.includes(id)) {
@@ -596,14 +619,13 @@ function paint(now = Date.now()) {
     nextGrowth = next;
     const survey = surveying();
     const key = JSON.stringify([game.current, island, game.light, sky, time.month, stages, survey]);
-    sceneCovered = !active() || !element('atlas').hidden;
+    syncVisibility();
     if (key !== lastPaint) {
         lastPaint = key;
         scene?.dispose();
         scene = model(element('land'), {...game, survey});
     } else {
         scene.size();
-        scene.sync();
     }
     scene.setSun(time.hour);
 }
@@ -611,7 +633,53 @@ function timer() {
     const left = Math.max(0, Math.ceil((game.until - Date.now()) / 1000));
     return Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
 }
+function viewControls() {
+    const needle = `<svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" opacity=".35"/>
+        <path d="M12 3L16 13L12 11L8 13Z" fill="#d25f40"/>
+        <path d="M12 21L8 12L12 14L16 12Z" fill="currentColor"/></svg>`;
+    const turn = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
+        stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M6 8C0 10 1 16 11 16H15L12 13M15 16L12 19M18 8C23 10 23 13 19 15"/>
+        <circle cx="12" cy="8" r="3"/></svg>`;
+    const compass = button('north', needle, '', 'title="恢复朝向" aria-label="恢复朝向"');
+    const tour = panel.hidden && !reducedMotion.matches
+        ? button('tour', turn, '', `aria-pressed="${cameraState.touring}" title="自动环绕" aria-label="自动环绕"`)
+        : '';
+    return (
+        '<div class="pill zoom">' +
+        button('minus', '−', '', 'aria-label="缩小"') +
+        button('center', '全岛', '') +
+        button('focus', '近景', '') +
+        button('plus', '+', '', 'aria-label="放大"') +
+        compass + tour +
+        '</div>'
+    );
+}
+
+function renderPanel() {
+    panel.hidden = screen === 'home' && folded;
+    if (!panel.hidden) {
+        cameraState.touring = false;
+    }
+    previewItem = null;
+    panel.innerHTML = panel.hidden ? '' : content();
+    if (!panel.hidden && screen === 'home') {
+        const chevron = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
+            stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M9 5L16 12L9 19"/></svg>`;
+        const label = dailyPanel() ? '收起今日物品' : '收起面板';
+        panel.querySelector('.kicker').insertAdjacentHTML(
+            'beforeend',
+            button('fold', chevron, 'fold', `title="${label} (Esc)" aria-label="${label}"`),
+        );
+    }
+    preview.mount(panel.querySelector('.modelCard'), previewItem);
+    panel.scrollTop = 0;
+    element('tools').innerHTML = toolBar();
+}
+
 function render() {
+    renderPanel();
     const actions =
         button('map', '群岛海图', '') +
         `<b title="${game.xp} 经验">Lv.${game.level}</b>` +
@@ -619,22 +687,10 @@ function render() {
     const remaining = active()
         ? `<div class="pill sessionTime"><span>经营</span><b id="timer">${timer()}</b></div>`
         : '';
-    const zoomControls =
-        '<div class="pill zoom">' +
-        button('minus', '−', '', 'aria-label="缩小"') +
-        button('center', '全岛', '') +
-        button('focus', '近景', '') +
-        button('plus', '+', '', 'aria-label="放大"') +
-        '</div>';
     const time = islandTimeAt(Date.now());
     element('head').innerHTML =
-        `<div class="pill">${actions}</div>${zoomControls}${clockFace(time)}${remaining}`;
+        `<div class="pill">${actions}</div>${viewControls()}${clockFace(time)}${remaining}`;
     element('sceneName').innerHTML = `<small>麦穗湾</small><strong>${farm.names[game.current]}</strong>`;
-    previewItem = null;
-    element('tools').innerHTML = toolBar();
-    panel.innerHTML = content();
-    preview.mount(panel.querySelector('.modelCard'), previewItem);
-    panel.scrollTop = 0;
     markers();
     paint();
 }
@@ -675,13 +731,11 @@ function mapOpen(index) {
         <div class="chart">${chartImage(index)}${labels}</div>
         <footer><div><b>${farm.names[index]}</b><p>${notes[index]}</p></div>${entry}</footer>`;
     chart.hidden = element('mapBack').hidden = false;
-    sceneCovered = true;
-    scene.sync();
+    syncVisibility();
 }
 function closeMap() {
     element('atlas').hidden = element('mapBack').hidden = true;
-    sceneCovered = !active();
-    scene.sync();
+    syncVisibility();
 }
 function selectCell(index) {
     if (screen === 'plan' && !here().cells[index]) {
@@ -711,17 +765,32 @@ function handleButton(target) {
     const {op, type, reward} = target.dataset;
     const index = Number(target.dataset.index);
     switch (op) {
+        case 'fold':
+            setFolded(true);
+            break;
+        case 'home':
+            if (target.closest('#tools')) {
+                setFolded(screen === 'home' && !folded);
+            }
+            screen = 'home';
+            break;
+        case 'north':
+            return scene.reset(cameraState.scale);
+        case 'tour':
+            cameraState.touring = !cameraState.touring;
+            target.setAttribute('aria-pressed', String(cameraState.touring));
+            return;
         case 'sow':
         case 'build':
             if (cameraState.scale === 1) {
-                scene.focus();
+                scene.zoom(homeScale);
             }
             category = op;
             screen = 'choices';
             selected = null;
             break;
         case 'expand':
-            scene.zoom(0);
+            scene.reset();
             screen = 'expand';
             selected = null;
             break;
@@ -730,7 +799,7 @@ function handleButton(target) {
         case 'minus':
             return scene.zoom(1 / 1.4);
         case 'center':
-            return scene.zoom(0);
+            return scene.reset();
         case 'focus':
             return scene.focus();
         case 'rates':
@@ -824,19 +893,35 @@ document.addEventListener('keydown', (event) => {
         if (element('showcase').open) {
             return;
         }
-        closeMap();
+        if (!element('atlas').hidden) {
+            closeMap();
+            return;
+        }
+        if (screen === 'home') {
+            setFolded(!folded);
+        }
         screen = 'home';
         render();
     }
 });
 window.addEventListener('message', (event) => {
-    if (event.source !== window.parent || event.data?.wheatbay !== 'islands') {
+    if (event.source !== window.parent) {
         return;
     }
-    if (!game || game.current !== event.data.current || game.until !== event.data.until) {
-        cameraState.scale = farm.playing(event.data, Date.now()) ? homeScale : 1;
-        cameraState.horizontal = 0;
-        cameraState.vertical = 0;
+    if (event.data?.wheatbay === 'focus') {
+        farmForeground = event.data.foreground;
+        scene?.sync();
+        return;
+    }
+    if (event.data?.wheatbay !== 'islands') {
+        return;
+    }
+    farmForeground = event.data.foreground ?? true;
+    const newSession = !game || game.until !== event.data.until || game.pass !== event.data.pass;
+    const newDay = game?.offer?.date !== event.data.offer?.date;
+    if (newSession || game.current !== event.data.current) {
+        const scale = farm.playing(event.data, Date.now()) ? homeScale : 1;
+        Object.assign(cameraState, defaultView, {scale, touring: false});
     }
     const keepPlan =
         game?.generating &&
@@ -844,6 +929,9 @@ window.addEventListener('message', (event) => {
         game.current === event.data.current &&
         ['choices', 'plan', 'expand', 'area', 'prices', 'inventory', 'item'].includes(screen);
     game = event.data;
+    if (newSession || newDay) {
+        folded = dailyPanel() && Boolean(game.folded);
+    }
     if (!keepPlan) {
         screen = 'home';
         selected = destination = choice = null;
@@ -927,6 +1015,15 @@ function pulse() {
         scene.setSun(time.hour);
     }
 }
+new MutationObserver(syncVisibility).observe(element('showcase'), {attributeFilter: ['open']});
+reducedMotion.addEventListener('change', () => {
+    if (game) {
+        cameraState.touring = false;
+        lastPaint = '';
+        element('head').querySelector('.zoom').outerHTML = viewControls();
+        paint();
+    }
+});
 setInterval(pulse, 500);
 for (const key of ['focus', 'blur', 'pageshow', 'visibilitychange']) {
     window.addEventListener(key, () => {

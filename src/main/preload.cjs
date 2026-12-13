@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('paperdesk',Object.freeze({load:()=>sync('pd:loa
  setPaused: (id, paused) => ipcRenderer.invoke('pd:set-paused', id, paused),
  clipboardImage: () => ipcRenderer.invoke('pd:clipboard-image'),
  onPasteImage: callback => ipcRenderer.on('pd:paste-image', callback),
+ onWindowFocus: callback => ipcRenderer.on('pd:window-focus', (_event, focused) => callback(focused)),
  onFullscreen: callback => ipcRenderer.on('pd:fullscreen-state', (_event, fullscreen) => callback(fullscreen)),
  askTutor: request => ipcRenderer.invoke('pd:tutor', request),
  cancelTutor: () => ipcRenderer.invoke('pd:cancel-tutor'),

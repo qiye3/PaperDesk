@@ -497,6 +497,9 @@ body {
 #markers button {
     pointer-events: auto;
     position: absolute;
+    top: 0;
+    left: 0;
+    touch-action: none;
     transform: translate(-50%, -50%);
     padding: 0;
     width: 33px;
@@ -724,10 +727,10 @@ td:last-child {
     background: #ffebae;
     color: #664519;
 }
-#land:not([data-scale='1']) canvas {
+#land canvas {
     cursor: grab;
 }
-#land:not([data-scale='1']) canvas:active {
+#land canvas:active {
     cursor: grabbing;
 }
 .zoom {
@@ -1025,5 +1028,65 @@ td:last-child {
     }
     #islandTime {
         margin-left: auto;
+    }
+}
+
+body:has(#panel[hidden]) #tools {
+    left: 50%;
+}
+#panel .fold {
+    padding: 6px;
+    background: #e8eee0;
+    color: #31604f;
+    border-radius: 50%;
+}
+#panel .fold:hover {
+    background: #d4e4ce;
+}
+#panel .fold svg {
+    width: 16px;
+    height: 16px;
+}
+#panel .kicker:has(.fold) em {
+    margin-left: auto;
+}
+.zoom button:has(svg) {
+    padding: 6px;
+}
+.zoom [aria-pressed=true] {
+    color: #fffdf1;
+    background: var(--green);
+}
+body:has(#panel[hidden]) #tools button:last-child {
+    color: var(--green);
+    background: #e7edda;
+}
+@media (max-width: 795px) {
+    #head .zoom button {
+        padding: 5px 6px;
+    }
+    #head .zoom svg {
+        width: 19px;
+        height: 19px;
+    }
+}
+@media (max-width: 635px) {
+    #head .zoom {
+        position: absolute;
+        top: 46px;
+    }
+    #islandTime {
+        margin-left: auto;
+    }
+}
+@media (max-width: 739px) {
+    #panel .fold svg {
+        transform: rotate(90deg);
+    }
+}
+@media (max-width: 430px) {
+    #tools button {
+        padding: 7px 6px;
+        font-size: 12px;
     }
 }

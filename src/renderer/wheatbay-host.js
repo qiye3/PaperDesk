@@ -2,6 +2,7 @@
 (function (root) {
     const enabledKey = 'paperdesk.wheatbay.enabledSince';
     // v1 保留原始存档，不把售货收入导入订正金币。
+    const foldedKey = 'paperdesk.wheatbay.foldedDay';
     const saveKey = 'paperdesk.wheatbay.islands.v2';
 
     function enabled() {
@@ -122,6 +123,7 @@
 
     function connect({getState, busy, toast, launch, openQuestion, review}) {
         let generating = false;
+        let foreground = document.hasFocus();
         const draftKey = 'paperdesk.wheatbay.plan';
         function save(game) {
             localStorage.setItem(saveKey, JSON.stringify(game));
@@ -137,10 +139,24 @@
                 sessionStorage.removeItem(draftKey);
             }
             frame.contentWindow.postMessage(
-                {...presentation(game, getState()), message, generating, draft},
+                {
+                    ...presentation(game, getState()),
+                    message,
+                    generating,
+                    draft,
+                    foreground,
+                    folded: localStorage.getItem(foldedKey) === PaperdeskDaily.localDate(),
+                },
                 '*',
             );
         }
+        root.paperdesk?.onWindowFocus((focused) => {
+            foreground = focused;
+            document.getElementById('wheatbay')?.contentWindow.postMessage(
+                {wheatbay: 'focus', foreground},
+                '*',
+            );
+        });
         let requestedDay = '';
         async function prepare() {
             if (!enabled() || !root.paperdesk?.designIslandItem || getState().active || generating) {
@@ -186,6 +202,14 @@
         setInterval(prepare, 60000);
 
         function dispatch(data, state) {
+            if (data.action === 'foldToday') {
+                if (data.folded) {
+                    localStorage.setItem(foldedKey, PaperdeskDaily.localDate());
+                } else {
+                    localStorage.removeItem(foldedKey);
+                }
+                return;
+            }
             const now = Date.now();
             const game = JSON.parse(localStorage.getItem(saveKey)) || IslandFarm.create(now);
             IslandFarm.migrate(game);

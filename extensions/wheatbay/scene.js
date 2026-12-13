@@ -23,7 +23,7 @@ function model(view, island = null) {
     const color = (c) => new T.Color(c),
         pi = Math.PI;
     world.background = color(night ? 0x152e57 : sunset ? 0xf5b993 : 0xa1deda);
-    world.fog = new T.FogExp2(world.background, island ? 0.006 : 0.014);
+    world.fog = new T.FogExp2(world.background, island ? 0.00128 : 0.014);
     const sun = new T.DirectionalLight(
         night ? 0xb5ddff : sunset ? 0xffc58c : 0xffefd9,
         night ? 1.48 : sunset ? 3.0 : 2.28,
@@ -252,7 +252,8 @@ function model(view, island = null) {
     land.receiveShadow = true;
     land.castShadow = true;
     world.add(land);
-    const seaGeo = new T.PlaneGeometry(110, 110, 1, 1);
+    const seaSpan = island ? 480 : 110;
+    const seaGeo = new T.PlaneGeometry(seaSpan, seaSpan, 1, 1);
     seaGeo.rotateX(-pi / 2);
     const water = new T.ShaderMaterial({
         uniforms: {
@@ -282,6 +283,12 @@ function model(view, island = null) {
  c=mix(c,foam,.85*(1.-smoothstep(.073,.085,edge))+.37*(1.-smoothstep(.001,.008,abs(edge-.109-.013*sin(time)))));
  c+=foam*(.04*step(.8,v)+.78*smoothstep(.93,.99,v)*step(.8,hash(floor(p*vec2(2.,9.)))))*patchiness*(.7+.3*sin(time*2.+p.x));
  c+=foam*.135*patchiness*smoothstep(.62,.97,v)*step(.88,hash(floor(p*vec2(1.4,3.))));c=mix(c,light,.38*smoothstep(6.,16.,length(p)));
+ ${island ? `
+ // 两道水线沿海岸的距离场依次向沙滩靠拢。
+ float tide = fract(d * 2.5 + time * .22 + w * .05);
+ float crest = smoothstep(.65, .97, tide) * (1. - smoothstep(.97, 1., tide));
+ c = mix(c, foam, crest * (1. - smoothstep(.08, .62, d)) * (.17 + .33 * patchiness));
+ ` : ''}
  float radius = min(distance(p,lantern), distance(p,beacon));
  float pool = 1. - smoothstep(.15, 2.26 + .06*w, radius);
  c += vec3(.94, .58, .13) * pool * (.62 + v*.38);
@@ -463,10 +470,17 @@ function model(view, island = null) {
             boat.add(sail);
         }
         boat.scale.setScalar(k);
+        const bob = island ? 0.032 * k : 0.032;
+        if (island) {
+            // 船只在外海浮动，海面由着色器上色，不接收投影。
+            boat.traverse((part) => {
+                part.castShadow = false;
+            });
+        }
         clock.push((t) => {
             boat.position.set(
                 x + 0.31 * Math.cos(0.31 * t + phase),
-                0.016 + 0.032 * Math.sin(t * 1.4 + phase),
+                0.016 + bob * Math.sin(t * 1.4 + phase),
                 z + 0.27 * Math.sin(t * 0.32 + phase),
             );
             boat.rotation.set(
@@ -896,7 +910,7 @@ function model(view, island = null) {
     if (island) {
         return islandScene(island, {
             view, world, cam, gl, geos, floor, sun, ambient, skyFill, water, night, sunset, lights, clock,
-            house, pine, canopy, box, orb, pole, shape, lamp, windmill, grow, fence, finish, glow,
+            house, pine, canopy, box, orb, pole, shape, lamp, windmill, grow, fence, finish, glow, sailboat, season,
         });
     }
     const yard = pasture();

@@ -114,15 +114,18 @@ function checkWall() {
 }
 
 // 全岛重建后保留最后一次操作时间。农时更新只能补画一帧，不能让空闲动画重新常驻。
-function islandFrames(draw, reduced) {
+function farmInMotion() {
+    return document.hasFocus() && (quiet || performance.now() < activeUntil);
+}
+
+function islandFrames(draw, reduced, inMotion = farmInMotion) {
     let raf = null;
     let dirty = false;
     let closed = false;
     let last = performance.now();
 
     function moving() {
-        return !reduced && !sceneCovered && document.hasFocus() &&
-            (quiet || performance.now() < activeUntil);
+        return !reduced && !sceneCovered && inMotion();
     }
     function cancel() {
         if (raf !== null) {
