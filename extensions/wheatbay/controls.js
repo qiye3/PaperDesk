@@ -554,8 +554,10 @@ function paintAll(cropsOnly = false) {
     if (cropsOnly && !deferred && state === village && !garden && lens?.redrawCrops) {
         lens.redrawCrops();
     } else {
-        lens?.dispose(true);
+        // 先让新场景引用已编译的材质程序，再释放旧场景，避免重复编译。
+        const previousLens = lens;
         lens = flat ? drawPlan($('#land')) : model($('#land'));
+        previousLens?.dispose(true);
         village = state;
         if (plantingTray) {
             markTray();

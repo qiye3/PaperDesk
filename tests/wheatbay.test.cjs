@@ -1585,24 +1585,27 @@ test('岛景空闲和遮挡时停帧，一次更新只补一帧，观景和减�
         const work = new Map();
         const requestAnimationFrame = fn=>{work.set(++index,fn); return index};
         const cancelAnimationFrame = id=>work.delete(id);
-        const setTimeout=requestAnimationFrame,clearTimeout=cancelAnimationFrame;
+        function setTimeout() { throw Error('动画应直接等待屏幕刷新') }
         function step(){const [i,fn]=work.entries().next().value; work.delete(i); fn()}
         const frames = islandFrames(()=>draws++,false);
         activeUntil=stillAfter;
         frames.start()`);
     assert.equal(run('draws'),1);
-    assert.equal(run('time=stillAfter; step(); step(); work.size'),0);
+    assert.equal(run('frames.invalidate(); frames.sync(); work.size'),1);
+    assert.equal(run('time=16; step(); time=33; step(); draws'),3);
+    assert.equal(run('work.size'),1);
+    assert.equal(run('time=stillAfter; step(); work.size'),0);
     assert.equal(run('frames.invalidate();frames.invalidate();work.size'),1);
-    assert.equal(run('step();draws'),2);
+    assert.equal(run('step();draws'),4);
     assert.equal(run('work.size'),0);
     assert.equal(run('quiet=true;frames.sync();step();work.size'),1);
     assert.equal(run('sceneCovered=true;frames.sync();work.size'),0);
     assert.equal(run('sceneCovered=false;frames.sync();work.size'),1);
     assert.equal(run('document.hidden=true;frames.sync();frames.invalidate();work.size'),0);
-    assert.equal(run('document.hidden=false;frames.sync();step();draws'),4);
+    assert.equal(run('document.hidden=false;frames.sync();step();draws'),6);
     assert.equal(run('frames.dispose();frames.invalidate();work.size'),0);
     assert.equal(run('const still = islandFrames(()=>draws++,true);still.start();work.size'),0);
-    assert.equal(run('still.invalidate();step();draws'),6);
+    assert.equal(run('still.invalidate();step();draws'),8);
     assert.equal(run('work.size'),0);
 });
 

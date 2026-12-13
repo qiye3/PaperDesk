@@ -1,4 +1,5 @@
 let terrain;
+let islandSeconds = 0;
 function model(view) {
     const T = THREE,
         world = new T.Scene(),
@@ -14,7 +15,9 @@ function model(view) {
     if (gl.getPixelRatio() !== pixelRatio) {
         gl.setPixelRatio(pixelRatio);
     }
-    view.prepend(gl.domElement);
+    if (gl.domElement.parentNode !== view) {
+        view.prepend(gl.domElement);
+    }
     const night = sky === 'night',
         sunset = sky === 'gold';
     const color = (c) => new T.Color(c),
@@ -132,8 +135,8 @@ function model(view) {
         mesh.boundingSphere = null;
         return mesh;
     }
-    function finish(layer = world) {
-        for (const [k, list] of groups) {
+    function finish(layer = world, batches = groups) {
+        for (const [k, list] of batches) {
             const m = layer === fieldLayer ? fieldMesh(k, list.length) :
                 new T.InstancedMesh(geos[k.replace('!', '')], k.endsWith('!') ? lit : mat, list.length);
             list.forEach(([tr, c], i) => {
@@ -154,8 +157,25 @@ function model(view) {
                 layer.add(m);
             }
         }
-        groups.clear();
-        lights?.flush(layer);
+        if (batches === groups) {
+            groups.clear();
+            lights?.flush(layer);
+        }
+    }
+    // 一起运动的零件只在建模时排好位置，每帧只转动风轮或船体。
+    function rigidParts(parent, destination = -1) {
+        const batches = new Map();
+        function add(type, x, y, z, w, h, d, tint, tilt = 0, pivot) {
+            const pose = matrix(x, y, z, 0, 0, tilt, w, h, d);
+            if (pivot) {
+                pose.premultiply(pivot);
+            }
+            if (!batches.has(type)) {
+                batches.set(type, []);
+            }
+            batches.get(type).push([pose, color(tint), destination]);
+        }
+        return {add, build: () => finish(parent, batches)};
     }
     // Smoothed signed coast field, with shallows shaded by distance from the beach.
     // 海岸距离场与地形固定，保留静态网格以减少每次操作的计算量。
@@ -371,10 +391,9 @@ function model(view) {
         const rotor = new T.Group();
         rotor.position.set(x, 2.16, z + 0.74);
         world.add(rotor);
+        const blades = rigidParts(rotor);
         for (let i = 0; i < 4; i++) {
-            const arm = new T.Group();
-            arm.rotation.z = (i * pi) / 2;
-            rotor.add(arm);
+            const arm = new T.Matrix4().makeRotationZ((i * pi) / 2);
             for (const [dx, y, w, h, c] of [
                 [0, 0.73, 0.064, 1.49, wood],
                 [0.15, 0.956, 0.26, 1, ivory],
@@ -383,9 +402,10 @@ function model(view) {
                 [0.15, 0.52, 0.28, 0.04, wood],
                 [0.15, 1, 0.28, 0.04, wood],
             ]) {
-                arm.add(moving('box', dx, y, 0, w, h, 0.055, c));
+                blades.add('box', dx, y, 0, w, h, 0.055, c, 0, arm);
             }
         }
+        blades.build();
         orb(x, 2.16, z + 0.8, 0.135, wood);
         clock.push((t) => (rotor.rotation.z = 0.48 + t * 0.45));
     }
@@ -393,6 +413,7 @@ function model(view) {
     function sailboat(x, z, k, phase) {
         const boat = new T.Group();
         world.add(boat);
+        const hull = rigidParts(boat);
         for (const [ty, u, y, v, w, h, d, c, rot] of [
             ['pot', 0, 0.14, 0, 0.4, 0.28, 0.87, wood, pi],
             ['tube', 0, 0.287, 0, 0.4, 0.04, 0.865, ivory, 0],
@@ -400,10 +421,9 @@ function model(view) {
 
             ['box', 0, 1.77, 0.17, 0.042, 0.18, 0.35, roof, 0],
         ]) {
-            const piece = moving(ty, u, y, v, w, h, d, c);
-            piece.rotation.z = rot;
-            boat.add(piece);
+            hull.add(ty, u, y, v, w, h, d, c, rot);
         }
+        hull.build();
         for (const q of [-1, 1]) {
             const g = new T.BufferGeometry();
             g.setAttribute(
@@ -450,16 +470,8 @@ function model(view) {
         }
         const boat = new T.Group();
         world.add(boat);
-        function piece(type, x, y, z, width, height, depth, color) {
-            const part = moving(type, x, y, z, width, height, depth, color);
-            boat.add(part);
-            if (!receipt) {
-                part.userData.destination = 206;
-                targets.push(part);
-            }
-            return part;
-        }
-        piece('pot', 0, 0.16, 0, 0.85, 0.32, 0.36, '#9f4930').rotation.z = pi;
+        const {add: piece, build} = rigidParts(boat, receipt ? -1 : 206);
+        piece('pot', 0, 0.16, 0, 0.85, 0.32, 0.36, '#9f4930', pi);
         piece('tube', 0, 0.31, 0, 0.86, 0.055, 0.37, ivory);
         piece('box', 0, 0.36, 0, 1.16, 0.06, 0.54, cedar);
         piece('box', -0.28, 0.57, 0, 0.51, 0.42, 0.54, ivory);
@@ -472,6 +484,7 @@ function model(view) {
             piece('box', 0.28, 0.52, side * 0.13, 0.32, 0.28, 0.24, '#d99446');
             piece('box', 0.28, 0.56, side * 0.13, 0.33, 0.045, 0.25, wood);
         }
+        build();
         clock.push((time) => {
             const progress = receipt ? Math.max(0, (farmNow() - receipt.at) / crossing) : 0;
             boat.visible = progress < 1;
@@ -1528,7 +1541,6 @@ function model(view) {
     }
 
     let pointer = null;
-    let t = 0;
     const frames = islandFrames(render, reduced);
     const ro = new ResizeObserver(() => {
         if (view.clientWidth !== width || view.clientHeight !== height) {
@@ -1538,7 +1550,11 @@ function model(view) {
     ro.observe(view);
     size();
     function render(delta) {
-        t += delta;
+        // 新建筑、开灯或改草图会重建场景，风车和波浪沿用上一帧的相位。
+        if (!reduced) {
+            islandSeconds += delta;
+        }
+        const t = reduced ? 0 : islandSeconds;
         cam.position.set(
             center[0] + Math.sin(az) * Math.cos(el) * 25,
             25 * Math.sin(el),
@@ -1546,8 +1562,8 @@ function model(view) {
         );
         cam.lookAt(center[0], 0.7, center[1]);
         cam.updateMatrixWorld();
-        water.uniforms.time.value = reduced ? 0 : t;
-        clock.forEach((fn) => fn(reduced ? 0 : t));
+        water.uniforms.time.value = t;
+        clock.forEach((fn) => fn(t));
         gl.render(world, cam);
     }
     frames.start();
@@ -1962,8 +1978,8 @@ function model(view) {
                 gl.dispose();
                 gl.forceContextLoss();
                 sharedGL = null;
+                canvas.remove();
             }
-            canvas.remove();
         },
     };
 }

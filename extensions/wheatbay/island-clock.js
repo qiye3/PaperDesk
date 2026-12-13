@@ -68,7 +68,6 @@ function checkWall() {
 // 全岛重建后保留最后一次操作时间。农时更新只能补画一帧，不能让空闲动画重新常驻。
 function islandFrames(draw, reduced) {
     let raf = null;
-    let later = null;
     let dirty = false;
     let closed = false;
     let last = performance.now();
@@ -78,12 +77,12 @@ function islandFrames(draw, reduced) {
             (quiet || performance.now() < activeUntil);
     }
     function cancel() {
-        cancelAnimationFrame(raf);
-        clearTimeout(later);
-        later = raf = null;
+        if (raf !== null) {
+            cancelAnimationFrame(raf);
+            raf = null;
+        }
     }
     function request() {
-        later = null;
         if (raf === null && !closed && !document.hidden) {
             raf = requestAnimationFrame(frame);
         }
@@ -98,19 +97,18 @@ function islandFrames(draw, reduced) {
         draw(Math.min(0.08, (now - last) / 1000));
         last = now;
         if (moving()) {
-            // 保持海浪和风车的原速。拖动、缩放和修改会直接请求下一帧。
-            later = setTimeout(request, Math.max(0, 34 - (performance.now() - now)));
+            // 直接跟随屏幕刷新，动画速度由实际帧间隔决定。
+            request();
         }
     }
     function invalidate() {
         dirty = true;
-        clearTimeout(later);
         request();
     }
     function sync() {
         if (document.hidden || (!dirty && !moving())) {
             cancel();
-        } else if (later === null) {
+        } else {
             request();
         }
     }
