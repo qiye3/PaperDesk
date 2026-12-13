@@ -170,7 +170,7 @@ function seedShop() {
 }
 
 function buildingShop() {
-    return gardenEntry() + deckEntry() + irrigationEntry() + structures
+    return shoreEntry() + gardenEntry() + deckEntry() + irrigationEntry() + structures
         .map(([n, c, d], i) => {
             if ([canalId, archId, benchId].includes(i)) {
                 return '';
@@ -184,27 +184,23 @@ function buildingShop() {
 }
 
 function marketPanel(t) {
+    const {need, stops} = kitchenDemand(t);
+    const returnLink = stops.some((row) => row.key === 'build0') ? shoreEntry() : '';
+    const rows = farm.stock.map((q, i) => {
+        if (!q) {
+            return '';
+        }
+        const available = surplus(i, need);
+        const kept = q > available ? ' · 已留 ' + (q - available) : '';
+        const label = (available === q ? '全卖 ' : '卖余量 ') + price(i, t) * available;
+        return line(ico(i) + cropNames[i] + ' × ' + q, '单价 ' + price(i, t) + kept,
+            btn('sell/' + i, '卖一份') + btn('all/' + i, label, '', !available));
+    }).join('');
     return (
-        `<div class="banner">今日收购 · ${cropNames[today(t) % 6]}　${money(price(today(t) % 6))}</div>` +
-        farm.stock
-            .map((q, i) =>
-                q === 0
-                    ? ''
-                    : line(
-                          ico(i) + cropNames[i] + ' × ' + q,
-                          '单价 ' + price(i),
-                          btn('sell/' + i, '卖一份') +
-                              btn(
-                                  'all/' + i,
-                                  (surplus(i) === q ? '全卖 ' : '卖余量 ') + price(i) * surplus(i),
-                                  '',
-                                  !surplus(i),
-                              ),
-                      ),
-            )
-            .join('') +
-        (farm.stock.every((x) => !x) ? '<p>仓库空置</p>' : '') +
-        (!farm.coins ? btn('relief', '领取一枚播种币') : '')
+        `<div class="banner">今日收购 · ${cropNames[today(t) % 6]}　${money(price(today(t) % 6, t))}</div>` +
+        returnLink + (rows || '<p>仓库空置</p>') +
+        (stops.length ? btn('pack/open', '调整留货') : '') +
+        (!farm.coins ? btn('relief', '领取一枚播种币', 'positive') : '')
     );
 }
 
@@ -259,10 +255,10 @@ function workshopPanel(now) {
 
 function projectPanel() {
     return (
-        btn('cart/open', ico('basket') + '收成小车', 'cart-open') +
+        shoreEntry() + btn('cart/open', ico('basket') + '收成小车', 'cart-open') +
         (farm.timber ? '<div class="banner">建材箱 × ' + farm.timber + '　·　工程减免 40 金币</div>' : '') +
         projects
-            .map(([nm, c, req, d], i) =>
+            .map(([nm, c, req, d], i) => i === 0 ? '' :
                 line(
                     nm,
                     d + (farm.level === i ? '<br>' + inv(req, true) : ''),
@@ -405,7 +401,7 @@ function inspectPlot() {
     }
     const c = item(selected);
     if (!canUse(selected)) {
-        return line('南岸田垄', '需要开垦', btn('farm', '扩地'));
+        return shoreEntry();
     }
     const owner = bedAt(selected);
     const link = owner < 0 ? '' : btn('visitBed/' + owner, bedFlags[owner].name);

@@ -529,10 +529,36 @@ function orderValue(requirements, express = availableTickets() > 0) {
     return express ? normal + rideBonus(normal) : normal;
 }
 // 锁定的委托只影响整批出售，玩家仍可以单卖一份。
-function surplus(id) {
+function surplus(id, reserve = farm.waybill ? kitchenDemand(farmNow()).need : null) {
+    if (reserve) {
+        return Math.max(0, farm.stock[id] - reserve[id]);
+    }
     const request = sheets[farm.pinned]?.[1].find(([product]) => product === id);
     return Math.max(0, farm.stock[id] - (request?.[1] || 0) - cargoReserve(id, farmNow()));
 }
+function completeProject(useBox = Boolean(farm.timber)) {
+    const p = projects[farm.level];
+    if (!p || farm.coins < projectCost(p, useBox) || !have(p[2])) {
+        return false;
+    }
+    farm.level++;
+    pay(p[2]);
+    farm.coins -= projectCost(p, useBox);
+    if (useBox && farm.timber) {
+        farm.timber--;
+    }
+    track(p[0] + '落成');
+    if (farm.waybill) {
+        farm.waybill.keys = farm.waybill.keys.filter((key) => key !== 'build' + (farm.level - 1));
+    }
+    if (farm.level === projects.length && farm.timber) {
+        farm.coins += 40 * farm.timber;
+        track('剩余建材折现 · +' + 40 * farm.timber + ' 枚金币');
+        farm.timber = 0;
+    }
+    return true;
+}
+
 function trade(code) {
     const [cmd, arg] = code.split('/'),
         i = +arg,
@@ -573,21 +599,8 @@ function trade(code) {
             return;
         }
     } else if (cmd === 'project') {
-        const p = projects[farm.level];
-        if (!p || farm.coins < projectCost(p) || !have(p[2])) {
+        if (!completeProject()) {
             return;
-        }
-        farm.level++;
-        pay(p[2]);
-        farm.coins -= projectCost(p);
-        if (farm.timber) {
-            farm.timber--;
-        }
-        track(p[0] + '落成');
-        if (farm.level === projects.length && farm.timber) {
-            farm.coins += 40 * farm.timber;
-            track('剩余建材折现 · +' + 40 * farm.timber + ' 枚金币');
-            farm.timber = 0;
         }
     } else if (cmd === 'relief') {
         if (farm.coins > 0) {

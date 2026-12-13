@@ -28,6 +28,10 @@ function claimedToday(kind, now) {
     );
 }
 
+function suggestStudy(kind, now) {
+    return !claimedToday(kind, now) && !readPost().some((stamp) => stamp.endsWith('/' + kind));
+}
+
 function collectPost(stamp, reopen = true) {
     if (!readPost().includes(stamp)) {
         return;
@@ -91,8 +95,8 @@ function studyHTML() {
     );
 }
 
-function projectCost(project) {
-    return project[1] - (farm.timber ? 40 : 0);
+function projectCost(project, useBox = true) {
+    return project[1] - (useBox && farm.timber ? 40 : 0);
 }
 
 // 只给下一次主动进岛留一个位置。考试期间宿主会卸载农场，不运行计时器，也不接收题目。
@@ -105,6 +109,10 @@ function goStudy(kind, place = ledger) {
         visit.recipe = bakery.recipe;
         visit.method = bakery.method;
         visit.running = bakery.running;
+    } else if (place === 'shore') {
+        visit.picks = shore.picks;
+        visit.brush = shore.brush;
+        visit.box = shore.box;
     } else if (place === 'sowing') {
         visit.choices = pickup.sowing;
     } else if (place === 'bed') {
@@ -128,6 +136,8 @@ function returnToFarm(visit) {
         openGranary(farmNow(), visit);
     } else if (place === 'bakery' && farm.level >= 2) {
         openBakery(farmNow(), visit);
+    } else if (place === 'shore') {
+        openShore(farmNow(), visit);
     } else if (place === 'packing' || place === 'pickup' || place === 'sowing') {
         const now = farmNow();
         const expired = farm.waybill?.day !== today(now) && farm.waybill?.keys.some((key) => key.startsWith('d'));

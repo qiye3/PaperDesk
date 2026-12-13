@@ -36,8 +36,8 @@ function packTime(ms) {
     return Math.floor(seconds / 3600) + '时' + (rest ? rest + '分' : '');
 }
 
-function seedEnvelope(id, on) {
-    return `<button data-op="row/seed/${id}" style="--seed:${colors[id]}" aria-pressed="${on}">
+function seedEnvelope(id, on, place = 'row') {
+    return `<button data-op="${place}/seed/${id}" style="--seed:${colors[id]}" aria-pressed="${on}">
         <span>${ico(id)}</span><b>${cropNames[id]}</b>${money(seedPrice[id])}</button>`;
 }
 

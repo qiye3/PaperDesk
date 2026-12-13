@@ -1,0 +1,259 @@
+#shore {
+    width: min(882px, 96vw);
+    max-height: 94vh;
+    padding: 0;
+    color: #304537;
+    border: 1px solid #fff;
+    background: #fffdf1;
+    border-radius: 22px;
+    box-shadow: 0 25px 60px #102e3f57;
+    scrollbar-width: thin;
+    font-variant-numeric: tabular-nums;
+}
+#shore::backdrop {
+    background: #16393b69;
+    backdrop-filter: blur(3px);
+}
+#list .shore-entry {
+    background: #e8efce;
+}
+#list .shore-entry:hover {
+    background: #dce9bb;
+}
+.shore-scene {
+    position: relative;
+}
+.shore-art, .shore-tile > svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+.shore-row {
+    position: absolute;
+    inset: 42% 3.4% auto;
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    touch-action: none;
+}
+.shore-tile {
+    aspect-ratio: 96 / 118;
+    min-width: 0;
+    position: relative;
+    padding: 0;
+    border-radius: 0;
+}
+.shore-tile > svg {
+    transition: transform .15s;
+    pointer-events: none;
+}
+.shore-tile > span {
+    position: absolute;
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+    bottom: -11px;
+    padding: 3px 9px;
+    border-radius: 9px;
+    background: #fff4cf;
+    color: #7a451c;
+    box-shadow: 0 2px 2px #442c213d;
+    font-size: 13px;
+    white-space: nowrap;
+}
+.shore-tile > span svg {
+    width: 16px;
+    height: 16px;
+}
+.shore-tile.bare > span {
+    color: #775530;
+    background: #ffe9b5;
+}
+.shore-tile.growing > span, .shore-tile.protected > span {
+    background: #fffdf0;
+    color: #4c5c45;
+}
+.shore-tile.ripe > span, .shore-tile.dry > span {
+    background: #356c4d;
+    color: #fff;
+    border: 1px solid #fff5cb;
+}
+.shore-tile.dry > span {
+    background: #307083;
+}
+.shore-tile.protected > svg:not([viewBox="0 0 96 118"]) {
+    width: 64%;
+    margin-top: 35%;
+    filter: drop-shadow(0 3px 1px #34453659);
+}
+#shore .shore-tile:hover, #shore .shore-tile:active {
+    background: transparent;
+}
+.shore-tile:hover > svg, .shore-tile.painting > svg {
+    transform: translateY(-5px);
+    filter: drop-shadow(0 0 4px #fffb93);
+}
+.shore-palette, .shore-estimate, .shore-estimate strong {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.shore-palette, .shore-estimate {
+    padding: 13px 20px 0;
+}
+.shore-estimate {
+    font-size: 14px;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-bottom: 3px;
+}
+.shore-estimate i {
+    margin-left: auto;
+    background: transparent;
+}
+.shore-estimate button {
+    background: #f5eacb;
+    padding: 6px 10px;
+    border-radius: 9px;
+    font-size: 13px;
+}
+.shore-estimate button[aria-pressed="true"] {
+    color: #356549;
+    background: #e2edd1;
+}
+.shore-patterns {
+    display: grid;
+    width: 47%;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+.shore-patterns button {
+    padding: 10px 6px;
+    font-size: 13px;
+    white-space: nowrap;
+    background: #e8edd4;
+    color: #3e5b38;
+    border-radius: 10px;
+}
+.shore-patterns button:hover {
+    background: #dbe6c1;
+}
+.shore-patterns [data-op="shore/clear"] {
+    background: #f2e8cd;
+    color: #7b5536;
+}
+#shore .cart-actions {
+    flex-wrap: wrap;
+}
+#shore :is(.grain-note,.grain-lessons) {
+    margin-top: 10px;
+}
+#shore .grain-note > span {
+    gap: 5px;
+}
+#shore .grain-note .num svg {
+    width: 20px;
+    height: 20px;
+}
+@media (max-height: 675px) and (min-width: 801px) {
+    #shore {
+        width: min(94vw, 129vh);
+    }
+}
+@media (max-width: 800px), (max-height: 675px) {
+    #shore .cart-head, #shore .cart-actions {
+        padding: 9px 13px;
+        gap: 9px;
+        font-size: 13px;
+    }
+    #shore .cart-actions button {
+        padding: 8px;
+    }
+    .shore-palette, .shore-estimate {
+        padding: 7px 12px 0;
+        gap: 6px;
+        font-size: 13px;
+    }
+    .shore-patterns button {
+        padding: 8px 3px;
+        font-size: 12px;
+    }
+    .shore-tile > span {
+        font-size: 12px;
+        padding: 2px 6px;
+        bottom: -9px;
+    }
+    #shore .seed-packets button {
+        grid-template-columns: 1fr;
+        padding: 4px 0;
+        white-space: nowrap;
+    }
+    #shore .seed-packets button > span:first-child {
+        grid-row: auto;
+        height: 32px;
+        width: 27px;
+        margin: 0 0 2px;
+    }
+    #shore .seed-packets button > span:first-child svg {
+        width: 23px;
+        height: 23px;
+    }
+    #shore :is(.grain-note,.grain-lessons) {
+        margin-top: 6px;
+    }
+}
+#list .bed-practice button:only-child {
+    grid-column: 1 / -1;
+}
+@media (max-width: 590px) {
+    .shore-palette {
+        display: grid;
+    }
+    .shore-patterns {
+        width: 100%;
+        grid-template-columns: repeat(4, 1fr);
+    }
+    .shore-tile > span {
+        font-size: 11px;
+        padding: 2px;
+    }
+    #shore .cart-head {
+        gap: 4px;
+        flex-wrap: wrap;
+    }
+    #shore .shore-estimate i {
+        display: none;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .just-planted > svg {
+        animation: sprout-pop .56s ease-out;
+        transform-origin: 50% 90%;
+    }
+    .just-planted::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 47%;
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: #e2ffff;
+        box-shadow: -15px 12px #7cdde5, 20px 4px #b7f7fa, -23px -14px #fff;
+        animation: shore-splash .78s ease both;
+    }
+    @keyframes shore-splash {
+        0% { opacity: 0; transform: translateY(30px) scale(.2); }
+        42% { opacity: 1; transform: translateY(-6px) scale(1.1); }
+        100% { opacity: 0; transform: translateY(7px) scale(1.25); }
+    }
+    @keyframes sprout-pop {
+        0% { transform: translateY(-5px); }
+        43% { transform: translateY(3px); }
+    }
+    .shore-lamp {
+        animation: shore-shimmer 3s ease 4 alternate;
+    }
+    @keyframes shore-shimmer {
+        to { opacity: .35; }
+    }
+}

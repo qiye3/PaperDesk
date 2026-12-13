@@ -75,8 +75,9 @@ function visitBed(now) {
     const arrival = next < Infinity ? harvestTime(next, now) + ' 起可收 · ' + live(next) : '';
     const rotation = bed.first === bed.second ? cropNames[bed.first] : cropNames[bed.first] + ' ⇄ ' + cropNames[bed.second];
     const edit = btn('bedEdit', ripe || empty ? '去收种' : '改种植计划', ripe || empty ? 'positive' : '');
-    const training = next === Infinity ? '' : `<div class="bed-practice">
-        ${bedTraining(bed, 'calc', now)}${bedTraining(bed, 'rush', now)}</div>`;
+    const options = ['calc', 'rush'].filter((kind) => suggestStudy(kind, now));
+    const training = next === Infinity || !options.length ? '' : `<div class="bed-practice">
+        ${options.map((kind) => bedTraining(bed, kind, now)).join('')}</div>`;
     const pending = readPost().filter((stamp) => /\/(calc|rush)$/.test(stamp)).at(-1);
     const parcel = pending ? line(parcels[pending.split('/')[1]][0], rewardLabel(pending.split('/')[1]),
         btn('claim/' + pending, '拆开', 'positive')) : '';

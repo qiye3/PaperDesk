@@ -1419,6 +1419,8 @@ function model(view) {
         sailboat(-6.45, 4.8, 0.83, 0.4);
         sailboat(6.8, 4.13, 0.6, 0.55);
         buildPier();
+        tag = shoreId;
+        buildScarecrow({local, shape, box, pole, glow, night});
         tag = stationId;
         buildStation({local, shape, box, pole, glow, bright: night || sunset});
         tag = -1;
@@ -1618,6 +1620,9 @@ function model(view) {
         if (n === stationId) {
             card.textContent = '阿橘 · 顺风车站';
             cursor.visible = false;
+        } else if (n === shoreId) {
+            card.textContent = farm.level ? '南岸菜园' : '开垦南岸 · 八格田';
+            cursor.visible = false;
         } else if (n === bakeryId) {
             card.textContent = '海风烘焙坊';
             cursor.visible = false;
@@ -1784,6 +1789,10 @@ function model(view) {
         }
         if (n === stationId) {
             openPanel('ride');
+            return;
+        }
+        if (n === shoreId) {
+            handleAction('shore/open');
             return;
         }
         if (n === bakeryId) {

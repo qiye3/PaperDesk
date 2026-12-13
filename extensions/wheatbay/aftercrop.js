@@ -71,5 +71,8 @@ function rowProgress(row, now) {
             kind = 'rush';
         }
     }
+    if (kind && !suggestStudy(kind, now)) {
+        kind = undefined;
+    }
     return {plots, harvestAt, ready, kind};
 }

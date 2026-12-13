@@ -200,8 +200,7 @@ function useAt(n) {
         return;
     }
     if (!canUse(n)) {
-        selected = n;
-        openPanel('cell');
+        handleAction('shore/open');
         return;
     }
     if (tool === 'hand' && !finished(item(n))) {
@@ -288,6 +287,10 @@ function handleAction(op) {
     }
     if ($('#bakery').open || op.startsWith('bake/open')) {
         bakeryAction(op);
+        return;
+    }
+    if ($('#shore').open || op === 'shore/open') {
+        shoreAction(op);
         return;
     }
     if (garden || op.startsWith('garden/')) {
@@ -490,7 +493,7 @@ document.onkeydown = (e) => {
         }
         return;
     }
-    if ($('#planting').open || $('#cart').open || $('#packing').open || $('#granary').open || $('#bakery').open) {
+    if ($('#planting').open || $('#cart').open || $('#packing').open || $('#granary').open || $('#bakery').open || $('#shore').open) {
         return;
     }
     if (e.key === 'Escape') {
@@ -530,10 +533,10 @@ function paintAll(cropsOnly = false) {
     }
     sky = light(farmNow());
     previous = stateKey();
-    // 配货、分麦或烘焙时只更新仓库、收货图和农时。等回到岛上，再一次性绘制最新的田地。
+    // 配货、分麦、烘焙或照看南岸时只更新仓库、收货图和农时。等回到岛上，再一次性绘制最新的田地。
     armWall();
     const deferred = landscapePending;
-    landscapePending = Boolean(lens && ($('#packing').open || $('#granary').open || $('#bakery').open));
+    landscapePending = Boolean(lens && ($('#packing').open || $('#granary').open || $('#bakery').open || $('#shore').open));
     if (landscapePending) {
         hud();
         return;
@@ -570,6 +573,9 @@ function refreshWall() {
     if (bakery && $('#bakery').open) {
         refreshBakery(t);
     }
+    if (shore && $('#shore').open && !shore.stroke) {
+        refreshShore(t);
+    }
     if (changed) {
         const relightBench = ledger === 'cell' && item(selected)?.b === benchId && sky !== light(t);
         paintAll(true);
@@ -577,7 +583,7 @@ function refreshWall() {
             checkCart(t);
         }
         refreshPacking(t);
-        if (relightBench || ['gear', 'coop', 'dock', 'bed', 'ride'].includes(ledger)) {
+        if (relightBench || ['gear', 'coop', 'dock', 'bed', 'ride', 'farm', 'build'].includes(ledger)) {
             const scroll = $('#side').scrollTop;
             openPanel(ledger);
             $('#side').scrollTop = scroll;

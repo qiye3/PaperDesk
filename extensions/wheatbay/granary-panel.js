@@ -144,7 +144,7 @@ function grainWait(output, now, demand) {
     const lessons = ['calc', 'rush'].map((kind) => {
         const time = kind === 'calc' ? desk.calcMinutes : desk.rushMinutes;
         const due = grainLesson(output, now, time, demand.ship);
-        if (!due) {
+        if (!due || !suggestStudy(kind, now)) {
             return '';
         }
         const grade = kind === 'rush' && desk.autoGrade ? ' · AI 批改' : '';

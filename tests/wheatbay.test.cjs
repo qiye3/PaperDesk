@@ -37,7 +37,7 @@ function simulation(now = Date.now()) {
         hud() {}, paintAll() {}, openPanel() {}, notify() {},
     });
     const run = code => vm.runInContext(code, context);
-    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'granary.js', 'bakery.js', 'ride.js', 'pickup.js', 'sowing.js', 'aftercrop.js', 'garden.js', 'terrace.js', 'terrace-move.js', 'flights.js', 'island-clock.js', 'post.js']) {
+    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'granary.js', 'bakery.js', 'shore.js', 'ride.js', 'pickup.js', 'sowing.js', 'aftercrop.js', 'garden.js', 'terrace.js', 'terrace-move.js', 'flights.js', 'island-clock.js', 'post.js']) {
         run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
     }
     return {run, wait(minutes) {now += minutes * 60000;}};
@@ -1237,6 +1237,126 @@ test('烘焙按单取粉只拿所需的两袋，南瓜到点后再取，一次�
     assert.equal(run('bringIngredients(pie,before,farmNow())'), false);
     assert.equal(run('bringIngredients(pie,bakingSupplies(pie,farmNow()),farmNow())'), true);
     assert.equal(run('[farm.stock[4],farm.stock[8],farm.jobs.length].join()'), '1,2,1');
+});
+
+test('南岸首日开垦捎一根胡萝卜，麦菜各半按真实时钟分批收，保留交卷前的种植图', () => {
+    const {run, wait} = simulation(new Date(2026,11,12,9,30).getTime());
+    run('farm.beds=emptyBeds(); desk={calcMinutes:5,rushMinutes:15}; const mix=shorePattern("mix",0)');
+    run('const quote=()=>shorePlan(mix,false,farmNow()); const plan=quote()');
+    assert.equal(run('shorePlots.join()'), '148,149,150,151,152,153,154,155');
+    assert.equal(run('[plan.base,plan.cost,plan.left,plan.materials.load.goods].join()'), '85,16,7,0,1');
+    assert.equal(run("settleShore(plan,'plant',farmNow())"), false);
+    assert.equal(run("settleShore(plan,'bring',farmNow())"), true);
+    assert.equal(run("settleShore(plan,'bring',farmNow())"), false);
+    assert.equal(run('farm.stock[0]===2 && farm.stock[1]===3 && farm.level===0 && farm.coins===108'), true);
+    run('farm.shoreDraft={picks:mix}; const build=quote()');
+    assert.equal(run("settleShore(build,'plant',farmNow())"), true);
+    assert.equal(run("settleShore(build,'plant',farmNow())"), false);
+    assert.equal(run('farm.level===1 && !farm.shoreDraft && farm.coins===7 && farm.stock[1]+farm.stock[0]===0'), true);
+    assert.equal(run("shorePlots.every(n=>canUse(n) && item(n).at===farmNow())"), true);
+    run('const crops=()=>shoreCrops(farmNow()); const lesson=()=>shoreLesson(crops(),farmNow())');
+    assert.equal(run('lesson().kind + lesson().count'), 'calc4');
+    run('farm.mail.push("2026-12-12/calc"); collectPost(farm.mail[0],false)');
+    assert.equal(run('suggestStudy("calc",farmNow())'), false);
+    assert.equal(run('crops().ripe.length + farm.stock[0]'), 0);
+    wait(5);
+    assert.equal(run('const batch1=crops(); batch1.ripe.join()'), '148,149,150,151');
+    assert.equal(run('tendShore(batch1,"take",farmNow())'), true);
+    assert.equal(run('tendShore(batch1,"take",farmNow())'), false);
+    assert.equal(run('farm.stock[0]===4 && farm.stock[1]===0 && lesson().kind==="rush" && lesson().wait===5'), true);
+    wait(24*60);
+    run('farm = JSON.parse(JSON.stringify(farm))');
+    assert.equal(run('crops().ripe.length'),4);
+    assert.equal(run('tendShore(crops(),"take",farmNow()); farm.stock[1]'),4);
+});
+
+test('南岸不重复扣配货工程，不挪用磨坊与鸡舍余粮，卖出和建材箱均需明确选择', () => {
+    const {run} = simulation(new Date(2026,11,12,9,30).getTime());
+    run('const t=farmNow(); farm.beds=emptyBeds(); farm.stock[0]=2; farm.stock[1]=8; farm.pinned=1');
+    run('farm.waybill={day:today(t),keys:["v1","build0","feed"]}; farm.stock[6]=0');
+    run('const wheat=shorePattern("fill",1); const plan=()=>shorePlan(wheat,false,t)');
+    assert.equal(run('plan().materials.missing.length'),0);
+    assert.equal(run('plan().left'),-1);
+    assert.equal(run('plan().sale'),null);
+    assert.equal(run('shoreBudget(wheat,23).filter(shoreSeed).length'),7);
+    assert.equal(run('farm.stock[1]++; const sale=plan(); sale.sale.id'),1);
+    run('farm.waybill.keys.push("flour")');
+    assert.equal(run('settleShore(sale,"sell",t)'),false);
+    assert.equal(run('farm.waybill.keys.pop(); settleShore(sale,"sell",t)'),true);
+    assert.equal(run('farm.coins===108+price(1) && farm.stock[1]===8'),true);
+    assert.equal(run('settleShore(sale,"sell",t)'),false);
+    run('farm.timber=1; farm.coins=69; const box=shorePlan(wheat,true,t)');
+    assert.equal(run('box.ok && !plan().ok && box.useBox'),true);
+    assert.equal(run('settleShore(box,"plant",t)'),true);
+    assert.equal(run('farm.coins===0 && farm.stock[1]===5 && !farm.timber && farm.level===1'),true);
+    run('farm=JSON.parse(undo.pop()); farm.coins=110');
+    assert.equal(run('settleShore(plan(),"plant",t) && farm.timber===1 && farm.coins===1'),true);
+});
+
+test('南岸保留田旗和建筑，换日、原料、温室或成熟时间变化不静默改动图纸', () => {
+    const {run,wait} = simulation(new Date(2026,11,12,23,58).getTime());
+    run('farm.beds=emptyBeds(); farm.level=1; farm.beds[0].plots=[149]; farm.cells[150]={b:5}; farm.gardenDraft={151:{b:7}}');
+    run('const plan=()=>shorePlan(shorePattern("fill",0),false,farmNow()); const first=plan()');
+    assert.equal(run("first.seeds.map(row=>row.n).join()"),"148,152,153,154,155");
+    assert.equal(run('shorePlan(Array(8).fill(2),false,farmNow())'),null);
+    assert.equal(run('shorePlan(Array(9).fill(null),false,farmNow())'),null);
+    assert.equal(run('shorePlan([1.2,...Array(7).fill(null)],false,farmNow())'),null);
+    wait(3);
+    assert.equal(run('settleShore(first,"plant",farmNow())'),false);
+    run('const later=plan(); farm.cells[132]={b:8}');
+    assert.equal(run('settleShore(later,"plant",farmNow())'),false);
+    assert.equal(run('farm.coins===108 && !item(148) && undo.length===0'),true);
+    run('farm.history[148]=1; settleShore(plan(),"plant",farmNow())');
+    assert.equal(run('item(148).time'),5*60000*.85*.75);
+    wait(4);
+    run('const firstHarvest=shoreCrops(farmNow())');
+    assert.equal(run('firstHarvest.ripe.join()'),'148');
+    wait(2);
+    assert.equal(run('tendShore(firstHarvest,"take",farmNow())'),false);
+    assert.equal(run('tendShore(shoreCrops(farmNow()),"take",farmNow(),148)'),true);
+    assert.equal(run('farm.stock[0]===2 && !item(149) && item(150).b===5 && !item(151) && finished(item(152))'),true);
+});
+
+test('南岸番茄保留后两茬，花蜜和施肥按田格结算，已有田旗单独管理', () => {
+    const {run, wait} = simulation();
+    run('farm.beds=emptyBeds(); farm.level=1; farm.nectar=4; farm.cells[132]={b:1}');
+    run('const plan=shorePlan([2,5,1,...Array(5).fill(null)],false,farmNow()); settleShore(plan,"plant",farmNow())');
+    run('farm.beds[2].plots=[150]; item(149).rich=true; const crops=()=>shoreCrops(farmNow())');
+    wait(480);
+    assert.equal(run('crops().ripe.join()'),'148,149');
+    run('tendShore(crops(),"take",farmNow())');
+    assert.equal(run('farm.stock[2]===1 && farm.stock[5]===2 && farm.stock[7]===1 && farm.nectar===0'),true);
+    assert.equal(run('crops().dry.join()'),'148');
+    assert.equal(run('tendShore(crops(),"water",farmNow())'),true);
+    wait(30);
+    assert.equal(run('tendShore(crops(),"take",farmNow()) && item(148).round===2 && finished(item(150))'),true);
+});
+
+test('南岸选卷只暂存草图与画笔，既不自动开垦也不发送田外内容', () => {
+    const {run} = simulation();
+    run('farm.beds=emptyBeds(); const output=[]; window.parent.postMessage=m=>output.push(m)');
+    run('const shore={picks:shorePattern("flowers",1),brush:4,box:false}; goStudy("mock","shore")');
+    assert.equal(run('JSON.stringify(JSON.parse(output[0].save).visit)'),
+        '{"place":"shore","kind":"mock","picks":[5,3,3,5,5,3,3,5],"brush":4,"box":false}');
+    assert.equal(run('output[1].wheatbay'), 'mock');
+    assert.equal(run('farm.level===0 && !farm.timber && !item(148)'),true);
+    run('farm.mail.push("2026-12-12/mock")');
+    assert.equal(run('suggestStudy("mock",farmNow())'),false);
+});
+
+test('南岸留料赶集保护工程和旧订单，批卖后仍能开垦，建成只释放这份工程原料', () => {
+    const {run} = simulation();
+    run("const t=farmNow(); farm.beds=emptyBeds(); farm.stock[0]=3; farm.stock[1]=12; farm.pinned=1");
+    run("farm.waybill={day:today(t),keys:['feed','v1']}; holdShore(t); holdShore(t)");
+    assert.equal(run("farm.waybill.keys.join()"), 'v1,feed,build0');
+    assert.equal(run('surplus(0)'),1);
+    assert.equal(run('surplus(1)'),4);
+    run("trade('all/1'); trade('all/0')");
+    assert.equal(run('farm.stock[0]===2 && farm.stock[1]===8'),true);
+    assert.equal(run('settleShore(shorePlan(shoreDraft(),false,t),"plant",t)'),true);
+    assert.equal(run('farm.stock[1]===5 && !surplus(1) && farm.waybill.keys.join()==="v1,feed"'),true);
+    run('holdShore(t)');
+    assert.equal(run('farm.waybill.keys.join()'),'v1,feed');
 });
 
 test('农时唤醒按最近的发芽、成熟、工位、鸡舍和整分安排，未浇水不计时', () => {

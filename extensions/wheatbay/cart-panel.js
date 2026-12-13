@@ -127,8 +127,10 @@ function drawCart(now = farmNow()) {
     const pending = rows.length && cartReceipt ? btn('cart/open', '还可装车') : '';
     const total = manifest.goods.length ? '集市估价 ' + money(cartValue(manifest.goods, now)) : '';
     const blocked = !plan.loads.length;
+    const shoreLink = farm.level === 0 && have(projects[0][2]) ?
+        btn('cart/shore', '开垦南岸') : '';
     const actions = cartReceipt
-        ? btn('cart/undo', '↶ 撤销入仓', '', !undo.length) + pending + btn('cart/market', '去集市') + btn('cart/packing', '去配货', 'positive')
+        ? btn('cart/undo', '↶ 撤销入仓', '', !undo.length) + pending + shoreLink + btn('cart/market', '去集市') + btn('cart/packing', '去配货', 'positive')
         : btn('cart/quiz', '估价速算 · 45 秒', '', blocked || Boolean(drill)) + btn('cart/pack', '装车入仓', 'positive', blocked);
     dialog.innerHTML = `<div class="cart-head"><strong>${title}</strong>${dayText(now)}
         <button data-op="cart/close" aria-label="关闭">×</button></div>
@@ -220,7 +222,9 @@ function cartAction(op) {
         cartReceipt = null;
     } else if (action !== 'update') {
         dialog.close();
-        if (action === 'packing') {
+        if (action === 'shore') {
+            openShore(now);
+        } else if (action === 'packing') {
             openPacking(now);
         } else if (action === 'quiz') {
             cartPractice = cartEstimate.goods.slice().sort((a, b) => b[1] - a[1]).slice(0, 2);
