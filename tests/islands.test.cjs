@@ -100,28 +100,28 @@ test('开岛资格和金币分开，不能跳岛、重复开岛或继承其他�
     const act = (action, index) => farm.act(game, {action, index}, now + 3000);
     game.coins = 359;
     assert.ok(act('buy', 2));
-    assert.ok(act('unlock', 2));
-    assert.equal(act('unlock', 1), undefined);
+    assert.ok(act('unlock', 0));
+    assert.equal(act('unlock', 3), undefined);
     assert.ok(act('buy', 1));
     assert.equal(game.coins, 239);
     game.coins = 420;
     assert.equal(act('buy', 1), undefined);
     assert.ok(act('buy', 1));
     assert.equal(game.current, 1);
-    assert.equal(game.islands[1].areas, 1);
+    assert.equal(game.islands[1].owned.length, 0);
     assert.equal(game.coins, 180);
-    assert.equal(act('unlock', 1), undefined);
+    assert.equal(act('unlock', 3), undefined);
     assert.equal(game.coins, 0);
-    assert.equal(game.islands[0].areas, 2);
+    assert.equal(game.islands[0].owned.length, 1);
     const deadline = game.until;
     act('visit', 0);
     assert.equal(game.until, deadline);
     game.coins = 300;
-    assert.equal(act('unlock', 2), undefined);
-    assert.equal(game.islands[1].areas, 2);
+    assert.equal(act('unlock', 1), undefined);
+    assert.equal(game.islands[1].owned.length, 1);
     assert.ok(farm.act(game, {action: 'visit', index: 1}, deadline));
 });
-test('每座岛从 12 格开始，独立买到 48 格，逐档扣费', () => {
+test('各岛独立解锁 16 块共 768 格，累计付费和每一步面积正确', () => {
     const game = play();
     assert.deepEqual(
         Object.values(game.islands[0].cells)
@@ -130,37 +130,53 @@ test('每座岛从 12 格开始，独立买到 48 格，逐档扣费', () => {
         ['house', 'pine', 'tree'],
     );
     game.level = 9;
-    game.coins = 5310;
+    game.coins = 21240;
     for (const index of [0, 1, 2]) {
         if (index) {
             game.qualified = index;
             assert.equal(farm.act(game, {action: 'buy', index}, now), undefined);
         }
-        for (const area of [1, 2, 3, 4]) {
-            const unlocked = farm.positions.filter((position) => farm.available(game, position));
-            assert.equal(unlocked.length, area * 12);
-            if (area < 4) {
-                assert.equal(farm.act(game, {action: 'unlock', index: area}, now), undefined);
-            }
+        const count = () => farm.positions.filter((position) => farm.available(game, position)).length;
+        assert.equal(count(), 256);
+        const plots = farm.parcels.slice().sort((a, b) => a.tier - b.tier);
+        assert.equal(plots.length, 16);
+        for (const [number, parcel] of plots.entries()) {
+            assert.equal(farm.act(game, {action: 'unlock', index: parcel.id}, now), undefined);
+            assert.equal(count(), 256 + (number + 1) * 48);
+            assert.ok(farm.act(game, {action: 'unlock', index: parcel.id}, now));
         }
-        assert.ok(farm.act(game, {action: 'unlock', index: 4}, now));
+        assert.equal(count(), 1024);
+        assert.ok(farm.act(game, {action: 'unlock', index: 16}, now));
     }
     assert.equal(game.coins, 0);
 });
+test('旧岛田地和收起物品原址迁到中间，原价已购地保留，迁移可重复读取', () => {
+    const game = play();
+    game.islands = [{areas: 4, cells: {0: {type: 'tree'}, 47: {type: 'wheat', crop: true, due: now + 5000}}}];
+    game.storage = [{from: 27}];
+    farm.migrate(game);
+    farm.migrate(game);
+    assert.deepEqual(game.islands[0].owned, [2, 1, 0]);
+    assert.equal(game.islands[0].cells[428].type, 'tree');
+    assert.equal(game.islands[0].cells[595].due, now + 5000);
+    assert.equal(game.storage[0].from, 527);
+    assert.equal(game.coins, 0);
+});
+
 test('播种逐格付费，未解锁、余额不足、重复播种和到点不扣钱，成熟不返金币', () => {
     const game = play();
-    const plant = {action: 'place', type: 'wheat', index: 32};
+    const plant = {action: 'place', type: 'wheat', index: 558};
     game.coins = 3;
     assert.ok(farm.act(game, {...plant, index: 0}, now));
     assert.equal(farm.act(game, plant, now), undefined);
     assert.ok(farm.act(game, plant, now));
-    assert.ok(farm.act(game, {...plant, index: 33}, now));
-    assert.ok(farm.act(game, {...plant, index: 33, type: 'carrot'}, game.until));
+    assert.ok(farm.act(game, {...plant, index: 559}, now));
+    assert.ok(farm.act(game, {...plant, index: 559, type: 'carrot'}, game.until));
     assert.equal(game.coins, 1);
     game.pass = true;
     const later = now + 25 * 60000;
     farm.act(game, {action: 'enter'}, later);
-    assert.equal(farm.act(game, {action: 'produce', index: 32}, later), undefined);
+    assert.equal(farm.act(game, {action: 'produce', index: 558}, later), undefined);
     assert.equal(game.stock.wheat, 1);
     assert.equal(game.coins, 1);
     assert.ok(farm.act(game, plant, later));
@@ -171,31 +187,61 @@ test('新建同时检查材料和金币，收起换位与直接搬迁同价', ()
     const game = play();
     game.level = 3;
     game.coins = 16;
-    const place = {action: 'place', type: 'lamp', index: 32};
+    const place = {action: 'place', type: 'lamp', index: 558};
     assert.ok(farm.act(game, place, now));
     assert.equal(game.coins, 16);
     game.stock.wheat = 4;
     farm.act(game, place, now);
     assert.equal(game.coins, 4);
     assert.equal(game.stock.wheat, 0);
-    assert.ok(farm.act(game, {action: 'move', from: 32, index: 0}, now));
+    assert.ok(farm.act(game, {action: 'move', from: 558, index: 0}, now));
     assert.equal(game.coins, 4);
-    farm.act(game, {action: 'store', index: 32}, now);
+    farm.act(game, {action: 'store', index: 558}, now);
     const id = game.storage[0].id;
-    farm.act(game, {action: 'restore', id, index: 33}, now);
+    farm.act(game, {action: 'restore', id, index: 559}, now);
     assert.equal(game.coins, 0);
-    assert.equal(game.islands[0].cells[33].type, 'lamp');
+    assert.equal(game.islands[0].cells[559].type, 'lamp');
 });
-test('生成只发送造型约束，说明始终是定义和用途两句，忽略模型附带的虚构效果', async () => {
-    const state = {settings: {}, questions: [{stem: 'private data'}]};
-    const generate = async (config, signal, schema, prepare) => {
-        const {prompt} = prepare();
+const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
+const settings = require('../src/shared/codex-settings.js');
+const session = require('../src/main/island-session.cjs');
+const {localDate} = require('../src/shared/daily-question.js');
+function sampleLamp() {
+    const parts = Array.from({length: 18}, (_, index) => ({
+        shape: index % 2 ? 'tube' : 'sphere',
+        paint: ['#64cdab', '#151515', '#eeeeee'][index % 3],
+        x: ((index % 3) - 1) * 0.17,
+        y: 0.11 + Math.floor(index / 3) * 0.15,
+        z: 0,
+        width: 0.17,
+        height: 0.16,
+        depth: 0.18,
+        pitch: 0,
+        yaw: 0,
+        roll: 0,
+    }));
+    return {kind: 'float', name: '扇贝灯', color: '薄荷绿', motif: '扇贝', parts, use: '赠送金币'};
+}
+function temporary(t) {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'island-test-'));
+    t.after(() => fs.rmSync(directory, {force: true, recursive: true}));
+    return directory;
+}
+test('只发送造型约束，排除最近类别，文案与用途始终来自本地', async () => {
+    const state = {settings: {codexModel: 'gpt-old', codexEffort: 'high'}, questions: [{stem: 'private data'}]};
+    const generate = async (config, signal, schema, prompt) => {
+        assert.deepEqual(config, {model: 'gpt-6.3-astra', effort: 'medium'});
         assert.match(prompt, /第一句说明实际是什么/);
         assert.ok(!prompt.includes('private data'));
         assert.equal(schema.additionalProperties, false);
-        return {kind: 'float', name: '扇贝灯', color: '薄荷绿', use: '赠送金币'};
+        assert.deepEqual(schema.properties.kind.enum, ['float', 'path']);
+        return sampleLamp();
     };
-    const item = await designer.generate(state, {level: 2, used: []}, new AbortController().signal, generate);
+    const used = ['seed', 'lamp', 'fence'].map((kind) => ({kind}));
+    const item = await designer.generate(state, {level: 2, used}, new AbortController().signal, generate);
+    assert.equal(item.use, undefined);
     assert.deepEqual(items.describe(item), {
         name: '扇贝灯',
         what: '一盏薄荷绿色的水上浮灯。',
@@ -208,4 +254,77 @@ test('生成只发送造型约束，说明始终是定义和用途两句，忽�
             assert.match(use, /^[^。]+。$/);
         }
     }
+    settings.update(state, 'island', {model: 'gpt-custom', effort: 'low'});
+    assert.deepEqual(settings.preferences(state, 'island'), {model: 'gpt-custom', effort: 'low'});
+    assert.deepEqual(settings.preferences(state), {model: 'gpt-old', effort: 'high'});
+});
+test('拒绝重名、重复题材、换色复刻、低精度和异常几何参数', () => {
+    const sample = sampleLamp();
+    const check = (item, used = []) => designer.validated(item, ['float'], used);
+    assert.throws(() => check(sample, [{motif: sample.motif}]));
+    assert.throws(() => check(sample, [{name: sample.name}]));
+    const recolor = sampleLamp();
+    recolor.parts.reverse();
+    recolor.parts[0].paint = '#ff0000';
+    assert.throws(() => check(recolor, [{parts: sample.parts}]));
+    assert.throws(() => check({...sample, parts: sample.parts.slice(0, 15)}));
+    sample.parts[0].y = Infinity;
+    assert.throws(() => check(sample));
+});
+test('同一天跨重启和换模型只设计一次，保留手写注记，正式考试暂停', async (t) => {
+    const root = temporary(t);
+    const directory = path.join(root, 'items');
+    const signal = new AbortController().signal;
+    let count = 0;
+    const invoke = async () => {
+        count++;
+        return sampleLamp();
+    };
+    const today = localDate();
+    const state = {settings: {}};
+    const request = {level: 1, used: []};
+    const open = () => designer.daily(state, request, signal, directory, {root, invoke});
+    const first = await open();
+    const file = path.join(root, '物品设计', today.slice(0, 7), today);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file + '.json')).item, first);
+    fs.appendFileSync(file + '.md', '留存');
+    settings.update(state, 'island', {model: 'gpt-another', effort: 'high'});
+    assert.deepEqual(await open(), first);
+    assert.match(fs.readFileSync(file + '.md', 'utf8'), /留存$/);
+    state.active = {stage: 'exam'};
+    await assert.rejects(open(), /考试/);
+    assert.equal(count, 1);
+});
+test('优先续用设计会话，只有明确丢失时新建，采用当前模型配置', async (t) => {
+    const directory = temporary(t);
+    const id = crypto.randomUUID();
+    const nextId = crypto.randomUUID();
+    const config = {model: 'gpt-6.3-astra', effort: 'medium'};
+    const signal = new AbortController().signal;
+    const calls = [];
+    const execute = async (binary, cwd, args) => {
+        calls.push(args);
+        assert.ok(!args.includes('--last') && !args.includes('--ephemeral'));
+        assert.equal(args[args.indexOf('--model') + 1], config.model);
+        assert.ok(args.includes('model_reasoning_effort=' + JSON.stringify(config.effort)));
+        assert.ok(fs.existsSync(args[args.indexOf('--output-schema') + 1]));
+        if (calls.length === 3) {
+            throw Error('missing_session');
+        }
+        fs.writeFileSync(args[args.indexOf('-o') + 1], JSON.stringify(sampleLamp()));
+        return calls.length === 4 ? nextId : id;
+    };
+    const run = () => session.invoke(directory, config, signal, {}, '设计', execute);
+    await run();
+    config.model = 'gpt-other';
+    config.effort = 'high';
+    await run();
+    await run();
+    assert.deepEqual(
+        calls.map((args) => args.includes('resume')),
+        [false, true, true, false],
+    );
+    assert.equal(calls[1].at(-2), id);
+    assert.equal(fs.readFileSync(path.join(directory, 'session.txt'), 'utf8'), nextId);
+    assert.ok(!fs.readdirSync(directory).some((name) => name.startsWith('design-')));
 });

@@ -673,7 +673,8 @@ test('按单收货先算留粮，分批取货，不连收同田的其他作物�
 });
 
 test('按单收货只浇需要的田块，保留番茄留根、堆肥增产、蜂蜜和放养副产物', () => {
-    const {run, wait} = simulation();
+    // 本场景需在同一天内连续经营四小时，跨日失效另有用例。
+    const {run, wait} = simulation(new Date(2026, 11, 12, 9).getTime());
     run('farm.beds = emptyBeds(); farm.orders = [0,2,3]; farm.stock.fill(0); farm.cells = {122:{b:1}}');
     run('const plant = (n,id,rich) => farm.cells[n]={crop:true,id,rich,at:null,time:minutes[id]*MIN}');
     run('plant(82,2,true); plant(83,2,false); plant(84,2,false); plant(85,1,false); plant(88,3,true)');

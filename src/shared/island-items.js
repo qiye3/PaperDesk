@@ -23,8 +23,8 @@
         house: ['小屋', '一间红顶木屋。', '可以查看岛上的收成。'],
         pine: ['松树', '一棵常绿针叶树。', '可以移到田边作界标。'],
         tree: ['阔叶树', '一棵圆冠落叶树。', '可以按叶色分辨季节。'],
-        path: ['石板路', '一块浅色的铺路石。', '可以连成小路，分隔田地。', 3, 'wheat', 1],
-        fence: ['木栅栏', '一段白色木栏。', '可以围出田地的边界。', 3, 'carrot', 2],
+        path: ['石板路', '一块浅色的铺路石。', '可以连成小路，分隔田地。', 1, 'wheat', 1],
+        fence: ['木栅栏', '一段白色木栏。', '可以围出田地的边界。', 1, 'carrot', 2],
         lamp: ['路灯', '一盏木杆灯。', '可以在夜间照亮附近的地面。', 3, 'wheat', 4],
         mill: ['风车', '一座有四片叶轮的磨坊。', '可以把两份小麦磨成一份面粉。', 5, 'wheat', 8],
         coop: ['鸡舍', '一间养鸡的木棚。', '每喂一份小麦，30 分钟后可收一枚鸡蛋。', 7, 'flour', 3],
@@ -37,7 +37,11 @@
         bloom: ['花籽', '向日葵的种子。', '六份花籽可用于建造温室。'],
     };
     const stock = {wheat: '小麦', carrot: '胡萝卜', flour: '面粉', egg: '鸡蛋', bloom: '花籽'};
+    const placement = {seed: 'wheat', shed: 'glass', hen: 'coop', lamp: 'lamp', fence: 'fence', path: 'path'};
     const collection = {
+        lamp: ['庭灯', '一盏庭院灯。', '可以在夜间照亮附近的地面。'],
+        fence: ['围栏', '一段装饰围栏。', '可以围出田地的边界。'],
+        path: ['地砖', '一块彩色地砖。', '可以拼成小路，分隔田地。'],
         duck: ['提灯鸭', '其实是一盏提灯（并非鸭子）。', '可以照亮一片海域。'],
         seed: ['穗麦', '一种有色麦穗的小麦。', '20 分钟成熟，每格可收两份小麦。'],
         float: ['浮灯', '一盏漂在水上的灯。', '可以照亮一片海域。'],
@@ -50,6 +54,9 @@
             return {name, what, use};
         }
         const traits = {
+            lamp: '一盏' + item.color + '色的庭院灯。',
+            fence: '一段' + item.color + '色的围栏。',
+            path: '一块' + item.color + '色的地砖。',
             seed: '一种麦穗呈' + item.color + '色的小麦。',
             float: '一盏' + item.color + '色的水上浮灯。',
             shed: '一间屋顶呈' + item.color + '色的育苗房。',
@@ -58,7 +65,7 @@
         return {name: item.name || name, what: traits[item.kind], use};
     }
     function available(level) {
-        const kinds = ['seed', 'float'];
+        const kinds = ['seed', 'float', 'lamp', 'fence', 'path'];
         if (level >= 9) {
             kinds.push('shed');
         }
@@ -67,7 +74,7 @@
         }
         return kinds;
     }
-    const api = {colors, rules, crops, objects, stock, stockInfo, collection, describe, available};
+    const api = {placement, colors, rules, crops, objects, stock, stockInfo, collection, describe, available};
     if (typeof module === 'object') {
         module.exports = api;
     } else {

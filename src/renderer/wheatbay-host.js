@@ -11,6 +11,7 @@
     function settingsHTML() {
         return `<div class="panel"><h3>可选扩展</h3>
             <label class="pilltoggle"><input type="checkbox" id="wheatbayToggle" ${enabled() ? 'checked' : ''}>麦穗湾农场</label>
+            <p class="smallmuted">启用后每天首次打开时，自动使用群岛物品模型设计一件物品，消耗 Codex 额度。只发送造型要求和近期款式。</p>
             ${enabled() ? '<button class="btn small" data-page="wheatbay">进入农场</button>' : ''}
         </div>`;
     }
@@ -80,7 +81,6 @@
             challenge: challenge && {titles, minutes: challenge.minutes, destination: challenge.destination},
             claimed: game.collection.some((item) => item.date === offer.date),
             autoGrade: Boolean(state.settings.training?.rush?.autoGrade),
-            aiAvailable: Boolean(root.paperdesk?.designIslandItem),
         };
     }
 
@@ -110,7 +110,7 @@
                 const note = PaperdeskCorrections.get(state, attempt.id, question.id);
                 return (
                     IslandStudy.payable(game, id, attempt) &&
-                    !game.previousNotes.includes(source.id) &&
+                    !game.previousNotes?.includes(source.id) &&
                     !(note?.completed && note.content.trim())
                 );
             });
@@ -122,6 +122,7 @@
 
     function connect({getState, busy, toast, launch, openQuestion, review}) {
         let generating = false;
+        const draftKey = 'paperdesk.wheatbay.plan';
         function save(game) {
             localStorage.setItem(saveKey, JSON.stringify(game));
         }
@@ -130,44 +131,72 @@
             if (!frame || busy() || !enabled() || getState().active) {
                 return;
             }
-            frame.contentWindow.postMessage({...presentation(game, getState()), message, generating}, '*');
+            let draft = null;
+            if (IslandFarm.playing(game, Date.now()) && sessionStorage.getItem(draftKey)) {
+                draft = JSON.parse(sessionStorage.getItem(draftKey));
+                sessionStorage.removeItem(draftKey);
+            }
+            frame.contentWindow.postMessage(
+                {...presentation(game, getState()), message, generating, draft},
+                '*',
+            );
         }
-        async function design(game) {
-            if (
-                generating ||
-                game.offer.requested ||
-                game.collection.some((item) => item.date === game.offer.date)
-            ) {
+        let requestedDay = '';
+        async function prepare() {
+            if (!enabled() || !root.paperdesk?.designIslandItem || getState().active || generating) {
                 return;
             }
-            game.offer.requested = true;
-            save(game);
+            const date = PaperdeskDaily.localDate();
+            if (requestedDay === date) {
+                return;
+            }
+            requestedDay = date;
+            const stored = JSON.parse(localStorage.getItem(saveKey)) || IslandFarm.create(Date.now());
+            IslandFarm.migrate(stored);
+            save(stored);
             generating = true;
-            send(game);
-            let message = '';
             try {
-                const used = game.collection.map(({kind, name, color}) => ({kind, name, color}));
-                const result = await root.paperdesk.designIslandItem({level: game.level, used});
-                const latest = JSON.parse(localStorage.getItem(saveKey));
-                if (
-                    latest.offer.date === game.offer.date &&
-                    !latest.collection.some((item) => item.date === game.offer.date)
-                ) {
-                    Object.assign(latest.offer, result);
+                const used = stored.collection.map(({kind, name, motif, color, date}) => ({
+                    kind,
+                    name,
+                    motif,
+                    color,
+                    date,
+                }));
+                const result = await root.paperdesk.designIslandItem({level: stored.level, used});
+                if (result.date === PaperdeskDaily.localDate()) {
+                    const latest = JSON.parse(localStorage.getItem(saveKey));
+                    latest.offer = result;
                     save(latest);
                 }
-            } catch {
-                message = '生成未完成，保留今日的本地物品';
+            } catch (error) {
+                if (getState().active) {
+                    requestedDay = '';
+                } else {
+                    console.warn('无法准备群岛物品', error.message);
+                }
             } finally {
                 generating = false;
-                send(JSON.parse(localStorage.getItem(saveKey)), message);
+                if (!busy() && enabled() && !getState().active) {
+                    dispatch({action: 'refresh'}, getState());
+                }
             }
         }
+        root.PaperdeskWheatbay.prepare = prepare;
+        setInterval(prepare, 60000);
+
         function dispatch(data, state) {
             const now = Date.now();
             const game = JSON.parse(localStorage.getItem(saveKey)) || IslandFarm.create(now);
+            IslandFarm.migrate(game);
             const action = data.action;
             if (action === 'ready' || action === 'refresh') {
+                prepare();
+                if (generating && !game.pass && !IslandFarm.playing(game, now)) {
+                    game.offer ??= {date: PaperdeskDaily.localDate()};
+                    send(game);
+                    return;
+                }
                 const {xp, coins} = game;
                 IslandStudy.refresh(game, state, now);
                 save(game);
@@ -198,9 +227,6 @@
                 openQuestion(game.challenge.ids[data.index]);
                 return;
             }
-            if (action === 'design' && !game.pass && !IslandFarm.playing(game, now)) {
-                return design(game);
-            }
             if (
                 action === 'start' &&
                 game.challenge &&
@@ -212,6 +238,10 @@
                     state.questions.find((question) => question.id === id && !question.deletedAt),
                 );
                 if (questions.every(Boolean)) {
+                    sessionStorage.removeItem(draftKey);
+                    if (data.draft) {
+                        sessionStorage.setItem(draftKey, JSON.stringify(data.draft));
+                    }
                     launch(questions, game.challenge, Boolean(data.autoGrade));
                     return;
                 }
@@ -222,6 +252,9 @@
             }
             const message = IslandFarm.act(game, data, now);
             if (!message) {
+                if (action === 'enter' && data.draft) {
+                    sessionStorage.setItem(draftKey, JSON.stringify(data.draft));
+                }
                 if (action === 'leave') {
                     IslandStudy.refresh(game, state, now);
                 }

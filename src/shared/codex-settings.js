@@ -6,10 +6,12 @@
     function preferences(state, purpose = 'grading') {
         const settings = state.settings || {};
         const saved = settings.codexProfiles?.[purpose];
-        const model = saved?.model ?? settings.codexModel;
-        const effort = saved?.effort ?? settings.codexEffort;
+        const island = purpose === 'island';
+        const fallback = island ? 'gpt-6.3-astra' : 'gpt-6.1-sol';
+        const model = saved?.model ?? (island ? fallback : settings.codexModel);
+        const effort = saved?.effort ?? (island ? 'medium' : settings.codexEffort);
         return {
-            model: typeof model === 'string' && /^gpt-[\w.-]{1,96}$/.test(model) ? model : 'gpt-6.1-sol',
+            model: typeof model === 'string' && /^gpt-[\w.-]{1,96}$/.test(model) ? model : fallback,
             effort: efforts.includes(effort) ? effort : 'medium',
         };
     }

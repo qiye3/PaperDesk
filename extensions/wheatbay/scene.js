@@ -23,7 +23,7 @@ function model(view, island = null) {
     const color = (c) => new T.Color(c),
         pi = Math.PI;
     world.background = color(night ? 0x152e57 : sunset ? 0xf5b993 : 0xa1deda);
-    world.fog = new T.FogExp2(world.background, 0.014);
+    world.fog = new T.FogExp2(world.background, island ? 0.006 : 0.014);
     const sun = new T.DirectionalLight(
         night ? 0xb5ddff : sunset ? 0xffc58c : 0xffefd9,
         night ? 1.48 : sunset ? 3.0 : 2.28,
@@ -37,6 +37,10 @@ function model(view, island = null) {
     sun.castShadow = true;
     sun.shadow.mapSize.set(1536, 1536);
     Object.assign(sun.shadow.camera, {left: -11, right: 11, top: 11, bottom: -11, near: 0.5, far: 43});
+    if (island) {
+        sun.position.multiplyScalar(2);
+        Object.assign(sun.shadow.camera, {left: -24, right: 24, top: 24, bottom: -24, far: 70});
+    }
     if (!island && deckVisible()) {
         Object.assign(sun.shadow.camera, {left: -14, right: 14, top: 14, bottom: -14});
     }
@@ -181,6 +185,13 @@ function model(view, island = null) {
     // 海岸距离场与地形固定，保留静态网格以减少每次操作的计算量。
     function createTerrain() {
         const field = (x, z, grass = false) => {
+            if (island) {
+                const edge = IslandFarm.side / 2 + (grass ? -0.48 : 0.68);
+                const dx = Math.max(0, Math.abs(x) - edge);
+                const dz = Math.max(0, Math.abs(z) - edge);
+                const shore = grass ? 0 : 0.19 * Math.sin(1.9*x+z) + 0.1 * Math.cos(z*3-x);
+                return Math.max(dx,dz) + shore;
+            }
             let best = 10;
             const u = x + 7.5,
                 v = z + 5.5;
@@ -197,7 +208,7 @@ function model(view, island = null) {
             }
             return best + 0.032 * Math.sin(x * 5 + z * 2) + 0.027 * Math.sin(z * 8 - x);
         };
-        const floor = new T.PlaneGeometry(22, 18, 198, 162);
+        const floor = island ? new T.PlaneGeometry(40, 40, 256, 256) : new T.PlaneGeometry(22, 22, 198, 198);
         floor.rotateX(-pi / 2);
         const points = floor.attributes.position,
             clamp = (t) => Math.max(0, Math.min(1, t)),
@@ -221,10 +232,11 @@ function model(view, island = null) {
         }
         floor.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
         floor.computeVertexNormals();
+        const density = island ? 6 : 12;
         const mask = new Uint8Array(256 * 256);
         for (let i = 0; i < mask.length; i++) {
             mask[i] = Math.floor(
-                clamp((field(((i % 256) - 127.5) / 12, (Math.floor(i / 256) - 127.5) / 12) - 0.46) * 0.5) * 255,
+                clamp((field(((i % 256) - 127.5) / density, (Math.floor(i / 256) - 127.5) / density) - 0.46) * 0.5) * 255,
             );
         }
         const dist = new T.DataTexture(mask, 256, 256, T.RedFormat);
@@ -261,7 +273,7 @@ function model(view, island = null) {
  uniform sampler2D coast;uniform vec3 deep,light,foam;uniform float time;varying vec2 p;
  float hash(vec2 v){return fract(sin(dot(v,vec2(31.32,9.91)))*11238.14);}
  void main(){
- float d=texture2D(coast,p*12./256.+.5).r;
+ float d=texture2D(coast,p*${island ? '6.' : '12.'}/256.+.5).r;
  float w=sin(p.x*2.8+p.y*2.+time)+sin(p.y*4.2-time*.7);
  float v=sin(p.y*24.+time*1.4+w*1.4+p.x*2.+sin(p.x*3.-time))*0.5+0.5;
  float patchiness=0.5+0.5*sin(2.2*p.x+cos(5.*p.y-time)+time*.45);

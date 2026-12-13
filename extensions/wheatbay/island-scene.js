@@ -1,25 +1,15 @@
-// 16 × 12 的海岸图内有 8 × 6 格可用草地。每个区恰好 4 × 3 格。
-const coast = [
-    '................',
-    '......ssss......',
-    '....ssssssss....',
-    '...sggggggggs...',
-    '..ssggggggggss..',
-    '..ssggggggggss..',
-    '..ssggggggggss..',
-    '..ssggggggggss..',
-    '...sggggggggs...',
-    '....ssssssss....',
-    '......ssss......',
-    '................',
-];
-const tile = (index) => coast[index >> 4][index % 16];
+const homeScale = 2.45;
+const cameraState = {scale: homeScale, horizontal: 0, vertical: 0};
 const farmNow = () => Date.now();
 const growth = (cell) => Math.min(1, Math.max(0, (Date.now() - cell.at) / (cell.due - cell.at)));
 let sharedGL = null;
 let sky = 'day';
 const quiet = true;
-const farmPoint = (index) => [(index % 8) - 3.5, Math.floor(index / 8) - 2.5];
+function farmPoint(index) {
+    const {side} = IslandFarm;
+    const origin = (side - 1) / 2;
+    return [(index % side) - origin, Math.floor(index / side) - origin];
+}
 function daylight() {
     const hour = new Date().getHours();
     if (hour < 6 || hour >= 19) {
@@ -29,36 +19,10 @@ function daylight() {
 }
 
 function drawFloat(item, scene) {
-    const {shape, glow, box, pole} = scene;
-    // 提灯鸭是一只鸭形灯壳，灯芯位于透明的腹部，光圈由海面着色器绘制。
-    const tint = IslandItems.colors[item.color];
     const x = 1.55,
-        z = 4.74;
-    const lit = '#fff2a0';
-    pole(x, 0.14, z, 0.49, 0.18, '#ab6b32');
-    if (item.kind === 'duck') {
-        shape('round', x, 0.51, z, 0.56, 0.42, 0.59, tint);
-        shape('round', x, 0.46, z + 0.32, 0.38, 0.31, 0.38, lit, 0, 0, 0, true);
-        shape('round', x, 1.02, z + 0.18, 0.42, 0.38, 0.4, tint);
-        shape('round', x, 0.93, z + 0.57, 0.18, 0.08, 0.18, '#ff853e');
-        for (const sign of [-1, 1]) {
-            shape('round', x + sign * 0.23, 1.025, z + 0.5, 0.045, 0.061, 0.04, '#342932');
-            shape('round', x + sign * 0.48, 0.54, z - 0.03, 0.14, 0.24, 0.36, '#ffcd51');
-        }
-        const handle = new THREE.Mesh(
-            new THREE.TorusGeometry(0.19, 0.027, 6, 20),
-            new THREE.MeshStandardMaterial({color: '#9f5d28'}),
-        );
-        handle.position.set(x, 1.42, z + 0.18);
-        scene.world.add(handle);
-    } else {
-        shape('tube', x, 0.65, z, 0.33, 0.87, 0.33, lit, 0, 0, 0, true);
-        shape('cone', x, 1.32, z, 0.53, 0.46, 0.53, tint);
-        for (const corner of [-1, 1]) {
-            box(x + corner * 0.31, 0.65, z, 0.06, 0.9, 0.06, tint);
-        }
-    }
-    glow(x, 0.44, z + 0.55, 2.35);
+        z = 17.94;
+    placeCollectible(scene, item, x, 0.05, z, 1.58, 2);
+    scene.glow(x, 0.57, z + 0.51, 2.7);
     scene.water.uniforms.lantern.value.set(x, z);
 }
 function drawBuilding(scene, cell, x, z) {
@@ -114,7 +78,7 @@ function drawBuilding(scene, cell, x, z) {
             shape('cone', x, 3.37, z, 0.49, 0.4, 0.49, '#cf4930');
             glow(x, 2.98, z, 2.5);
             if (scene.night) {
-                scene.water.uniforms.beacon.value.set(x, z > 0 ? 4.6 : -4.6);
+                scene.water.uniforms.beacon.value.set(x, z > 0 ? 17.8 : -17.8);
             }
             break;
     }
@@ -129,11 +93,12 @@ function landscape(state, scene) {
         scene.water.uniforms.light.value.lerp(new THREE.Color('#7eacfa'), 0.34);
         scene.water.uniforms.deep.value.lerp(new THREE.Color('#293384'), 0.3);
     }
-    for (let area = island.areas; area < 4; area++) {
-        const x = area >= 2 ? 2 : -2;
-        const z = area % 2 ? -1.5 : 1.5;
+    for (const {id, x, z, width, height} of IslandFarm.parcels) {
+        if (island.owned.includes(id)) {
+            continue;
+        }
         const fog = new THREE.Mesh(
-            new THREE.BoxGeometry(3.97, 0.034, 2.97),
+            new THREE.BoxGeometry(width - 0.03, 0.034, height - 0.03),
             new THREE.MeshBasicMaterial({
                 color: scene.night ? '#386883' : '#94bed1',
                 transparent: true,
@@ -146,14 +111,72 @@ function landscape(state, scene) {
         for (const edge of [-1, 1]) {
             for (let i = 0; i < 12; i++) {
                 const offset = (i + 0.5) / 12 - 0.5;
-                scene.box(x + 3.86 * offset, 0.472, z + 1.42 * edge, 0.16, 0.008, 0.02, '#c5dec1');
-                scene.box(x + 1.92 * edge, 0.472, z + 2.82 * offset, 0.02, 0.008, 0.14, '#c5dec1');
+                scene.box(
+                    x + (width - 0.14) * offset,
+                    0.472,
+                    z + (height / 2 - 0.06) * edge,
+                    0.16,
+                    0.008,
+                    0.02,
+                    '#c5dec1',
+                );
+                scene.box(
+                    x + (width / 2 - 0.06) * edge,
+                    0.472,
+                    z + (height - 0.14) * offset,
+                    0.02,
+                    0.008,
+                    0.14,
+                    '#c5dec1',
+                );
             }
+        }
+    }
+    // 草地细节没有碰撞和经营效果，随占地消失，不另建动画或交互节点。
+    for (const position of IslandFarm.positions) {
+        if (island.cells[position] || !IslandFarm.available(state, position)) {
+            continue;
+        }
+        const phase = Math.sin(position * 73.47) * 903.17;
+        const seed = phase - Math.floor(phase);
+        if (seed > 0.43) {
+            continue;
+        }
+        const [east, south] = farmPoint(position);
+        const x = east + 0.3 * Math.sin(position * 4.16);
+        const z = south + 0.3 * Math.sin(position * 7.31);
+        for (const side of [-1, 0, 1]) {
+            scene.shape(
+                'cone',
+                x + side * 0.044,
+                0.49,
+                z + side * 0.024,
+                0.029,
+                0.125 + seed * 0.11,
+                0.026,
+                side ? '#7ea559' : '#96b25d',
+                0,
+                0,
+                -side * 0.33,
+            );
+        }
+        if (seed < 0.12) {
+            scene.shape('round', x, 0.589, z, 0.05, 0.046, 0.05, seed < 0.06 ? '#fff4db' : '#ffcd5c');
         }
     }
     for (const [number, cell] of Object.entries(island.cells)) {
         const [x, z] = farmPoint(Number(number));
-        if (cell.crop) {
+        const prize = cell.reward && state.collection.find((item) => item.date === cell.reward);
+        if (prize) {
+            const factor = cell.crop ? 0.24 + growth(cell) * 0.76 : 1;
+            if (cell.crop) {
+                scene.box(x, 0.47, z, 0.99, 0.08, 0.99, '#865634');
+            }
+            placeCollectible(scene, prize, x, cell.crop ? 0.53 : 0.45, z, 0.92 * factor, 1.48 * factor);
+            if (cell.type === 'lamp') {
+                scene.glow(x, 1.18, z, 1.8);
+            }
+        } else if (cell.crop) {
             const id = IslandItems.crops[cell.type][4];
             scene.grow(number, x, z, {...cell, id, tint: IslandItems.colors[cell.color]});
         } else {
@@ -177,27 +200,131 @@ function islandScene(state, scene) {
         }
         gl.render(world, cam);
     }, reduced);
+    const controls = new AbortController();
+    const canvas = gl.domElement;
+    const markers = document.getElementById('markers');
+    const pins = document.getElementById('pins');
+    let lastProjection = '';
+    let firstMarker;
+    function focus() {
+        cameraState.horizontal = 0;
+        cameraState.vertical = 0;
+        cameraState.scale = homeScale;
+        size();
+    }
+    let drag = null;
+    function basePixels() {
+        const compact = innerWidth < 740;
+        const reserve = compact ? 0 : document.getElementById('panel').offsetWidth + 36;
+        const height = compact ? view.clientHeight * 0.54 : view.clientHeight;
+        return Math.min((view.clientWidth - reserve) / 39.5, height / 30.2);
+    }
+    function clampPan() {
+        const max = (cameraState.scale - 1) * 19.3;
+        cameraState.horizontal = Math.max(-max, Math.min(max, cameraState.horizontal));
+        cameraState.vertical = Math.max(-max, Math.min(max, cameraState.vertical));
+    }
+    function zoom(factor) {
+        const next = factor === 0 ? 1 : Math.min(6, Math.max(1, cameraState.scale * factor));
+        const ratio = next / cameraState.scale;
+        cameraState.horizontal *= ratio;
+        cameraState.vertical *= ratio;
+        cameraState.scale = next;
+        clampPan();
+        size();
+    }
+    function wheel(event) {
+        event.preventDefault();
+        zoom(Math.exp(-event.deltaY * 0.002));
+    }
+    for (const target of [canvas, markers]) {
+        target.addEventListener('wheel', wheel, {passive: false, signal: controls.signal});
+    }
+    canvas.addEventListener(
+        'pointerdown',
+        (event) => {
+            if (cameraState.scale <= 1) {
+                return;
+            }
+            canvas.setPointerCapture(event.pointerId);
+            drag = {
+                x: event.clientX,
+                y: event.clientY,
+                left: cameraState.horizontal,
+                top: cameraState.vertical,
+            };
+        },
+        {signal: controls.signal},
+    );
+    canvas.addEventListener(
+        'pointermove',
+        (event) => {
+            if (!drag) {
+                return;
+            }
+            cameraState.horizontal = drag.left + (event.clientX - drag.x) / basePixels();
+            cameraState.vertical = drag.top + (event.clientY - drag.y) / basePixels();
+            clampPan();
+            size();
+        },
+        {signal: controls.signal},
+    );
+    canvas.addEventListener(
+        'lostpointercapture',
+        () => {
+            drag = null;
+        },
+        {signal: controls.signal},
+    );
+
     function size() {
         const width = view.clientWidth,
             height = view.clientHeight;
         const compact = innerWidth < 740;
         const reserve = compact ? 0 : document.getElementById('panel').offsetWidth + 36;
         const heightAvailable = compact ? height * 0.54 : height;
-        const scale = Math.max(1, Math.min((width - reserve) / 14.1, heightAvailable / 11.5));
-        gl.setSize(width, height, false);
-        cam.left = -(width - reserve) / 2 / scale;
+        const baseScale = Math.max(1, Math.min((width - reserve) / 39.5, heightAvailable / 30.2));
+        const scale = baseScale * cameraState.scale;
+        const panX = cameraState.horizontal * baseScale;
+        const panY = cameraState.vertical * baseScale;
+        if (
+            canvas.width !== Math.floor(width * gl.getPixelRatio()) ||
+            canvas.height !== Math.floor(height * gl.getPixelRatio())
+        ) {
+            gl.setSize(width, height, false);
+        }
+        cam.left = (-(width - reserve) / 2 - panX) / scale;
         cam.right = cam.left + width / scale;
-        cam.top = (heightAvailable * 0.5) / scale;
+        cam.top = (heightAvailable / 2 + panY) / scale;
         cam.bottom = cam.top - height / scale;
-        cam.position.set(4.2, 20.1, 20);
+        cam.position.set(3.8, 33, 34);
         cam.lookAt(0, 0.58, 0);
+        document
+            .getElementById('markers')
+            .style.setProperty('--pin', Math.max(9, Math.min(27, scale * 0.61)) + 'px');
+        view.dataset.scale = String(cameraState.scale);
+
         cam.updateMatrixWorld();
         cam.updateProjectionMatrix();
-        for (const marker of document.querySelectorAll('[data-marker]')) {
+        // 拖拽只平移整层。缩放、改变窗口或更新格子时才重新投影。
+        markers.style.width = width - reserve + 'px';
+        markers.style.height = heightAvailable + 'px';
+        pins.style.transform = 'translate3d(' + panX + 'px,' + panY + 'px,0)';
+        const projection = [width, height, reserve, scale].join('/');
+        if (lastProjection === projection && firstMarker === pins.firstElementChild) {
+            frames.invalidate();
+            return;
+        }
+        firstMarker = pins.firstElementChild;
+        lastProjection = projection;
+        for (const marker of pins.children) {
             const [x, z] = marker.dataset.marker.split(',').map(Number);
             const projected = new THREE.Vector3(x, 0.49, z).project(cam);
-            marker.style.left = ((1 + projected.x) * width) / 2 + 'px';
-            marker.style.top = ((1 - projected.y) * height) / 2 + 'px';
+            const left = ((1 + projected.x) * width) / 2;
+            const top = ((1 - projected.y) * height) / 2;
+
+            marker.style.left = left - panX + 'px';
+            marker.style.top = top - panY + 'px';
         }
         frames.invalidate();
     }
@@ -207,8 +334,11 @@ function islandScene(state, scene) {
     frames.start();
     return {
         sync: frames.sync,
+        zoom,
+        focus,
         size,
         dispose() {
+            controls.abort();
             observer.disconnect();
             frames.dispose();
             const geometries = new Set(Object.values(scene.geos)),

@@ -8,6 +8,7 @@ let screen = 'home';
 let selected = null;
 let destination = null;
 let choice = null;
+let plannedCell = null;
 let lastPaint = '';
 let selectedIsland = 0;
 let noticeTimer;
@@ -38,9 +39,73 @@ function notify(text) {
 function description([name, what, use]) {
     return `<h2>${esc(name)}</h2><p class="item">${esc(what)}<br>${esc(use)}</p>`;
 }
+let previewItem = null;
+let category = 'all';
+function modelCard(item) {
+    previewItem = item;
+    return '<div class="modelCard"><div class="turntable" title="拖动旋转，滚轮缩放，点按放大"></div><button title="放大或收起模型" aria-label="放大或收起模型">⤢</button></div>';
+}
+function toolBar() {
+    const tools = [
+        ['sow', '种植', 'M12 21V10M12 15Q3 15 3 6Q12 6 12 15M12 10Q12 2 21 2Q21 10 12 10'],
+        ['build', '建造', 'M2 11L12 3L22 11M5 10V21H19V10M10 21V14H14V21'],
+        ['expand', '扩地', 'M4 10V4H10M14 4H20V10M20 14V20H14M10 20H4V14M9 12H15M12 9V15'],
+        ['inventory', '仓库', 'M3 7L12 2L21 7V18L12 22L3 18ZM3 7L12 12L21 7M12 12V22M8 5L16 10'],
+        ['home', '农场', 'M2 18Q7 13 12 18T22 18M2 22Q7 17 12 22T22 22M12 14V3L19 13H5L12 3'],
+    ];
+    const selectedTool = screen === 'choices' || screen === 'plan' ? category : screen;
+    return tools
+        .map(([op, label, path]) => {
+            const icon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="${path}"/></svg>`;
+            return button(op, icon + label, op === selectedTool ? 'active' : '');
+        })
+        .join('');
+}
+function expansion() {
+    const island = here();
+    const rows = farm.parcels.filter(
+        (parcel) => !island.owned.includes(parcel.id) && farm.connected(game, parcel.id),
+    );
+    if (!rows.length) {
+        return heading('扩地') + '<p>本岛 1024 格土地全部开放。</p>' + back();
+    }
+    const options = rows
+        .map((parcel) =>
+            button(
+                'area',
+                parcel.label + money(farm.parcelPrice(game, parcel.id)),
+                '',
+                `data-index="${parcel.id}"`,
+            ),
+        )
+        .join('');
+    return (
+        heading('扩地', island.owned.length + ' / 16') +
+        '<p>每块 48 格。选择一块地查看费用。</p><div class="options landOptions">' +
+        options +
+        '</div>' +
+        back()
+    );
+}
+function studyEntry() {
+    if (game.pass) {
+        return button('enter', '进入农场　·　5 分钟', 'primary');
+    }
+    if (game.lastResult?.pending) {
+        return button('review', '查看评分', 'primary');
+    }
+    if (game.generating) {
+        return button('home', '正在制作今日物品', 'minor');
+    }
+    if (game.challenge) {
+        return button('exam', '参加限时挑战', 'primary');
+    }
+    return button('home', '查看今日物品', 'primary');
+}
+
 function prize(item, illustrate = true) {
     const {name, what, use} = items.describe(item);
-    return (illustrate ? itemArt(item) : '') + description([name, what, use]);
+    return (illustrate ? modelCard(item) : '') + description([name, what, use]);
 }
 function challenge() {
     const test = game.challenge;
@@ -67,6 +132,9 @@ function challenge() {
     );
 }
 function invitation() {
+    if (game.generating && !game.pass) {
+        return heading('今日物品') + '<div class="designing"><i></i>正在制作模型</div>';
+    }
     if (game.pass) {
         const reward = game.lastResult?.newItem ? prize(game.collection.at(-1)) : '<h2>经营 5 分钟</h2>';
         return (
@@ -99,9 +167,6 @@ function invitation() {
             button('correct', '去订正')
         );
     }
-    if (game.generating) {
-        return html + '<p>正在生成今日物品…</p>';
-    }
     html += button(
         'exam',
         `${game.challenge.destination ? '开岛挑战' : '限时挑战'}　·　${game.challenge.minutes} 分钟`,
@@ -109,9 +174,6 @@ function invitation() {
     );
     if (result) {
         html += button('review', '查看上次作答', 'plain');
-    }
-    if (game.aiAvailable && !game.claimed && !game.offer.requested && !result) {
-        html += button('design', '用 AI 设计今日物品', 'plain');
     }
     return html;
 }
@@ -125,9 +187,9 @@ function prices() {
     let rows;
     let note;
     if (priceTab === 'land') {
-        headers = ['岛屿', '开岛', '24 格', '36 格', '48 格'];
+        headers = ['岛屿', '开岛', '平地', '岸地', '角地'];
         rows = farm.names.map((name, id) => [name, ...farm.landPrices[id]]);
-        note = '每座岛从 12 格开始。每次加 12 格，按下表单独付费。';
+        note = '每岛初始 256 格。外围 16 块地，每块 48 格。角地需先买相邻地块。';
     } else if (priceTab === 'seeds') {
         headers = ['作物', '每格', '成熟', '收成'];
         rows = Object.entries(farm.seedPrices).map(([type, price]) => {
@@ -162,7 +224,7 @@ function prices() {
 function farmHome() {
     const name = farm.names[game.current];
     return (
-        heading(name, here().areas * 12 + ' / 48 格') +
+        heading(name, 256 + here().owned.length * 48 + ' / 1024 格') +
         (game.light ? prize(game.light, false) : '') +
         (game.qualified
             ? button(
@@ -210,32 +272,39 @@ function inventory() {
 function rewardInfo() {
     const item = game.collection.find((item) => item.date === choice.reward);
     let action = '';
-    if (['float', 'duck'].includes(item.kind) && item.date !== game.light?.date) {
+    if (active() && ['float', 'duck'].includes(item.kind) && item.date !== game.light?.date) {
         action = button('light', '放到海上', 'primary');
     }
     if (item.kind === 'seed') {
         action = row('每格播种', money(farm.seedPrices.seed));
-    } else if (['hen', 'shed'].includes(item.kind)) {
+    } else if (items.placement[item.kind]) {
         action = row('安放', item.placed ? '已安放' : '选择空地，首次免费');
     }
     return prize(item) + action + button('inventory', '返回收藏');
 }
 function areaCard() {
     const area = selected;
-    const cost = farm.landPrices[game.current][area];
+    const cost = farm.parcelPrice(game, area);
+    const plot = farm.parcels[area];
     let actions = '';
-    if (area !== here().areas) {
-        actions = '<p>请先解锁第 ' + (here().areas + 1) + ' 块地。</p>';
+    if (!farm.connected(game, area)) {
+        const left = farm.parcels[(area + 15) % 16].label;
+        const right = farm.parcels[area + 1].label;
+        actions = '<p>请先解锁「' + left + '」或「' + right + '」。</p>';
     } else if (game.coins < cost) {
         actions = row('还差', money(cost - game.coins)) + button('correct', '去订正', 'primary');
     } else if (active()) {
         actions = button('unlock', '确认解锁　−' + cost, 'primary');
     } else {
-        actions = '<p>进入农场后可以解锁。</p>';
+        actions = studyEntry();
     }
     return (
-        heading('土地', '第 ' + (area + 1) + ' 块') +
-        description(['扩地 12 格', '一块 4 × 3 格的土地。', '解锁后可在本岛的这块地上种植和建造。']) +
+        heading(plot.label, ['', '平地', '岸地', '角地'][plot.tier]) +
+        description([
+            '扩地 48 格',
+            '一块 ' + plot.width + ' × ' + plot.height + ' 格的土地。',
+            '解锁后可在本岛的这块地上种植和建造。',
+        ]) +
         row('解锁费用', money(cost)) +
         actions +
         back()
@@ -243,7 +312,7 @@ function areaCard() {
 }
 function choices() {
     const options = [];
-    for (const stored of game.storage) {
+    for (const stored of selected === null || !active() || category === 'sow' ? [] : game.storage) {
         const title = items.objects[stored.object.type][0];
         const price = farm.restoreCost(stored, game.current, selected);
         options.push(
@@ -255,7 +324,7 @@ function choices() {
             ),
         );
     }
-    for (const type of ['carrot', 'wheat', 'bloom']) {
+    for (const type of category === 'build' ? [] : ['carrot', 'wheat', 'bloom']) {
         if (type === 'bloom' && game.islands.length < 3) {
             continue;
         }
@@ -263,7 +332,7 @@ function choices() {
             button('plan', items.crops[type][0] + money(farm.seedPrices[type]), '', `data-type="${type}"`),
         );
     }
-    for (const [type, cost] of Object.entries(farm.costs)) {
+    for (const [type, cost] of category === 'sow' ? [] : Object.entries(farm.costs)) {
         const [name, , , level, ingredient, count] = items.objects[type];
         if (
             game.level < level ||
@@ -276,7 +345,10 @@ function choices() {
         options.push(button('plan', name + '<small>' + detail + '</small>', '', `data-type="${type}"`));
     }
     for (const item of game.collection) {
-        const type = {seed: 'wheat', shed: 'glass', hen: 'coop'}[item.kind];
+        const type = items.placement[item.kind];
+        if ((category === 'sow' && type !== 'wheat') || (category === 'build' && type === 'wheat')) {
+            continue;
+        }
         if (type && !item.placed) {
             options.push(
                 button(
@@ -291,14 +363,17 @@ function choices() {
             );
         }
     }
-    return heading('这块空地') + '<div class="options">' + options.join('') + '</div>' + back();
+    const title = {sow: '种植', build: '建造', all: '这块空地'}[category];
+    return heading(title) + '<div class="options">' + options.join('') + '</div>' + back();
 }
 function plan() {
     const {type, reward} = choice;
     const item = game.collection.find((entry) => entry.date === reward);
     const crop = items.crops[type];
     const recipe = crop || items.objects[type];
-    let html = item ? prize(item, false) : description(recipe);
+    const previewable = ['wheat', 'carrot', 'path', 'fence', 'lamp'].includes(type);
+    const illustration = previewable ? modelCard({kind: type, color: type === 'wheat' ? '金黄' : '乳白'}) : '';
+    let html = item ? prize(item) : illustration + description(recipe);
     let cost = farm.costs[type];
     let enough = true;
     if (crop) {
@@ -313,7 +388,14 @@ function plan() {
     if (cost) {
         html += row(crop ? '本次播种' : '建造费用', money(cost));
     }
-    if (game.coins < cost) {
+    if (selected === null) {
+        html += '<p>点选岛上的空地。</p>';
+    } else if (!active()) {
+        html += studyEntry();
+        if (game.coins < cost) {
+            html += button('correct', '去订正赚金币', 'plain');
+        }
+    } else if (game.coins < cost) {
         html += button('correct', '金币不足，去订正', 'primary');
     } else {
         const label = crop ? '确认播种' : '确认安放';
@@ -359,13 +441,6 @@ function content() {
     switch (screen) {
         case 'exam':
             return challenge();
-        case 'design':
-            return (
-                heading('群岛物品') +
-                '<h2>生成今日物品？</h2><p>每天一次。只向 Codex 发送物品类别和近期款式，使用「群岛物品」模型并消耗额度。</p>' +
-                button('generate', '确认生成', 'primary') +
-                back()
-            );
         case 'prices':
             return prices();
         case 'inventory':
@@ -377,7 +452,7 @@ function content() {
                     ? button('buy', '确认开岛　−' + price, 'primary')
                     : button('correct', '金币不足，去订正', 'primary');
             return (
-                heading('开岛', '初始 12 格') +
+                heading('开岛', '初始 256 格') +
                 '<h2>' +
                 farm.names[selectedIsland] +
                 '</h2>' +
@@ -387,6 +462,8 @@ function content() {
                 back()
             );
         }
+        case 'expand':
+            return expansion();
         case 'area':
             return areaCard();
         case 'choices':
@@ -416,32 +493,38 @@ function content() {
 
 function markers() {
     const pins = [];
-    for (let area = here().areas; area < 4; area++) {
-        const x = area >= 2 ? 2 : -2;
-        const z = area % 2 ? -1.93 : 1.5;
-        const label = '第 ' + (area + 1) + ' 块地 · ' + farm.landPrices[game.current][area] + ' 金币';
+    for (const {id, x, z, label} of farm.parcels) {
+        if (here().owned.includes(id)) {
+            continue;
+        }
+        const title = label + ' · ' + farm.parcelPrice(game, id) + ' 金币';
+        const style = screen === 'area' && selected === id ? 'lock chosen' : 'lock';
         pins.push(
             button(
                 'area',
                 lock,
-                'lock',
-                `data-marker="${x},${z}" data-index="${area}" title="${label}" aria-label="${label}"`,
+                style,
+                `data-marker="${x},${z}" data-index="${id}" title="${title}" aria-label="${title}"`,
             ),
         );
     }
-    if (active()) {
+
+    if (active() || screen === 'plan') {
         for (const index of farm.positions) {
             if (!farm.available(game, index)) {
                 continue;
             }
             const cell = here().cells[index];
+            if (cell && screen === 'plan') {
+                continue;
+            }
             const ready = cell?.due <= Date.now();
             const title = cell ? (items.objects[cell.type] || items.crops[cell.type])[0] : '空地';
             let style = cell ? 'built' : 'space';
             if (ready) {
                 style = 'ready';
             }
-            if (index === selected || index === destination) {
+            if (screen !== 'area' && (index === selected || index === destination)) {
                 style += ' chosen';
             }
             const [x, z] = farmPoint(index);
@@ -459,7 +542,8 @@ function markers() {
             );
         }
     }
-    element('markers').innerHTML = pins.join('');
+    element('markers').classList.toggle('placing', ['plan', 'moving', 'choices'].includes(screen));
+    element('pins').innerHTML = pins.join('');
 }
 function paint() {
     const island = here();
@@ -488,9 +572,19 @@ function render() {
         `<b title="${game.xp} 经验">Lv.${game.level}</b>` +
         button('prices', money(game.coins), '', 'title="金币和物价"');
     const remaining = active() ? `<div class="pill"><b id="timer">${timer()}</b></div>` : '';
-    element('head').innerHTML = `<div class="pill">${actions}</div>` + remaining;
+    const zoomControls =
+        '<div class="pill zoom">' +
+        button('minus', '−', '', 'aria-label="缩小"') +
+        button('center', '全岛', '') +
+        button('focus', '近景', '') +
+        button('plus', '+', '', 'aria-label="放大"') +
+        '</div>';
+    element('head').innerHTML = `<div class="pill">${actions}</div>${zoomControls}` + remaining;
     element('sceneName').innerHTML = `<small>麦穗湾</small><strong>${farm.names[game.current]}</strong>`;
+    previewItem = null;
+    element('tools').innerHTML = toolBar();
     panel.innerHTML = content();
+    preview.mount(panel.querySelector('.modelCard'), previewItem);
     panel.scrollTop = 0;
     markers();
     paint();
@@ -541,6 +635,11 @@ function closeMap() {
     scene.sync();
 }
 function selectCell(index) {
+    if (screen === 'plan' && !here().cells[index]) {
+        selected = index;
+        return;
+    }
+    category = 'all';
     if (screen === 'moving') {
         if (!here().cells[index]) {
             destination = index;
@@ -553,10 +652,38 @@ function selectCell(index) {
     destination = null;
     screen = here().cells[index] ? 'detail' : 'choices';
 }
+function plantingDraft() {
+    if (screen === 'plan' && selected !== null) {
+        return {index: selected, ...choice, island: game.current};
+    }
+    return null;
+}
 function handleButton(target) {
     const {op, type, reward} = target.dataset;
     const index = Number(target.dataset.index);
     switch (op) {
+        case 'sow':
+        case 'build':
+            if (cameraState.scale === 1) {
+                scene.focus();
+            }
+            category = op;
+            screen = 'choices';
+            selected = null;
+            break;
+        case 'expand':
+            scene.zoom(0);
+            screen = 'expand';
+            selected = null;
+            break;
+        case 'plus':
+            return scene.zoom(1.4);
+        case 'minus':
+            return scene.zoom(1 / 1.4);
+        case 'center':
+            return scene.zoom(0);
+        case 'focus':
+            return scene.focus();
         case 'rates':
             priceTab = target.dataset.rate;
             screen = 'prices';
@@ -605,11 +732,13 @@ function handleButton(target) {
             screen = 'moving';
             break;
         case 'start':
-            return send('start', {autoGrade: element('grade').checked});
+            return send('start', {autoGrade: element('grade').checked, draft: plannedCell});
+        case 'exam':
+            plannedCell = plantingDraft();
+            screen = 'exam';
+            break;
         case 'original':
             return send('original', {index});
-        case 'generate':
-            return send('design');
         case 'place':
             return send('place', {index: selected, ...choice});
         case 'light':
@@ -620,6 +749,7 @@ function handleButton(target) {
         case 'move':
             return send('move', {from: selected, index: destination});
         case 'enter':
+            return send('enter', {draft: plantingDraft()});
         case 'refresh':
         case 'leave':
         case 'correct':
@@ -642,6 +772,9 @@ document.addEventListener('click', (event) => {
 });
 document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && game) {
+        if (element('showcase').open) {
+            return;
+        }
         closeMap();
         screen = 'home';
         render();
@@ -651,9 +784,32 @@ window.addEventListener('message', (event) => {
     if (event.source !== window.parent || event.data?.wheatbay !== 'islands') {
         return;
     }
+    if (game && (game.current !== event.data.current || game.until !== event.data.until)) {
+        cameraState.scale = homeScale;
+        cameraState.horizontal = 0;
+        cameraState.vertical = 0;
+    }
+    const keepPlan =
+        game?.generating &&
+        !event.data.generating &&
+        game.current === event.data.current &&
+        ['choices', 'plan', 'expand', 'area', 'prices', 'inventory', 'item'].includes(screen);
     game = event.data;
-    screen = 'home';
-    selected = destination = choice = null;
+    if (!keepPlan) {
+        screen = 'home';
+        selected = destination = choice = null;
+    }
+    if (
+        game.draft &&
+        active() &&
+        game.draft.island === game.current &&
+        farm.available(game, game.draft.index) &&
+        !here().cells[game.draft.index]
+    ) {
+        screen = 'plan';
+        choice = {type: game.draft.type, reward: game.draft.reward};
+        selected = game.draft.index;
+    }
     if (game.message) {
         notify(game.message);
     }
@@ -683,7 +839,7 @@ function pulse() {
             send('refresh');
             return;
         }
-        if (active()) {
+        if (active() && !element('showcase').open) {
             render();
         } else if (daylight() !== sky) {
             paint();

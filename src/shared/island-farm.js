@@ -7,7 +7,7 @@
     }
 })(globalThis, (items) => {
     const correctionPay = 6;
-    // 首列是开岛价，后三列分别购买第二、第三、第四块地。
+    // 首列是开岛价，后三列分别为普通地、沿岸地和角地。
     const landPrices = [
         [0, 120, 300, 600],
         [240, 180, 450, 900],
@@ -28,14 +28,61 @@
         }
         return 4;
     }
-    const positions = Array.from({length: 48}, (_, index) => index);
-    function region(index) {
-        const east = index % 8 >= 4;
-        return index < 24 ? (east ? 3 : 1) : east ? 2 : 0;
-    }
+    const side = 32;
+    const positions = Array.from({length: side * side}, (_, index) => index);
+    const regions = new Array(positions.length).fill(-1);
+    // 先排北边四块，再顺时针旋转三次。每条边只占一个角，四边接缝没有重叠。
+    const parcels = Array.from({length: 16}, (_, id) => {
+        const segment = id % 4;
+        const edge = Math.floor(id / 4);
+        let left = segment * 6;
+        let top = 0;
+        let width = 6;
+        let height = 8;
+        for (let turn = 0; turn < edge; turn++) {
+            [left, top, width, height] = [side - top - height, left, height, width];
+        }
+        for (let y = top; y < top + height; y++) {
+            for (let x = left; x < left + width; x++) {
+                regions[y * side + x] = id;
+            }
+        }
+        const tier = [3, 2, 1, 1][segment];
+        const label = ['北岸', '东岸', '南岸', '西岸'][edge] + ' ' + (segment + 1);
+        return {
+            id,
+            left,
+            top,
+            width,
+            height,
+            tier,
+            label,
+            x: left + width / 2 - side / 2,
+            z: top + height / 2 - side / 2,
+        };
+    });
+    const region = (index) => regions[index];
     function newIsland() {
-        return {areas: 1, cells: {26: {type: 'house'}, 24: {type: 'pine'}, 43: {type: 'tree'}}};
+        return {owned: [], cells: {461: {type: 'pine'}, 496: {type: 'house'}, 562: {type: 'tree'}}};
     }
+    // 旧岛的 8 × 6 区域居中平移，已购的三档土地各换一块同价地，保留作物时间和原址记录。
+    function migrate(game) {
+        if (game.islands[0].owned) {
+            return;
+        }
+        const offset = (index) => (Math.floor(index / 8) + 13) * side + 12 + (index % 8);
+        for (const island of game.islands) {
+            island.cells = Object.fromEntries(
+                Object.entries(island.cells).map(([index, cell]) => [offset(Number(index)), cell]),
+            );
+            island.owned = [2, 1, 0].slice(0, island.areas - 1);
+            delete island.areas;
+        }
+        for (const record of game.storage) {
+            record.from = offset(record.from);
+        }
+    }
+
     function create(now) {
         return {
             since: now,
@@ -63,20 +110,36 @@
     const playing = (game, now) => game.until > now;
     const current = (game) => game.islands[game.current];
     function available(game, index) {
-        return Number.isInteger(index) && index >= 0 && index < 48 && region(index) < current(game).areas;
-    }
-    function expand(game, area) {
-        const island = current(game);
-        if (area !== island.areas || area >= 4) {
-            return '请按顺序解锁土地';
+        if (!Number.isInteger(index) || index < 0 || index >= positions.length) {
+            return false;
         }
-        const price = landPrices[game.current][area];
+        const id = region(index);
+        return id === -1 || current(game).owned.includes(id);
+    }
+    function parcelPrice(game, id) {
+        return landPrices[game.current][parcels[id].tier];
+    }
+    function connected(game, id) {
+        // 每个角地只和外圈相邻，需要先打通任一侧。
+        return (
+            id % 4 !== 0 || current(game).owned.includes(id + 1) || current(game).owned.includes((id + 15) % 16)
+        );
+    }
+    function expand(game, id) {
+        if (!Number.isInteger(id) || !parcels[id] || current(game).owned.includes(id)) {
+            return '地块不可重复购买';
+        }
+        if (!connected(game, id)) {
+            return '请先解锁相邻地块';
+        }
+        const price = parcelPrice(game, id);
         if (game.coins < price) {
             return '金币不足';
         }
         game.coins -= price;
-        island.areas++;
+        current(game).owned.push(id);
     }
+
     function buyIsland(game, index) {
         if (index !== game.islands.length || game.qualified !== index || !(game.level >= islandLevels[index])) {
             return '先通过对应的开岛挑战';
@@ -141,8 +204,8 @@
             if (cell.type !== 'glass') {
                 return false;
             }
-            const dx = Math.abs((Number(key) % 8) - (index % 8));
-            const dz = Math.abs(Math.floor(Number(key) / 8) - Math.floor(index / 8));
+            const dx = Math.abs((Number(key) % side) - (index % side));
+            const dz = Math.abs(Math.floor(Number(key) / side) - Math.floor(index / side));
             return dx <= 1 && dz <= 1;
         });
     }
@@ -153,7 +216,7 @@
         }
         const item = game.collection.find((entry) => entry.date === reward);
         if (reward) {
-            const match = {seed: 'wheat', shed: 'glass', hen: 'coop'}[item?.kind];
+            const match = items.placement[item?.kind];
             if (!match || match !== type || item.placed) {
                 return '此处无法使用该物品';
             }
@@ -287,6 +350,11 @@
         create,
         newIsland,
         region,
+        migrate,
+        parcels,
+        parcelPrice,
+        connected,
+        side,
         landPrices,
         positions,
         available,

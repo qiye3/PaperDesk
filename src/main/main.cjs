@@ -193,12 +193,16 @@ if(lock)app.whenReady().then(async()=>{
  });
  handle('pd:design-island-item', async request => {
   if (islandJob) {
-   throw Error('物品正在生成');
+   return islandJob.result;
   }
   const controller = new AbortController();
   islandJob = controller;
   try {
-   return await require('./island-item.cjs').generate(service.get(), request, controller.signal);
+   const folder = path.join(dir, 'island-items');
+   const isolated = app.getPath('userData') !== path.join(app.getPath('appData'), 'paperdesk');
+   controller.result = require('./island-item.cjs').daily(service.get(), request, controller.signal, folder,
+    isolated ? {root: ''} : {});
+   return await controller.result;
   } finally {
    islandJob = null;
   }
