@@ -37,7 +37,7 @@ function simulation(now = Date.now()) {
         hud() {}, paintAll() {}, openPanel() {}, notify() {},
     });
     const run = code => vm.runInContext(code, context);
-    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'granary.js', 'bakery.js', 'shore.js', 'skiff.js', 'ride.js', 'pickup.js', 'sowing.js', 'aftercrop.js', 'garden.js', 'terrace.js', 'terrace-move.js', 'flights.js', 'island-clock.js', 'post.js']) {
+    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'granary.js', 'bakery.js', 'shore.js', 'nursery.js', 'skiff.js', 'ride.js', 'pickup.js', 'sowing.js', 'aftercrop.js', 'garden.js', 'terrace.js', 'terrace-move.js', 'flights.js', 'island-clock.js', 'post.js']) {
         run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
     }
     return {run, wait(minutes) {now += minutes * 60000;}};
@@ -1467,6 +1467,92 @@ test('麦船成交才有船旗，面粉入仓不算售出，换篷不动库存�
     assert.equal(run('skiffStripe()===skiffCloth[1].stripe && before===JSON.stringify([farm.coins,farm.stock])'),true);
     run('stitchFlag(1); dressSkiff(1)');
     assert.equal(run('farm.skiffFlags.length===4 && skiffStripe()===skiffCloth[0].stripe'),true);
+});
+
+test('灯塔花圃把花种和工程分开计价，离线后可留种，二十格花箱不接入农田水网', () => {
+    const {run,wait} = simulation(new Date(2026,11,12,20,10).getTime());
+    run('farm.beds=emptyBeds(); const t=farmNow(); const plan=nurseryPattern(0,{}); const before=JSON.stringify(farm)');
+    assert.equal(run('gardenQuote(plan,false,true).due'),104);
+    assert.equal(run('flowerForecast(plan).plants.join()'),'288,289');
+    assert.equal(run('flowerForecast(plan).next.join()'),'0');
+    assert.equal(run('flowerCost(plan)'),16);
+    assert.equal(run('gardenQuote(plan,false)'),null);
+    assert.equal(run('!isFlower(288) && JSON.stringify(farm)===before'),true);
+    assert.equal(run('buildGarden(plan,false,true)'),true);
+    assert.equal(run('farm.deck && farm.coins===4 && !canUse(288) && item(288).at===t && due(item(289))===t+120*MIN'),true);
+    assert.equal(run('gardenQuote({288:potSpec("p5",1)},false,true)'),null);
+    assert.equal(run('deckCompost(288,t)'),true);
+    assert.equal(run('deckCompost(288,t)'),false);
+    assert.equal(run('farm.fert===1 && !gather(288)'),true);
+    wait(119);
+    assert.equal(run('gather(288)'),false);
+    wait(24*60);
+    run('farm=JSON.parse(JSON.stringify(farm))');
+    assert.equal(run('deckCompost(289,farmNow())'),false);
+    assert.equal(run('gather(288) && !gather(288) && gather(289)'),true);
+    assert.equal(run('farm.stock[3]===3 && !farm.nectar && farm.blossoms.join()==="0" && !item(288)'),true);
+    run('farm.timber=1; const repeat=nurseryPattern(-1,{})');
+    assert.equal(run('gardenQuote(repeat,true,true).due'),16);
+    assert.equal(run('buildGarden(repeat,true,true)'),false);
+    assert.equal(run('farm.timber===1 && !farm.deckDraft'),true);
+    assert.equal(run('buildGarden({288:potSpec("f0",1)},false,true)'),true);
+    assert.equal(run('item(288).bloom===0 && !item(288).crop && !gather(288) && farm.coins===4'),true);
+});
+
+test('灯塔花箱只在横竖相邻两盆齐开后留花种，先收早花也能继续种植', () => {
+    const {run,wait} = simulation();
+    run('farm.deck=true; farm.coins=200; const v=potSpec("p3",2); const s=potSpec("p5",1); farm.cells[256]={b:5,turn:0,style:2,at:54678}');
+    run('const bush=JSON.stringify(item(256)); buildGarden({256:v,257:s,274:v},false,true)');
+    wait(120);
+    assert.equal(run('gather(256) && JSON.stringify(item(256))===bush && !farm.blossoms'),true);
+    assert.equal(run('gather(274) && !farm.blossoms'),true);
+    assert.equal(run('buildGarden({256:v},false,true)'),true);
+    wait(360);
+    assert.equal(run('gather(257) && farm.blossoms.join()==="1"'),true);
+    assert.equal(run('gather(256) && farm.stock[3]===3 && farm.stock[5]===1'),true);
+    assert.equal(run('!canDecorate(258,potSpec("f0",2),true) && canDecorate(258,potSpec("f1",2),true)'),true);
+});
+
+test('灯塔蜂箱只覆盖花台，跨日合酿不重复，小车批收后撤销能恢复齐开的花和原花蜜', () => {
+    const {run,wait}=simulation();
+    run('farm.beds=emptyBeds(); farm.coins=300; farm.timber=1; const draft=nurseryPattern(1,{}); const info=flowerForecast(draft)');
+    assert.equal(run('info.plants.length===5 && info.nectar===5 && info.next.length===3'),true);
+    assert.equal(run('gardenQuote(draft,true,true).due'),202);
+    assert.equal(run('buildGarden(draft,true,true) && !farm.timber && farm.coins===98'),true);
+    assert.equal(run('flowersInReach(274).length===5 && flowersInReach(122).every(n=>!onDeck(n))'),true);
+    wait(480);
+    assert.equal(run('beeRoutes().some(bee=>bee.x>8 && bee.endX>8)'),true);
+    run('farm.nectar=4; const load=()=>cartPlan(cartSources(farmNow()),new Set(["flowers"])); const batch=load()');
+    assert.equal(run('batch.drops===5 && batch.amounts[7]===1 && batch.amounts[3]===2 && batch.amounts[5]===3'),true);
+    assert.equal(run('unloadCart(batch,farmNow()) && !unloadCart(batch,farmNow())'),true);
+    assert.equal(run('farm.stock[7]===1 && farm.nectar===4 && farm.blossoms.slice().sort().join()==="0,1,2"'),true);
+    run('farm=JSON.parse(undo.pop())');
+    assert.equal(run('!farm.blossoms && farm.stock[7]===0 && farm.nectar===4 && load().drops===5'),true);
+});
+
+test('花圃收成进入真实配货计划，单收和花台留种同步，搬迁、施工和清理均不覆盖花苗', () => {
+    const {run,wait}=simulation();
+    run('farm.beds=emptyBeds(); farm.deck=true; farm.cells={}; const v=potSpec("p3",1); buildGarden({256:v,257:v},false,true)');
+    assert.equal(run('!canDecorate(256,{b:4,style:1,turn:0},true) && !canDecorate(259,{b:5,plant:4,style:1,turn:0},true)'),true);
+    assert.equal(run('tool="remove"; !fieldAction(256)'),true);
+    assert.equal(run('tool="move"; moveFrom=256; !fieldAction(258) && !fieldAction(82)'),true);
+    run('const draft={day:today(farmNow()),keys:["v2"]}; const bill=()=>packingQuote(draft,farmNow()); const pickup=()=>pickupPlan(bill(),farmNow())');
+    assert.equal(run('pickup().finish===farmNow()+120*MIN && pickup().stops.every(s=>s.name==="灯塔花圃")'),true);
+    wait(120);
+    run('draft.day=today(farmNow()); const current=bill(),route=pickup()');
+    assert.equal(run('runPickup(draft,current,route,"take",farmNow()) && !runPickup(draft,current,route,"take",farmNow())'),true);
+    assert.equal(run('bill().ready && farm.stock[3]===2 && farm.blossoms.join()==="0"'),true);
+    assert.equal(run('dispatchPacking(draft,bill(),farmNow()) && !farm.stock[3]'),true);
+});
+
+test('灯塔花圃的草图和练习回程只保存种植安排和位置，建材箱不能抵种子钱', () => {
+    const {run}=simulation();
+    run('farm.deck=true;farm.timber=1;const draft=drawStroke({},[256,257,258],"p5",2,0,true);storeGarden(draft,true)');
+    assert.equal(run('gardenQuote(restoreGarden(true).draft,true,true).discount'),0);
+    assert.equal(run('!buildGarden(draft,true,true) && farm.coins===108 && farm.timber===1'),true);
+    run('const out=[]; window.parent.postMessage=m=>out.push(m); selected=256; goStudy("calc","flower")');
+    assert.equal(run('JSON.stringify(JSON.parse(out[0].save).visit)'), '{"place":"flower","kind":"calc","plot":256}');
+    assert.equal(run('out[1].wheatbay==="calc" && !item(256)'),true);
 });
 
 test('农时唤醒按最近的发芽、成熟、工位、鸡舍和整分安排，未浇水不计时', () => {

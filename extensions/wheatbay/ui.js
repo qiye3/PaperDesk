@@ -285,7 +285,7 @@ function projectPanel() {
 }
 
 function calendarPanel(t) {
-    return `<div class="banner">${dayText(t)}　${clockText(t)}　·　本地时间</div>${line('待浇水', fields.filter((n) => item(n)?.crop && item(n).at == null).length + ' 格', btn('waterall', '浇水'))}${line('待采收', fields.filter((n) => finished(item(n))).length + ' 格', btn('harvestall', '采收'))}<h3>接下来</h3>${fields
+    return `<div class="banner">${dayText(t)}　${clockText(t)}　·　本地时间</div>${line('待浇水', fields.filter((n) => item(n)?.crop && item(n).at == null).length + ' 格', btn('waterall', '浇水'))}${line('待采收', producingPlots().filter((n) => finished(item(n))).length + ' 格', btn('harvestall', '采收'))}<h3>接下来</h3>${producingPlots()
         .filter((n) => due(item(n)) < Infinity && !finished(item(n)))
         .sort((a, b) => due(item(a)) - due(item(b)))
         .slice(0, 5)
@@ -373,6 +373,7 @@ function openPanel(which) {
 }
 function closePanel() {
     benchTraining = null;
+    flowerTraining = null;
     ledger = '';
     $('#side').hidden = true;
     $('#side').replaceChildren();
@@ -391,7 +392,7 @@ function hivePanel() {
         line(ico(7) + '蜂蜜 × ' + farm.stock[7], '全岛蜂箱合酿', btn('gear', '做香草蜜')) +
         btn('study', '算算能酿几罐', 'positive') +
         ' ' +
-        btn('seed', '种花')
+        btn(onDeck(selected) ? 'flower/open' : 'seed', '种花')
     );
 }
 

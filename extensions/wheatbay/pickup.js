@@ -1,14 +1,14 @@
 // 每块田、果树、鸡舍只列本轮产出。这里只看真实的开工时间，不假定玩家会回来续种或补料。
 function pickupSources(now) {
     const rows = [];
-    for (const plot of fields) {
+    for (const plot of producingPlots()) {
         const c = item(plot);
         if (!c?.crop && c?.b !== 2) {
             continue;
         }
         const at = due(c);
         const owner = bedAt(plot);
-        const name = c.b === 2 ? '果园' : owner < 0 ? '田地' : bedFlags[owner].name;
+        const name = onDeck(plot) ? '灯塔花圃' : c.b === 2 ? '果园' : owner < 0 ? '田地' : bedFlags[owner].name;
         rows.push({...cropYield(plot), name, plot, at: Number.isFinite(at) ? at : null});
     }
     const flock = nest(now);

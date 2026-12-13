@@ -5,14 +5,14 @@ function gardenName(id) {
     if (id === 'walk') {
         return '花廊一角';
     }
-    return id === 'erase' ? '还原' : structures[id][0];
+    return id === 'erase' ? '还原' : nurseryLabel(id) || structures[id][0];
 }
 
 function gardenCost(id) {
     if (id === 'walk') {
         return walkPrice;
     }
-    return id === 'erase' ? 0 : structures[id][1];
+    return id === 'erase' || potSpec(id, 0) ? 0 : structures[id][1];
 }
 
 function gardenIcon(b, style) {
@@ -65,7 +65,7 @@ function gardenBrush(brush) {
 }
 
 function gardenBudget(quote) {
-    if (quote.price < 40) {
+    if (quote.price - flowerCost(garden.draft) < 40) {
         return '';
     }
     if (farm.timber) {
@@ -100,15 +100,16 @@ function gardenHud() {
     const gridLabel = garden.deck ? '平面图' : '田垄图';
     const plan = supports3D ? btn('garden/view', flat ? '回到岛上' : gridLabel) : '';
     const shelf = garden.deck ? gardenShelf.filter((b) => b !== 2) : gardenShelf;
+    const description = garden.nursery ? nurseryHint(draft) :
+        `${brush === 'erase' || brush === 2 ? '' : palette}<b>${hint}</b>${rotate ? btn('garden/turn', '旋转 ' + arrow) : ''}`;
     const picker = `<div class="garden-options chip">
-        ${brush === 'erase' || brush === 2 ? '' : palette}
-        <b>${hint}</b>${rotate ? btn('garden/turn', '旋转 ' + arrow) : ''}
+        ${description}
         <i></i>${btn('garden/back', '<span aria-label="撤销" title="撤销">↶</span>', 'step', !garden.past.length)}
         ${btn('garden/forward', '<span aria-label="重做" title="重做">↷</span>', 'step', !garden.future.length)}
     </div>`;
     const focus = document.activeElement?.dataset.op;
     $('#design').innerHTML = `<div class="garden-top">
-        <div class="chip"><b>${garden.deck ? '灯塔花台' : '庭院布置'}</b>${plan}${btn('garden/compare', compare ? '看草图' : '看原貌', '', !quote.count)}</div>
+        <div class="chip"><b>${garden.nursery ? '灯塔花圃' : garden.deck ? '灯塔花台' : '庭院布置'}</b>${plan}${btn('garden/compare', compare ? '看草图' : '看原貌', '', !quote.count)}</div>
         <div class="chip">${money(farm.coins)}${btn('garden/save', '存图退出', '', !changed && !saved)}
             ${btn('garden/finish', label, 'positive', compare || !changed || balance < 0)}
             <button data-op="garden/cancel" aria-label="取消修改" title="取消修改">×</button></div>
@@ -118,19 +119,21 @@ function gardenHud() {
         <div class="garden-subrow">${compare ? btn('garden/compare', '原貌 · 返回草图', 'positive') : picker}
             ${budget ? '<div class="garden-extra chip">' + budget + '</div>' : ''}
         </div>
-        <div class="garden-shelf chip">${shelf.map(gardenBrush).join('')}</div>
+        <div class="garden-shelf chip">${garden.nursery ? nurseryTools() : shelf.map(gardenBrush).join('')}</div>
     </div>`;
     if (focus?.startsWith('garden/')) {
         $(`#design [data-op="${focus}"]`)?.focus({preventScroll: true});
     }
 }
 
-function openGarden(deck = false) {
+function openGarden(deck = false, flowers = false) {
     select('hand');
     const {draft, blocked} = restoreGarden(deck);
     const preview = deck && !farm.deck && !farm.deckDraft;
+    const nursery = deck && (flowers || Object.values(draft).some(floralSpec));
     garden = {
-        deck, draft: preview ? deckPattern(0) : draft, brush: 'walk', style: preview ? 1 : 2, turn: 0,
+        deck, nursery, draft: preview ? (nursery ? nurseryPattern(0, {}) : deckPattern(0)) : draft,
+        brush: nursery ? 'p3' : 'walk', style: preview ? 1 : 2, turn: 0,
         compare: false, useBox: false, past: [], future: [],
     };
     if (deck || deckFocus) {
@@ -190,7 +193,7 @@ function replaceSketch(next) {
     }
     garden.future = [];
     garden.draft = next;
-    if (gardenQuote(next, false, garden.deck).price < 40) {
+    if (gardenQuote(next, false, garden.deck).price - flowerCost(next) < 40) {
         garden.useBox = false;
     }
     updateGarden();
@@ -208,6 +211,10 @@ function gardenAction(op) {
     const deck = garden.deck;
     if (deck && (action === 'move' || $('#deck-transfer').open)) {
         transferAction(action, value);
+        return;
+    }
+    if (deck && !garden.compare && ['flowers', 'furniture', 'layout', 'repeat'].includes(action)) {
+        nurseryAction(action, value);
         return;
     }
     if (action === 'pattern' && deck && !garden.compare) {
@@ -244,7 +251,7 @@ function gardenAction(op) {
     const compared = garden.compare;
     garden.compare = action === 'compare' && !compared;
     if (action === 'brush') {
-        garden.brush = ['walk', 'erase'].includes(value) ? value : Number(value);
+        garden.brush = ['walk', 'erase'].includes(value) || potSpec(value, 1) ? value : Number(value);
     } else if (action === 'style') {
         garden.style = Number(value);
     } else if (action === 'box') {
@@ -258,7 +265,7 @@ function gardenAction(op) {
         if (from.length) {
             to.push(garden.draft);
             garden.draft = from.pop();
-            if (gardenQuote(garden.draft, false, deck).price < 40) {
+            if (gardenQuote(garden.draft, false, deck).price - flowerCost(garden.draft) < 40) {
                 garden.useBox = false;
             }
         }

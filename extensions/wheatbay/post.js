@@ -56,7 +56,7 @@ function collectPost(stamp, reopen = true) {
     save();
     paintAll();
     if (reopen) {
-        const onBench = ledger === 'cell' && item(selected)?.b === benchId;
+        const onBench = ledger === 'cell' && (item(selected)?.b === benchId || (onDeck(selected) && isFlower(selected)));
         const stay = onBench || ['coop', 'bed', 'orders', 'dock', 'build', 'ride'].includes(ledger);
         openPanel(stay ? ledger : 'book');
     }
@@ -123,7 +123,7 @@ function goStudy(kind, place = ledger) {
     } else if (place === 'dock') {
         visit.day = manifestDay;
         visit.tier = manifestTab;
-    } else if (place === 'cell') {
+    } else if (place === 'cell' || place === 'flower') {
         visit.plot = selected;
     }
     sendToDesk('save', JSON.stringify({...farm, visit}));
@@ -163,6 +163,11 @@ function returnToFarm(visit) {
         openGarden(true);
     } else if (place === 'beacon' && farm.deck) {
         visitDeck(true);
+    } else if (place === 'flower' && farm.deck && onDeck(plot) && isFlower(plot)) {
+        visitDeck(true);
+        selected = plot;
+        flowerTraining = kind;
+        openPanel('cell');
     } else if (place === 'cell' && (fields.includes(plot) || (farm.deck && onDeck(plot))) && item(plot)?.b === benchId) {
         if (onDeck(plot)) {
             visitDeck(true);

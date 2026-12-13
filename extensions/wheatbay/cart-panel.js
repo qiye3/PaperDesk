@@ -5,7 +5,7 @@ let cartPractice = [];
 let cartState = '';
 
 function cartButton(now, extra = '') {
-    const crops = fields.some((n) => due(item(n)) <= now);
+    const crops = producingPlots().some((n) => due(item(n)) <= now);
     const other = nest(now)?.ready || farm.jobs.some((job) => job.done <= now);
     if (!crops && !other) {
         return extra ? '<div class="cart-shortcut">' + extra + '</div>' : '';

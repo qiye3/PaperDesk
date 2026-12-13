@@ -1,7 +1,7 @@
 // 昼夜两套访客共用已经种下的花。采蜜只读实际田块，不读庭院草图。
 function beeRoutes() {
     const routes = [];
-    for (const n of fields) {
+    for (const n of producingPlots()) {
         if (item(n)?.b !== 1 || routes.length === 8) {
             continue;
         }
@@ -83,7 +83,7 @@ function fireflySpots() {
         }
         if (c.b === benchId) {
             benches.push(n);
-        } else if (c.b === 5 || (c.crop && (c.id === 3 || c.id === 5) && growth(c) >= 0.625)) {
+        } else if ((c.b === 5 && !c.crop) || (c.crop && (c.id === 3 || c.id === 5) && growth(c) >= 0.625)) {
             flowers.push(n);
         }
     }

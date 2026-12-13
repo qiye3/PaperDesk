@@ -32,10 +32,10 @@ function deckActionAllowed(n) {
         return true;
     }
     if (tool === 'remove') {
-        return !!item(n);
+        return !!item(n) && !item(n).crop;
     }
     if (tool === 'move') {
-        return !item(n) && deckTool(item(moveFrom)?.b);
+        return !item(n) && !item(moveFrom)?.crop && (deckTool(item(moveFrom)?.b) || item(moveFrom)?.b === 1);
     }
     const id = Number(tool.slice(1));
     return tool.startsWith('b') && !item(n) && deckTool(id) && structures[id][1] <= farm.coins;

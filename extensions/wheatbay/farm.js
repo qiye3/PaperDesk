@@ -337,7 +337,8 @@ function isFlower(plot) {
 }
 
 function flowersInReach(hive) {
-    return fields.filter((plot) => range(plot, hive) <= 2 && isFlower(plot));
+    const area = onDeck(hive) ? deckTiles : fields;
+    return area.filter((plot) => range(plot, hive) <= 2 && isFlower(plot));
 }
 
 // 每个田块独立结算一次，覆盖重叠和施肥增产均不重复产蜜。
@@ -346,7 +347,7 @@ function cropYield(n) {
     if (c.b === 2) {
         return {id: 13, amount: 2, nectar: 0};
     }
-    const nectar = isFlower(n) && by(n, 1) ? 1 : 0;
+    const nectar = isFlower(n) && (onDeck(n) ? deckPollinated(n) : by(n, 1)) ? 1 : 0;
     return {id: c.id, amount: 1 + Number(c.rich || 0), nectar};
 }
 
@@ -371,6 +372,10 @@ function gatherAt(n, now) {
         farm.nectar = 0;
     }
     farm.history[n] = c.id;
+    if (onDeck(n)) {
+        harvestFlowers(n, c, now);
+        return true;
+    }
     if (c.id === 2 && (c.round || 0) < 2) {
         farm.cells[n] = {
             crop: true,
@@ -419,7 +424,7 @@ function allowed(n) {
         return c != null;
     }
     if (tool === 'move') {
-        return !c && item(moveFrom)?.b != null;
+        return !c && item(moveFrom)?.b != null && !item(moveFrom).crop;
     }
     if (tool.startsWith('s')) {
         return !c && farm.coins >= seedPrice[+tool.slice(1)];

@@ -6,6 +6,13 @@ let supports3D = true;
 function tileLabel(index, network) {
     const cell = gardenCell(index);
     if (onDeck(index)) {
+        if (cell?.crop || cell?.plant != null) {
+            const eta = cell.crop ? finished(cell) ? '可采' : timeText(due(cell) - farmNow()) : '待种';
+            return cropNames[deckFlower(cell)] + ' · ' + eta;
+        }
+        if (cell?.bloom != null) {
+            return flowerVarieties[cell.bloom].name;
+        }
         return cell ? structures[cell.b][0] : '空台';
     }
     if (!canUse(index)) {
@@ -34,6 +41,9 @@ function planTile(index, network) {
     let symbol = '';
     if (!canUse(index) && !onDeck(index)) {
         classes.push('uncleared');
+    } else if (cell?.plant != null || cell?.bloom != null || (onDeck(index) && cell?.b === 1)) {
+        symbol = cell.bloom != null ? bloomIcon(cell.bloom) : cell.plant ? ico(cell.plant) : flowerBrushIcon(1);
+        classes.push('built');
     } else if (cell?.crop) {
         symbol = ico(cell.id);
         classes.push(cell.at == null ? 'dry' : 'growing');

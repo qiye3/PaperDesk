@@ -7,14 +7,16 @@ function cartSources(now) {
         }
         return groups.get(key);
     }
-    for (const n of fields) {
+    for (const n of producingPlots()) {
         const c = item(n);
         if (due(c) > now) {
             continue;
         }
         const owner = bedAt(n);
         let row;
-        if (c.b === 2) {
+        if (onDeck(n)) {
+            row = source('flowers', '灯塔花圃');
+        } else if (c.b === 2) {
             row = source('orchard', '果园');
         } else if (owner < 0) {
             row = source('field', farm.beds.some((bed) => bed.plots.length) ? '其他田地' : '田地');
@@ -39,7 +41,7 @@ function cartSources(now) {
             row.amounts[id] = (row.amounts[id] || 0) + 1;
         }
     }
-    const order = [...bedFlags.map((_, i) => 'bed' + i), 'field', 'orchard', 'coop', 'mill'];
+    const order = [...bedFlags.map((_, i) => 'bed' + i), 'field', 'flowers', 'orchard', 'coop', 'mill'];
     return [...groups.values()].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
 }
 

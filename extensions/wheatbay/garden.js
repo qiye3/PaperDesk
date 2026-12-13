@@ -21,6 +21,10 @@ function gardenCell(n) {
 }
 
 function gardenPlacement(n, brush, style, turn) {
+    const pot = potSpec(brush, style);
+    if (pot) {
+        return {[n]: pot};
+    }
     const plan = {};
     const put = (plot, b) => {
         const rotate = [4, archId, benchId, 7].includes(b);
@@ -40,16 +44,23 @@ function gardenPlacement(n, brush, style, turn) {
 }
 
 function sameDecoration(a, b) {
-    return a?.b === b?.b && a?.style === b?.style && (a?.turn || 0) === (b?.turn || 0);
+    return a?.b === b?.b && a?.style === b?.style && (a?.turn || 0) === (b?.turn || 0) &&
+        a?.plant === b?.plant && a?.bloom === b?.bloom;
 }
 
 function canDecorate(n, spec, deck = false) {
-    const valid = deck ? onDeck(n) && deckTool(spec?.b) : canUse(n) && gardenTools.includes(spec?.b);
+    const valid = deck ? onDeck(n) && (deckTool(spec?.b) || spec?.b === 1) : canUse(n) && gardenTools.includes(spec?.b);
     if (!valid || !gardenColors[spec.style] ||
         !Number.isInteger(spec.style) || !Number.isInteger(spec.turn) || spec.turn < 0 || spec.turn > 3) {
         return false;
     }
     const cell = item(n);
+    if (cell?.crop || spec.crop) {
+        return false;
+    }
+    if (floralSpec(spec)) {
+        return deck && validFlowerSpec(n, spec);
+    }
     if (spec.from != null) {
         const source = item(spec.from);
         return deck && !cell && movableDecoration(spec.from) && source.b === spec.b &&
@@ -76,7 +87,7 @@ function drawStroke(draft, plots, brush, style, turn, deck = Boolean(garden?.dec
         for (const [key, spec] of Object.entries(placement)) {
             if (!spec || sameDecoration(item(key), spec)) {
                 delete result[key];
-            } else if (draft[key]?.from != null && draft[key].b === spec.b) {
+            } else if (draft[key]?.from != null && draft[key].b === spec.b && !floralSpec(spec)) {
                 result[key] = {...draft[key], ...spec};
             } else {
                 result[key] = spec;
@@ -105,6 +116,7 @@ function gardenQuote(draft, useBox, deck = false) {
         }
     }
     const discount = useBox && price >= 40 && farm.timber > 0 ? 40 : 0;
+    price += flowerCost(draft);
     return {price, discount, due: price - discount, count: entries.length};
 }
 
@@ -158,7 +170,14 @@ function buildGarden(draft, useBox, deck = false) {
         if (spec.from != null) {
             delete farm.cells[spec.from];
         }
-        farm.cells[key] = {b, style, turn, at};
+        if (spec.plant != null) {
+            farm.cells[key] = makeFlower(spec, old, now);
+        } else {
+            farm.cells[key] = {b, style, turn, at};
+            if (spec.bloom != null) {
+                farm.cells[key].bloom = spec.bloom;
+            }
+        }
     }
     farm.coins -= quote.due;
     if (quote.discount) {

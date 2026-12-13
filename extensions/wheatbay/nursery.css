@@ -1,0 +1,113 @@
+.nursery-hint, .nursery-hint span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.nursery-hint svg {
+    height: 24px;
+    width: 23px;
+    margin-left: -4px;
+}
+#design .garden-shelf .nursery-locked svg, #design .garden-shelf button:disabled svg {
+    filter: saturate(.56);
+}
+#design .garden-shelf button:disabled {
+    opacity: .69;
+}
+#design .garden-shelf button:disabled small {
+    background: #dfdcc4;
+    color: #44564c;
+}
+#design .deck-patterns button[data-op="garden/flowers"] {
+    background: #ffedb8;
+    color: #645022;
+}
+#list .nursery-card {
+    display: block;
+    width: 100%;
+    border-radius: 12px;
+    margin: 4px 0 10px;
+}
+#side:has(.nursery-card) {
+    width: min(385px, 92vw);
+    bottom: 98px;
+    height: fit-content;
+    max-height: calc(100% - 186px);
+    padding: 0 16px 14px;
+}
+#list:has(.nursery-card) .line {
+    padding: 8px 0;
+    gap: 5px;
+}
+#list:has(.nursery-card) small {
+    margin-top: 2px;
+}
+.nursery-pair, .nursery-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+}
+.nursery-pair {
+    border-top: 1px solid #2e483b1c;
+    padding: 6px 0;
+}
+.nursery-pair span {
+    margin-left: auto;
+    color: #50675e;
+}
+.nursery-pair svg {
+    width: 25px;
+    height: 25px;
+}
+.nursery-actions {
+    margin-top: 7px;
+}
+.nursery-actions button:first-child {
+    flex: 1;
+}
+#list .nursery-actions .flower-study {
+    display: flex;
+    background: #e0efda;
+    padding-inline: 5px;
+    color: #2e5f49;
+    font-size: 13px;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .nursery-bee {
+        animation: inspect-flower 5s ease-in-out infinite;
+    }
+    @keyframes inspect-flower {
+        0%,100% {transform: translate(62px,42px) rotate(12deg)}
+        40% {transform: translate(130px,14px) rotate(-5deg)}
+        62% {transform: translate(173px,38px) rotate(8deg)}
+    }
+}
+@media (max-width: 800px) {
+    .nursery-hint, .nursery-hint span {
+        font-size: 12px;
+        gap: 4px;
+    }
+    .nursery-hint svg {
+        width: 20px;
+    }
+    #batch .cart-shortcut button[data-op^="flower/"] {
+        padding-inline: 7px;
+    }
+}
+@media (max-height: 675px) {
+    #side:has(.nursery-card) {
+        top: 76px;
+        max-height: calc(100% - 178px);
+    }
+    #side:has(.nursery-card) header {
+        padding: 4px 0;
+    }
+    #list .nursery-card {
+        margin: 0 0 4px;
+        height: min(23vh, 128px);
+    }
+    .nursery-pair {
+        padding: 4px 0;
+    }
+}

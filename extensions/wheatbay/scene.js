@@ -1015,13 +1015,32 @@ function model(view) {
 
     // 每片田只保存当前生长阶段的矩阵。换茬、浇水、施肥和成熟都会更新对应格子。
     const plotCache = new Map();
+    function flowerBox(x, z, c) {
+        box(x, .516, z, .87, .154, .87, cedar);
+        box(x, .581, z, .91, .054, .91, ivory);
+        if (c.crop || c.plant != null) {
+            // 图纸用盛放的样子试摆。真正开始生长的时间由建成动作写入。
+            const preview = c.crop ? c : {id: c.plant, at: farmNow() - MIN, time: MIN};
+            local(x, .179, z, 0, .842, () => grow(0, 0, 0, preview));
+        } else if (c.bloom != null) {
+            buildBlossom(c.bloom, x, z, {local, shape, pole, box, night});
+        } else {
+            gardenBush(x, z, gardenColors[c.style] || gardenColors[0]);
+        }
+    }
+
     function renderSoil(n) {
         const c = item(n);
-        if (!canUse(n) || (c && !c.crop && c.b !== 2)) {
+        const deck = onDeck(n);
+        if (deck ? c?.b !== 5 : !canUse(n) || (c && !c.crop && c.b !== 2)) {
             return;
         }
         const stage = c?.crop ? Math.floor(growth(c) * 8) : Number(finished(c));
-        const key = [c?.id, c?.b, c?.at, c?.time, c?.rich, stage].join('/');
+        if (deck && c.bloom === 1 && night) {
+            const [x, z] = coords(n);
+            glow(x, 1.18, z, .76);
+        }
+        const key = [c?.id, c?.b, c?.at, c?.time, c?.rich, c?.style, c?.bloom, stage].join('/');
         let entry = plotCache.get(n);
         if (entry?.key !== key) {
             const pending = groups;
@@ -1029,7 +1048,11 @@ function model(view) {
             tag = n;
             seed = 98343 + n * 7919;
             const [x, z] = coords(n);
-            drawSoil(n, x, z, c);
+            if (deck) {
+                flowerBox(x, z, c);
+            } else {
+                drawSoil(n, x, z, c);
+            }
             tag = -1;
             entry = {key, parts: groups};
             plotCache.set(n, entry);
@@ -1088,8 +1111,14 @@ function model(view) {
                 continue;
             }
             if (deck && c.b === 5) {
-                box(x, 0.477, z, 0.814, 0.12, 0.811, cedar);
-                box(x, 0.53, z, 0.845, 0.053, 0.84, ivory);
+                if (editing) {
+                    flowerBox(x, z, c);
+                    if (c.bloom === 1 && night) {
+                        glow(x, 1.18, z, .76);
+                    }
+                }
+                tag = -1;
+                continue;
             }
             if (!deck && !canUse(n)) {
                 for (let i = 0; i < 9; i++) {
@@ -1454,7 +1483,7 @@ function model(view) {
         for (const mesh of plotMeshes.values()) {
             mesh.visible = false;
         }
-        fields.forEach(renderSoil);
+        producingPlots().forEach(renderSoil);
         buildFieldFlags();
         buildCart();
         finish(fieldLayer);

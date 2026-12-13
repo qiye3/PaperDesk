@@ -15,6 +15,9 @@ function deckEntry() {
 }
 
 function deckPatternsHTML() {
+    if (garden.nursery) {
+        return nurseryPatternsHTML();
+    }
     const buttons = deckPatterns.map(({name}, i) => {
         const plan = deckPattern(i);
         const active = JSON.stringify(plan) === JSON.stringify(garden.draft);
@@ -24,12 +27,12 @@ function deckPatternsHTML() {
     const transfer = fields.some(movableDecoration) ?
         btn('garden/move', moved ? '搬家 ' + moved + ' 格' : '庭院搬家', moved ? 'positive' : '') : '';
     const base = farm.deck ? '' : '<small>含花台 ' + money(deckCost) + '</small>';
-    return `<div class="deck-patterns chip">${buttons.join('')}${transfer}${base}</div>`;
+    return `<div class="deck-patterns chip">${btn('garden/flowers','花圃')}${buttons.join('')}${transfer}${base}</div>`;
 }
 
 function deckRibbon() {
     return `<div class="cart-shortcut">
-        ${btn('garden/deck', gardenIcon(archId, 2) + '布置花台', 'positive')}
+        ${btn('garden/deck', gardenIcon(archId, 2) + '布置花台', 'positive')}${nurseryRibbon()}
         ${btn('book', ico('book') + '灯塔练习', readPost().length ? 'dot' : '')}
         ${flat ? '' : btn('deck/wide', '全岛')}
     </div>`;
@@ -38,7 +41,13 @@ function deckRibbon() {
 function deckInspect() {
     const c = item(selected);
     if (!c) {
-        return btn('garden/deck', '布置花台', 'positive');
+        return btn('garden/deck', '布置花台', 'positive') + btn('flower/open','种花');
+    }
+    if (c.crop || c.bloom != null) {
+        return flowerPanel(selected);
+    }
+    if (c.b === 1) {
+        return hivePanel();
     }
     if (c.b === benchId) {
         return benchPanel(c);
@@ -91,7 +100,7 @@ function returnToFields(t) {
         return;
     }
     const building = t.startsWith('b') && deckTool(Number(t.slice(1)));
-    const moving = t === 'move' && deckTool(item(moveFrom)?.b);
+    const moving = t === 'move' && (deckTool(item(moveFrom)?.b) || item(moveFrom)?.b === 1);
     if (t !== 'hand' && t !== 'remove' && !building && !moving) {
         visitDeck(false);
     }

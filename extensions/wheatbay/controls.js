@@ -215,6 +215,7 @@ function batch(nodes) {
     const moving = tool === 'move';
     const settingYard = tool === 'b' + pastureId || (moving && item(moveFrom)?.b === pastureId);
     const nectarBefore = farm.nectar;
+    const discovered = farm.blossoms?.length ?? 0;
     const before = farm.stock.slice(),
         amount = farm.coins;
     remember();
@@ -235,6 +236,10 @@ function batch(nodes) {
     let msg = gainLabel(before);
     if (nectarBefore !== farm.nectar) {
         msg += `　花蜜 ${farm.nectar}/${nectarPerJar}`;
+    }
+    const names = farm.blossoms?.slice(discovered).map((id) => flowerVarieties[id].name);
+    if (names?.length) {
+        msg += '　新花 · ' + names.join('、');
     }
     if (msg) {
         notify(msg);
@@ -299,6 +304,10 @@ function handleAction(op) {
     }
     if (['canals', 'resumeCanals', 'stopCanals', 'backCanal', 'digCanal'].includes(op) || op.startsWith('channel/')) {
         planIrrigation(op);
+        return;
+    }
+    if (op.startsWith('flower/')) {
+        flowerAction(op.slice(7));
         return;
     }
     if (op.startsWith('cart/')) {
@@ -411,7 +420,7 @@ function handleAction(op) {
         const prev = tool;
         closePanel();
         tool = op === 'waterall' ? 'water' : 'hand';
-        batch(fields.filter((n) => allowed(n) && (tool !== 'hand' || finished(item(n)))));
+        batch(producingPlots().filter((n) => allowed(n) && (tool !== 'hand' || finished(item(n)))));
         tool = prev;
         hud();
         return;
@@ -585,7 +594,8 @@ function refreshWall() {
         refreshPacking(t);
         const readyAtMarket = ledger === 'market' &&
             $('#list [data-op="skiff/open"]')?.dataset.ready !== String(skiffReady(t));
-        if (readyAtMarket || relightBench || ['gear', 'coop', 'dock', 'bed', 'ride', 'farm', 'build'].includes(ledger)) {
+        const deckVisit = ledger === 'cell' && onDeck(selected) && (isFlower(selected) || item(selected)?.b === 1);
+        if (deckVisit || readyAtMarket || relightBench || ['gear', 'coop', 'dock', 'bed', 'ride', 'farm', 'build'].includes(ledger)) {
             const scroll = $('#side').scrollTop;
             openPanel(ledger);
             $('#side').scrollTop = scroll;
@@ -618,6 +628,11 @@ function refreshWall() {
             if (expanded && stamps) {
                 stamps.open = true;
             }
+            $('#side').scrollTop = scroll;
+        }
+        if (!changed && ledger === 'cell' && onDeck(selected) && isFlower(selected)) {
+            const scroll = $('#side').scrollTop;
+            openPanel('cell');
             $('#side').scrollTop = scroll;
         }
         if (ledger === 'bed') {

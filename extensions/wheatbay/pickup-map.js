@@ -1,5 +1,8 @@
 // 田地位置沿用三维岛的 16 × 12 坐标。上岸的三个地标依次是工坊、农舍和鸡舍。
 function pickupPoint(plot) {
+    if (onDeck(plot)) {
+        return [428 + 18 * (plot % 16), 128 + 18 * ((plot - deckStart) >> 4)];
+    }
     return [21 + 26 * (plot % 16), 16 + 24 * (plot >> 4)];
 }
 
@@ -14,7 +17,7 @@ function pickupPlot(n, marks) {
         : c?.b === 1 ? ico(7) : c?.b === pastureId ? ico(6)
         : c?.b === 8 ? ico('seed') : c?.b === 0 || c?.b === canalId ? ico('water') : '';
     const label = c?.crop ? cropNames[c.id] : c ? structures[c.b][0] : '空地';
-    return `<g transform="translate(${x} ${y})" opacity="${marked ? 1 : .52}">
+    return `<g transform="translate(${x} ${y}) scale(${onDeck(n) ? .72 : 1})" opacity="${marked ? 1 : .52}">
         <title>${cellName(n)} · ${label}</title>
         <rect x="-12" y="-11" width="24" height="22" rx="5" fill="${tone}"
             stroke="${marked ? '#fffadd' : '#765436'}" stroke-width="${marked ? 2.3 : .7}"/>
@@ -85,6 +88,11 @@ function pickupMap(plan, now, focus) {
         }
     }
     const tiles = fields.filter(canUse).map((n) => pickupPlot(n, marks)).join('');
+    const deck = [...marks.keys()].some(onDeck);
+    const flowers = deck ? `<path d="M370 114H422" stroke="#d4a163" stroke-width="8"/>
+        <rect x="416" y="115" width="97" height="81" rx="5" fill="#a96e41"/>
+        <text x="464" y="106" text-anchor="middle" font-size="12" fill="#fff9e3">灯塔花圃</text>
+        ${deckTiles.map((n) => pickupPlot(n, marks)).join('')}` : '';
     const destinations = [...marks.keys()].map((n) => pickupPoint(n));
     for (const x of places.keys()) {
         destinations.push([x, 90]);
@@ -99,8 +107,8 @@ function pickupMap(plan, now, focus) {
         <path d="M0-4V6" stroke="#8e6135" stroke-width="4"/>
         <path d="M-12 0L0-24L12 0Z" fill="#396953"/><path d="M-10-8L0-28L10-8Z" fill="#588c60"/>
     </g>`).join('');
-    return `<svg class="pickup-map" role="img" aria-label="本次收货的田地和设施" viewBox="0 0 432 278">
-        <rect width="432" height="278" fill="${water}"/>
+    return `<svg class="pickup-map" role="img" aria-label="本次收货的田地和设施" viewBox="0 0 ${deck ? 530 : 432} 278">
+        <rect width="${deck ? 530 : 432}" height="278" fill="${water}"/>
         <path d="M5 86H25M9 92H18M15 148H28M395 69H428M407 76H416M394 231H416M30 240H66M55 248H73"
             stroke="#c7f1db" stroke-linecap="round" stroke-width="3" opacity=".7"/>
         <path d="${coast}" fill="none" stroke="#e4fff0" stroke-width="26" opacity=".4"/>
@@ -116,7 +124,7 @@ function pickupMap(plan, now, focus) {
             <path d="M-17-7H18" stroke="#ffba56" stroke-width="3"/>
             <circle cx="-9" cy="5" r="4" fill="#5b422d"/><circle cx="9" cy="5" r="4" fill="#5b422d"/>
         </g>
-        ${tiles}
+        ${tiles}${flowers}
         <g transform="translate(24 31) rotate(-11)">
             <circle r="16" stroke="#fff5d1" stroke-width="1.7" fill="none"/>
             <path d="M0-13L5 0H-5Z" fill="#bb482a"/><path d="M0 13L5 0H-5Z" fill="#fff9d5"/>
