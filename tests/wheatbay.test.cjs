@@ -37,7 +37,7 @@ function simulation(now = Date.now()) {
         hud() {}, paintAll() {}, openPanel() {}, notify() {},
     });
     const run = code => vm.runInContext(code, context);
-    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'granary.js', 'ride.js', 'pickup.js', 'sowing.js', 'aftercrop.js', 'garden.js', 'terrace.js', 'terrace-move.js', 'flights.js', 'island-clock.js', 'post.js']) {
+    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'granary.js', 'bakery.js', 'ride.js', 'pickup.js', 'sowing.js', 'aftercrop.js', 'garden.js', 'terrace.js', 'terrace-move.js', 'flights.js', 'island-clock.js', 'post.js']) {
         run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
     }
     return {run, wait(minutes) {now += minutes * 60000;}};
@@ -1136,6 +1136,107 @@ test('谷仓为未排产的面包备料，已在磨坊和鸡舍中的产量不�
     run('farm.jobs = []; farm.stock[8] = 2; enqueue(1,t)');
     assert.equal(run('grainDemand(t).flour'), 1);
     assert.equal(run('grainDemand(t).eggs'), 0);
+});
+
+test('烘焙坊可在现粉、混合、原麦和合磨间取舍，同一批配货不重复留原料', () => {
+    const {run} = simulation();
+    run('const t = farmNow(); farm.stock[1] = 4; farm.stock[6] = 3; farm.stock[8] = 2');
+    assert.equal(run('bakingPlans(1, t).length'), 0);
+    run("farm.level = 2; farm.orders = [8, 5, 0]; farm.pinned = 8; farm.waybill = {day:today(t), keys:['v5']}");
+    assert.equal(run('const plans = bakingPlans(1, t); plans.map(p => p.duration).join()'), '18,26,34,26');
+    assert.equal(run('plans.map(p => p.ok).join()'), 'false,true,true,true');
+    assert.equal(run('preferBaking(plans).method'), 1);
+    assert.equal(run('JSON.stringify(plans[0].short)'), '[[8,1]]');
+    assert.equal(run('plans[1].need'), 1);
+    assert.equal(run('plans[1].margin'), run('price(9) - price(8) - 2 * price(1) - price(6)'));
+    assert.equal(run('startBaking(plans[0],t)'), false);
+    assert.equal(run('farm.pinned = 0; startBaking(plans[1],t)'), false);
+    assert.equal(run('farm.jobs.length + farm.stock[1]'), 4);
+    assert.equal(run('farm.pinned = 8; startBaking(plans[1], t+25)'), true);
+    assert.equal(run('startBaking(plans[1], t+25)'), false);
+    assert.equal(run('[farm.stock[1], farm.stock[6], farm.stock[8], farm.jobs[0].done-t-25].join()'), '2,2,1,1560000');
+    assert.equal(run('grainDemand(t).baking || bakingPlans(1,t)[0].need'), 0);
+    assert.equal(run('grainDemand(t).flour + grainDemand(t).eggs'), 0);
+    assert.equal(run('bakingPlans(4,t).map(p => p.duration).join()'), '40,48');
+});
+
+test('双窗合磨按时让出帮手，普通排队和撤单不提前出粉，离线只取一份面包', () => {
+    const {run, wait} = simulation(new Date(2026,11,12,23,55,11).getTime());
+    run('const t = farmNow(); farm.level = 2; farm.stock[1] = 24; farm.stock[6] = 3; farm.cells = {}; farm.coop = 0');
+    assert.equal(run('startBaking(bakingPlans(1,t)[3],t)'), true);
+    assert.equal(run('bakingPlans(1,t)[3].blocked'), true);
+    assert.equal(run('[freeSlots(t), farm.jobs.length, farm.stock[1], farm.stock[6]].join()'), '4,1,20,2');
+    assert.equal(run('bakingStage(farm.jobs[0],t)'), 'together');
+    assert.equal(run('grainPlan({bags:5, meal:-1},t)'), null);
+    assert.equal(run('nextFarmTick(t + 8 * MIN - 250) - t'), 480000);
+    assert.equal(run('workshopQuestions(t)[2][1]'), 42);
+    assert.equal(run('startGrain(grainPlan({bags:4,meal:-1},t),t)'), true);
+    assert.equal(run('enqueue(0,t)'), false);
+    assert.equal(run('cancelPending(0,t)'), false);
+    assert.equal(run('cancelPending(1,t)'), true);
+    assert.equal(run('[farm.jobs[1].bench,(farm.jobs[1].start-t)/MIN, farm.stock[1]].join()'), '1,8,14');
+    run('farm = JSON.parse(JSON.stringify(farm)); restoreWorkshop()');
+    wait(8);
+    assert.equal(run('bakingStage(farm.jobs[0],farmNow())'), 'oven');
+    assert.equal(run('freeSlots(farmNow())'), 2);
+    assert.equal(run('grainOutput(farmNow()).ready + farm.stock[8]'), 0);
+    assert.equal(run('takeBaking(bakedGoods(),farmNow())'), false);
+    wait(1440);
+    assert.equal(run('const ready=bakedGoods(); takeBaking(ready, farmNow())'), true);
+    assert.equal(run('takeBaking(ready,farmNow())'), false);
+    assert.equal(run('[farm.stock[9],farm.stock[8],farm.jobs.length].join()'), '1,0,3');
+    assert.equal(run('collectReady(farmNow(),false); farm.stock[9] + farm.stock[8]'), 4);
+});
+
+test('烘焙排产遇到换港或窗口被占用重新报价，练习沿用设置且不改变完工时间', () => {
+    const {run, wait} = simulation(new Date(2026,11,14,23,33,1).getTime());
+    run("const t = farmNow(); farm.level = 2; farm.stock[1] = 8; farm.stock[4] = 1; farm.stock[6] = 3");
+    run("farm.waybill = {day:today(t), keys:['d2'], tier:2}; desk = {rushMinutes:15, calcMinutes:5}");
+    assert.equal(run('const original=bakingPlans(1,t); original[2].late && !original[3].late'), true);
+    assert.equal(run('startBaking(original[3],t+MIN)'), false);
+    assert.equal(run('enqueue(0,t); startBaking(original[3],t)'), false);
+    assert.equal(run('bakingPlans(1,t)[3].ok'), false);
+    assert.equal(run('startBaking(bakingPlans(4,t)[1],t)'), true);
+    assert.equal(run('const pie=bakedGoods()[0]; bakingLesson(pie,t,kitchenDemand(t)).left'), 33);
+    assert.equal(run('bakingLesson(pie,t+14*MIN,kitchenDemand(t)).kind'), 'calc');
+    assert.equal(run('bakingLesson(pie,t+24*MIN,kitchenDemand(t))'), null);
+    assert.equal(run('const preview=bakingPlans(1,t)[2]; preview.ok'), true);
+    wait(28);
+    assert.equal(run('startBaking(preview,farmNow())'), false);
+    assert.equal(run('pie.done - t'), 48 * 60000);
+    assert.equal(run('takeBaking([pie],farmNow())'), false);
+    wait(20);
+    assert.equal(run('takeBaking([pie],farmNow()); [farm.stock[12], farm.stock[4], farm.stock[8]].join()'), '1,0,0');
+});
+
+test('烘焙按缺口收齐麦子和鸡蛋，产量变化不误收，备料不自动开炉', () => {
+    const {run} = simulation();
+    run('const now=farmNow(); farm.beds=emptyBeds(); farm.level = 2; farm.stock[1] = 2; farm.stock[6] = 0');
+    run('const order=bakingPlans(1,now)[3]; const basket=bakingSupplies(order,now)');
+    assert.equal(run('basket.load.stops.length'), 3);
+    run('item(basket.load.stops.find(s => s.id === 1).plot).rich = true');
+    assert.equal(run('bringIngredients(order,basket,now)'), false);
+    assert.equal(run('const fresh=bakingSupplies(order,now); fresh.load.stops.length'), 2);
+    assert.equal(run('bringIngredients(order,fresh,now)'), true);
+    assert.equal(run('bringIngredients(order,fresh,now)'), false);
+    assert.equal(run('[farm.stock[1],farm.stock[6],farm.jobs.length,stubble.length].join()'), '4,2,0,1');
+    assert.equal(run('startBaking(order,now)'), false);
+    assert.equal(run('startBaking(bakingPlans(1,now)[3],now)'), true);
+});
+
+test('烘焙按单取粉只拿所需的两袋，南瓜到点后再取，一次不多收', () => {
+    const {run, wait} = simulation();
+    run('const now=farmNow(); farm.beds=emptyBeds(); farm.level=2; farm.stock[1]=8; farm.stock[4]=0; farm.stock[6]=3');
+    run('startGrain(grainPlan({bags:3,meal:-1},now),now)');
+    wait(16);
+    assert.equal(run('const loaf=bakingPlans(1,farmNow())[0]; bringIngredients(loaf,bakingSupplies(loaf,farmNow()),farmNow())'), true);
+    assert.equal(run('[farm.stock[8],farm.jobs.length,grainOutput(farmNow()).ready].join()'), '2,1,1');
+    run('const pie=bakingPlans(4,farmNow())[0]; const before=bakingSupplies(pie,farmNow())');
+    assert.equal(run('before.next.id'), 4);
+    wait(18);
+    assert.equal(run('bringIngredients(pie,before,farmNow())'), false);
+    assert.equal(run('bringIngredients(pie,bakingSupplies(pie,farmNow()),farmNow())'), true);
+    assert.equal(run('[farm.stock[4],farm.stock[8],farm.jobs.length].join()'), '1,2,1');
 });
 
 test('农时唤醒按最近的发芽、成熟、工位、鸡舍和整分安排，未浇水不计时', () => {

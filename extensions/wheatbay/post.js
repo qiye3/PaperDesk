@@ -101,6 +101,10 @@ function goStudy(kind, place = ledger) {
     if (place === 'grain') {
         visit.choice = granary.choice;
         visit.running = granary.running;
+    } else if (place === 'bakery') {
+        visit.recipe = bakery.recipe;
+        visit.method = bakery.method;
+        visit.running = bakery.running;
     } else if (place === 'sowing') {
         visit.choices = pickup.sowing;
     } else if (place === 'bed') {
@@ -122,6 +126,8 @@ function returnToFarm(visit) {
     const {place, kind, plot, bed, tier, day} = visit;
     if (place === 'grain') {
         openGranary(farmNow(), visit);
+    } else if (place === 'bakery' && farm.level >= 2) {
+        openBakery(farmNow(), visit);
     } else if (place === 'packing' || place === 'pickup' || place === 'sowing') {
         const now = farmNow();
         const expired = farm.waybill?.day !== today(now) && farm.waybill?.keys.some((key) => key.startsWith('d'));

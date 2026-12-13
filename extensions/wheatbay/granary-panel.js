@@ -26,7 +26,7 @@ function openGranary(now, visit) {
 }
 
 function millingNow(now) {
-    return farm.jobs.some((job) => job.i === 0 && job.start <= now && job.done > now);
+    return farm.jobs.some((job) => job.start <= now && (job.i === 0 ? job.done : ovenAt(job)) > now);
 }
 
 function grainPicture(now, plan, output, running) {
@@ -51,7 +51,7 @@ function grainPicture(now, plan, output, running) {
 function grainPortions(plan, output, now) {
     const {bags, meal, feeding, demand, milling, eggsAt} = plan;
     const busy = output.flock && !output.flock.ready;
-    const more = farm.jobs.length + bags < benches.length * slotsPerBench;
+    const more = bags < freeSlots(now);
     const step = (op, icon, label, disabled) => `<button data-op="grain/${op}" aria-label="${label}"
         ${disabled ? 'disabled' : ''}>${icon}</button>`;
     const mill = bags ? `小麦 ${bags * millCost} 份 · ${timeOfDay(milling.at(-1).done, now)} 磨好` :
@@ -166,7 +166,7 @@ function renderGranary(now, notice = '') {
         plan = grainPlan(granary.choice, now);
     }
     const harvest = grainHarvest(plan, now);
-    Object.assign(granary, {plan, output, harvest, minute: Math.floor(now / MIN), working: millingNow(now)});
+    Object.assign(granary, {plan, output, harvest, minute: Math.floor(now / MIN), working: millingNow(now), free: freeSlots(now)});
     // 等待还剩完整一场练习的那一秒就显示入口，不等下个整分。
     const times = running ? output.flour.concat(output.flock?.done ?? []) : [];
     granary.nextLesson = Math.min(...times.flatMap((at) =>
@@ -187,7 +187,7 @@ function renderGranary(now, notice = '') {
     const other = output.flour.length || (output.flock && !output.flock.ready)
         ? btn('grain/wait', '看进度') : btn('grain/clear', '全留仓');
     const change = running ? '' : other + btn('grain/reset', reset);
-    const tools = btn('grain/pack', '配货桌') + btn('grain/gear', plan.demand.baking ? '去烘焙' : '工坊');
+    const tools = btn('grain/pack', '配货桌') + (farm.level >= 2 ? btn('grain/bake', '去烘焙') : btn('grain/gear', '工坊'));
     dialog.innerHTML = `<div class="cart-head"><strong>风车谷仓</strong>${clock}
         <span role="status">${title}</span><button data-op="grain/close" aria-label="关闭">×</button></div>
         ${grainPicture(now, plan, output, running)}${body}
@@ -204,7 +204,8 @@ function refreshGranary(now) {
     if (!granary || granary.dragging) {
         return;
     }
-    if (now >= granary.nextLesson || Math.floor(now / MIN) !== granary.minute || granary.working !== millingNow(now) ||
+    if (now >= granary.nextLesson || Math.floor(now / MIN) !== granary.minute ||
+        granary.working !== millingNow(now) || granary.free !== freeSlots(now) ||
         JSON.stringify(grainOutput(now)) !== JSON.stringify(granary.output) ||
         JSON.stringify(grainHarvest(granary.plan, now)) !== JSON.stringify(granary.harvest)) {
         renderGranary(now);
@@ -226,7 +227,7 @@ function grainAction(op) {
         return;
     }
     const [, action, value] = op.split('/');
-    const links = {gear: 'gear', pack: 'pack/open', sow: 's1', water: 'water'};
+    const links = {bake: 'bake/open', gear: 'gear', pack: 'pack/open', sow: 's1', water: 'water'};
     if (action === 'close' || links[action]) {
         dialog.close();
         if (links[action]) {

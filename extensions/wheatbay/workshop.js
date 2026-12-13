@@ -16,14 +16,30 @@ function jobsAt(bench, queue = farm.jobs) {
     return queue.filter((job) => job.bench === bench);
 }
 
+// 双窗合磨只产生一份点心。另一扇窗临时占一格，磨完就能接下一批。
+function benchState(bench, now, queue = farm.jobs) {
+    const jobs = jobsAt(bench, queue);
+    const help = queue.find((job) => job.bench !== bench && job.assistUntil > now);
+    const start = Math.max(now, jobs.at(-1)?.done ?? now, help?.assistUntil ?? now);
+    const free = slotsPerBench - jobs.length - Number(Boolean(help));
+    return {jobs, help, start, free};
+}
+
+function freeSlots(now) {
+    return benches.reduce((total, _, bench) => total + benchState(bench, now).free, 0);
+}
+
+function ovenAt(job) {
+    return job.done - crafts[job.i][3] * MIN;
+}
+
 function nextOpening(now, queue = farm.jobs) {
     let earliest = null;
     for (const bench of benches.keys()) {
-        const jobs = jobsAt(bench, queue);
-        if (jobs.length === slotsPerBench) {
+        const {start, free} = benchState(bench, now, queue);
+        if (free <= 0) {
             continue;
         }
-        const start = Math.max(now, jobs.at(-1)?.done ?? now);
         if (!earliest || start < earliest.start) {
             earliest = {bench, start};
         }
@@ -32,10 +48,10 @@ function nextOpening(now, queue = farm.jobs) {
 }
 
 // 面粉不足时可以直接用小麦。磨出的中间产物只用于这一批，不再发到仓库。
-function productionPlan(recipe) {
+function productionPlan(recipe, availableFlour = farm.stock[8]) {
     const [name, product, ingredients, minutes] = crafts[recipe];
     const flour = ingredients.find(([id]) => id === 8)?.[1] ?? 0;
-    const milling = Math.max(0, flour - farm.stock[8]);
+    const milling = Math.max(0, flour - availableFlour);
     const cost = [];
     for (const [id, quantity] of ingredients) {
         const used = id === 8 ? quantity - milling : quantity;
@@ -118,7 +134,10 @@ function productionState(now) {
             if (job.done <= now) {
                 return 'ready';
             }
-            return job.start > now ? 'queued' : 'active';
+            if (job.start > now) {
+                return 'queued';
+            }
+            return now < ovenAt(job) ? 'mill' : 'active';
         })
         .join('/');
 }
@@ -148,8 +167,13 @@ function jobSlot(job, now) {
 function schedulePanel(now) {
     const ready = farm.jobs.filter((job) => job.done <= now).length;
     const rows = benches.map((name, bench) => {
-        const jobs = jobsAt(bench);
-        const slots = Array.from({length: slotsPerBench}, (_, index) => jobSlot(jobs[index], now));
+        const {jobs, help, free} = benchState(bench, now);
+        const slots = jobs.map((job) => jobSlot(job, now));
+        if (help) {
+            const position = jobs.filter((job) => job.done <= now).length;
+            slots.splice(position, 0, `<span class="slot active">${ico(8)}<b>合磨</b><small>${live(help.assistUntil)}</small></span>`);
+        }
+        slots.push(...Array.from({length: free}, () => jobSlot(null, now)));
         return `<div class="bench"><strong>${name}</strong>${slots.join('')}</div>`;
     });
     const collect = ready ? btn('collectReady', '取货 × ' + ready, 'positive') : '';
@@ -182,15 +206,16 @@ function workshopQuestions(now) {
     const recipe = recent?.i ?? 0;
     const [name, product, ingredients, length] = crafts[recipe];
     const cost = recent?.cost ?? ingredients;
-    const duration = recent ? Math.round((recent.done - recent.start) / MIN) : length;
+    const extra = recent?.assistUntil ? crafts[0][3] : 0;
+    const duration = recent ? Math.round((recent.done - recent.start) / MIN) + extra : length;
     const quantity = 2 + Math.floor(Math.random() * 4);
     const raw = cost.reduce((sum, [id, amount]) => sum + price(id) * amount, 0);
     const formula = cost.map(([id, amount]) => amount + ' × ' + price(id)).join(' + ');
     const items = cost.map(([id, amount]) => `${cropNames[id]} ${amount} 份，每份 ${price(id)} 枚`);
     const sell = price(product);
     const waits = benches.map((_, bench) => {
-        const last = jobsAt(bench).at(-1);
-        return last ? Math.max(0, Math.ceil((last.done - now) / MIN)) : 0;
+        const {start} = benchState(bench, now);
+        return Math.ceil((start - now) / MIN);
     });
     return [
         [
@@ -206,7 +231,7 @@ function workshopQuestions(now) {
             {title: '这批货的差价', product, unit: '枚'},
         ],
         [
-            `南窗还忙 ${waits[0]} 分钟，北窗还忙 ${waits[1]} 分钟。取货不计时。再做一批${name}要 ${duration} 分钟，最早几分钟后能拿到？`,
+            `南窗还忙 ${waits[0]} 分钟，北窗还忙 ${waits[1]} 分钟。取货不计时。用一扇窗再做一批${name}要 ${duration} 分钟，最早几分钟后能拿到？`,
             Math.min(...waits) + duration,
             `min(${waits[0]}, ${waits[1]}) + ${duration}`,
             {title: '赶上交货', product, unit: '分钟'},

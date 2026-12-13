@@ -60,13 +60,19 @@ const ico = (i) => {
     if (i === 6) {
         return pic('<path d="M20 3C8 3-2 35 20 36C42 35 32 3 20 3" fill="#f1d6ad" stroke="#c49967"/>');
     }
-    if (i === 9 || i === 12) {
+    if (i === 12) {
+        return pic('<path d="M3 17H37L32 31Q21 37 8 31Z" fill="#d78537" stroke="#924626"/>' +
+            '<ellipse cx="20" cy="17" rx="17" ry="8" fill="#bd532a" stroke="#e4a14c" stroke-width="4"/>' +
+            '<path d="M7 14L21 23M14 11L31 21M29 12L12 22M34 15L22 23" stroke="#ffe095" />');
+    }
+    if (i === 9) {
         return pic(
             '<path d="M5 28Q-2 6 20 9Q40 7 35 28L30 32H9Z" fill="#d98c42"/><path d="M10 12L14 20M19 10L23 18M28 11L32 18" stroke="#ffe0a8"/>',
         );
     }
     if (i === 8) {
-        return ico('compost');
+        return pic('<path d="M11 6Q17 3 21 7Q26 2 29 6L26 13Q37 25 34 33Q18 40 6 33Q3 25 14 13Z" fill="#fff6d4" stroke="#ad743e"/>' +
+            '<path d="M12 13H28" stroke="#985329"/><path d="M20 30V18M20 26L15 22M20 26L25 22" stroke="#35808c"/>');
     }
     return pic(
         `<rect x="9" y="10" width="22" height="25" rx="6" fill="${colors[i]}"/><rect x="9" y="6" width="22" height="6" rx="2" fill="#886142"/><path stroke="#fff6cf" stroke-width="7" d="M10 23H30"/>`,
@@ -245,7 +251,10 @@ function workshopPanel(now) {
             : '';
     const workshop = schedulePanel(now) + freightLink + '<h3>加工配方</h3>' + recipes;
     const granaryLink = btn('grain/open', grainSack() + '风车谷仓<span>磨面 · 喂鸡 ›</span>', 'packing-link');
-    return granaryLink + coopSummary(now) + workshop;
+    const entrance = farm.level >= 2 ? '<div class="mill-shops">' +
+        btn('grain/open', grainSack() + '风车谷仓 ›', 'packing-link') +
+        btn('bake/open', ico(9) + '海风烘焙坊 ›', 'packing-link') + '</div>' : granaryLink;
+    return entrance + coopSummary(now) + workshop;
 }
 
 function projectPanel() {

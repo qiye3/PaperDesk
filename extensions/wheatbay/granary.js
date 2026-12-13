@@ -1,11 +1,17 @@
 // 粮仓与配货桌共用一份库存。合并送货、单独留货、工程和自用的原料只预留一次。
 const millCost = crafts[0][2][0][1];
-function grainDemand(now) {
+function kitchenDemand(now) {
     const quote = packingQuote(packingDraft(now), now);
     const need = quote.reserve.slice();
     for (const [id, amount] of quote.goods) {
         need[id] += amount;
     }
+    const stops = quote.stops.concat(quote.kept);
+    return {day: quote.day, need, stops, deliver: quote.ready ? quote.stops : []};
+}
+
+function grainDemand(now) {
+    const {day, need, stops} = kitchenDemand(now);
     const supply = farm.stock.slice();
     for (const job of farm.jobs) {
         supply[crafts[job.i][1]]++;
@@ -23,9 +29,8 @@ function grainDemand(now) {
             }
         }
     }
-    const stops = quote.stops.concat(quote.kept);
     return {
-        day: quote.day,
+        day,
         keys: stops.map((row) => row.key),
         reserve: need,
         flour: Math.max(0, need[8] - supply[8]),
@@ -40,7 +45,7 @@ function grainChoice(now) {
     const flock = nest(now);
     const canFeed = !flock || flock.ready;
     const wheat = Math.max(0, farm.stock[1] - demand.reserve[1]);
-    const free = benches.length * slotsPerBench - farm.jobs.length;
+    const free = freeSlots(now);
     if (demand.flour || demand.eggs) {
         return {bags: Math.min(free, demand.flour), meal: canFeed && demand.eggs ? 0 : -1};
     }
@@ -89,7 +94,7 @@ function grainPlan(choice, now) {
     const ok = used.length > 0 && !short.length;
     const collect = feeding && flock?.ready ? flock.eggs : 0;
     // 预览时间相对点击时刻滚动。跨日、原料、留货、鸡舍、工位和放养收益的变化必须重新确认。
-    const version = JSON.stringify([demand, bags, meal, farm.stock, farm.jobs, flock, feeding, late]);
+    const version = JSON.stringify([demand, bags, meal, farm.stock, farm.jobs, freeSlots(now), flock, feeding, late]);
     return {bags, meal, demand, milling, feeding, collect, eggsAt, used, wheat: spend[1],
         left: farm.stock[1] - spend[1], short, late, ok, version};
 }

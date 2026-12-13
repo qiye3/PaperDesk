@@ -60,6 +60,22 @@ function pickupLoad(plan, focus = null) {
     return {stops, dry, goods: cartGoods(amounts), compost};
 }
 
+// 仅在调用处已复核配货或烘焙预览后执行。田块和鸡舍按整批收，工坊按单取。
+function takePickupLoad(load, now) {
+    const jobs = new Set();
+    for (const stop of load.stops) {
+        if (stop.plot != null) {
+            gatherAt(stop.plot, now);
+        } else if (stop.job != null) {
+            jobs.add(stop.job);
+            farm.stock[stop.id] += stop.amount;
+        } else {
+            collectNest(now, false);
+        }
+    }
+    farm.jobs = farm.jobs.filter((_, i) => !jobs.has(i));
+}
+
 // 核对画面上列出的田块、鸡舍和工坊任务。新成熟的货需要再次确认，收货与交付分开。
 function runPickup(draft, quote, plan, action, now, focus = null) {
     const current = packingQuote(draft, now);
@@ -76,18 +92,7 @@ function runPickup(draft, quote, plan, action, now, focus = null) {
     } else if (action === 'take' && load.goods.length) {
         remember();
         const before = farm.stock.slice();
-        const jobs = new Set();
-        for (const stop of load.stops) {
-            if (stop.plot != null) {
-                gatherAt(stop.plot, now);
-            } else if (stop.job != null) {
-                jobs.add(stop.job);
-                farm.stock[stop.id] += stop.amount;
-            } else {
-                collectNest(now, false);
-            }
-        }
-        farm.jobs = farm.jobs.filter((_, i) => !jobs.has(i));
+        takePickupLoad(load, now);
         const extra = load.compost ? '　堆肥 +' + load.compost : '';
         track('按单入仓 · ' + gainLabel(before) + extra);
     } else {

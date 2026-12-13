@@ -22,6 +22,9 @@ function nextFarmTick(now) {
     }
     for (const job of farm.jobs) {
         consider(job.start);
+        if (bakingRecipes.includes(job.i)) {
+            consider(ovenAt(job));
+        }
         consider(job.done);
     }
     consider(nest(now)?.done);

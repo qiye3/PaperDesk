@@ -1375,8 +1375,17 @@ function model(view) {
         buildFlock();
         tag = -1;
         if (farm.level >= 2) {
-            tag = 201;
+            tag = bakeryId;
             house(-2.12, -2.67, 0, '#c7893b', 1.07);
+            for (let k = -3; k <= 3; k++) {
+                box(-2.12 + k * 0.14, 1.137, -2.04, 0.14, 0.065, 0.42, k % 2 ? '#e36c41' : ivory, 0.36);
+            }
+            box(-2.05, 0.68, -1.99, 0.78, 0.3, 0.31, cedar);
+            box(-2.05, 0.84, -1.99, 0.82, 0.05, 0.34, wood);
+            for (const [k, job] of bakedGoods().filter((j) => j.done <= farmNow()).entries()) {
+                shape('round', -2.3 + k % 3 * 0.25, 0.925 + Math.floor(k / 3) * 0.12, -1.99,
+                    0.121, 0.08, 0.09, job.i === 1 ? '#f7bf5a' : '#dd7d36');
+            }
             tag = -1;
         } else {
             fruit(-2.2, -2.53, 0.96);
@@ -1609,6 +1618,9 @@ function model(view) {
         if (n === stationId) {
             card.textContent = '阿橘 · 顺风车站';
             cursor.visible = false;
+        } else if (n === bakeryId) {
+            card.textContent = '海风烘焙坊';
+            cursor.visible = false;
         } else if (n === beaconId) {
             card.textContent = '灯塔练习';
             cursor.visible = false;
@@ -1772,6 +1784,10 @@ function model(view) {
         }
         if (n === stationId) {
             openPanel('ride');
+            return;
+        }
+        if (n === bakeryId) {
+            handleAction('bake/open');
             return;
         }
         if (n === beaconId) {

@@ -76,6 +76,9 @@ function packingGapAction(quote, now) {
         return '';
     }
     const [id] = plan.missing[0];
+    if (farm.level >= 2 && bakeryRecipe(id) != null) {
+        return btn('bake/open/' + bakeryRecipe(id), '去烘焙 ›');
+    }
     if (id === 6 || id === 8) {
         return btn('grain/open', '去分麦 ›');
     }
