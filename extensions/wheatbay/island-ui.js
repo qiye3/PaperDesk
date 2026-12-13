@@ -84,8 +84,9 @@ function expansion() {
     const rows = farm.parcels.filter(
         (parcel) => !island.owned.includes(parcel.id) && farm.connected(game, parcel.id),
     );
+    const edit = button('terrainOpen', '编辑地形');
     if (!rows.length) {
-        return heading('扩地') + '<p>本岛 1024 格土地全部开放。</p>' + back();
+        return heading('扩地') + '<p>本岛 1024 格土地全部开放。</p>' + edit + back();
     }
     const options = rows
         .map((parcel) =>
@@ -98,7 +99,7 @@ function expansion() {
         )
         .join('');
     return (
-        heading('扩地', island.owned.length + ' / 16') +
+        heading('扩地', island.owned.length + ' / 16') + edit +
         '<p>每块 48 格。选择一块地查看费用。</p><div class="options landOptions">' +
         options +
         '</div>' +
@@ -280,6 +281,7 @@ function inventory() {
         '<div class="paper">' +
         list +
         '</div>' +
+        button('terrainOpen', '地形块') +
         heading('收藏') +
         '<div class="options">' +
         rewards +
@@ -330,6 +332,9 @@ function areaCard() {
 }
 function choices() {
     const options = [];
+    if (category !== 'sow') {
+        options.push(button('terrainOpen', '编辑地形', ''));
+    }
     for (const stored of selected === null || !active() || category === 'sow' ? [] : game.storage) {
         const title = items.objects[stored.object.type][0];
         const price = farm.restoreCost(stored, game.current, selected);
@@ -490,6 +495,8 @@ function content() {
                 back()
             );
         }
+        case 'terrain':
+            return terrainEditor.card();
         case 'expand':
             return expansion();
         case 'area':
@@ -522,44 +529,68 @@ function content() {
 function surveying() {
     return screen === 'expand' || screen === 'area';
 }
-function markers() {
-    if (panel.hidden) {
-        element('pins').replaceChildren();
-        element('markers').classList.remove('placing');
-        return;
-    }
+function landLocks() {
     const pins = [];
-    for (const {id, x, z, label} of surveying() ? farm.parcels : []) {
+    const survey = surveying();
+    // 选址和答题准备期间保留地锁，但不让它中断当前操作。
+    const interaction = screen === 'home' || survey ? '' : 'inert';
+    for (const {id, x, z, label} of farm.parcels) {
         if (here().owned.includes(id)) {
             continue;
         }
         const title = label + ' · ' + farm.parcelPrice(game, id) + ' 金币';
-        const style = screen === 'area' && selected === id ? 'lock chosen' : 'lock';
+        let style = survey ? 'lock' : 'lock compact';
+        if (screen === 'area' && selected === id) {
+            style += ' chosen';
+        }
         pins.push(
             button(
                 'area',
                 lock,
                 style,
-                `data-marker="${x},${z}" data-index="${id}" title="${title}" aria-label="${title}"`,
+                `data-marker="${x},${z}" data-index="${id}" title="${title}" aria-label="未解锁 · ${title}" ${interaction}`,
             ),
         );
     }
 
-    const inspectOnly = (!active() && screen !== 'plan') || surveying();
+    return pins;
+}
+function markers() {
+    const pins = landLocks();
+    const placing = ['plan', 'moving', 'choices', 'terrain'].includes(screen);
+    element('markers').classList.toggle('placing', placing);
+    if (!panel.hidden) {
+        addCellMarkers(pins);
+    }
+    element('pins').innerHTML = pins.join('');
+}
+function addCellMarkers(pins) {
+    const editing = screen === 'terrain';
+    const inspectOnly = (!active() && screen !== 'plan' && !editing) || surveying();
+    const ground = terrainEditor.preview().ground;
     const positions = inspectOnly ? Object.keys(here().cells).map(Number) : farm.positions;
     for (const index of positions) {
         if (!farm.available(game, index)) {
             continue;
         }
         const cell = here().cells[index];
-        if ((cell && screen === 'plan') || (inspectOnly && !cell?.due)) {
+        if (cell && (screen === 'plan' || editing)) {
+            continue;
+        }
+        if ((inspectOnly && !cell?.due) || (ground[index] && !editing)) {
             continue;
         }
         const ready = cell?.due <= Date.now();
-        const title = cell ? (items.objects[cell.type] || items.crops[cell.type])[0] : '空地';
+        let title = cell ? (items.objects[cell.type] || items.crops[cell.type])[0] : '空地';
+        if (editing) {
+            title = items.terrain[ground[index] || 'grass'][0];
+        }
         let style = cell ? 'built' : 'space';
         if (ready) {
             style = 'ready';
+        }
+        if (editing && here().ground[index] !== ground[index]) {
+            style += ' painted';
         }
         if (screen !== 'area' && (index === selected || index === destination)) {
             style += ' chosen';
@@ -578,8 +609,6 @@ function markers() {
             ),
         );
     }
-    element('markers').classList.toggle('placing', ['plan', 'moving', 'choices'].includes(screen));
-    element('pins').innerHTML = pins.join('');
 }
 function clockFace(time) {
     const drawings = {
@@ -612,7 +641,7 @@ function productionStatus(cell, now) {
     return row(finishLabel, clock) + row('剩余时间', left);
 }
 function paint(now = Date.now()) {
-    const island = here();
+    const island = terrainEditor.preview();
     const time = islandTimeAt(now);
     sky = time.phase;
     const {stages, next} = islandGrowth(island.cells, now);
@@ -623,7 +652,9 @@ function paint(now = Date.now()) {
     if (key !== lastPaint) {
         lastPaint = key;
         scene?.dispose();
-        scene = model(element('land'), {...game, survey});
+        const islands = game.islands.slice();
+        islands[game.current] = island;
+        scene = model(element('land'), {...game, survey, islands});
     } else {
         scene.size();
     }
@@ -755,7 +786,10 @@ function selectCell(index) {
     destination = null;
     screen = here().cells[index] ? 'detail' : 'choices';
 }
-function plantingDraft() {
+function editingDraft() {
+    if (screen === 'terrain') {
+        return terrainEditor.draft();
+    }
     if (screen === 'plan' && selected !== null) {
         return {index: selected, ...choice, island: game.current};
     }
@@ -829,7 +863,19 @@ function handleButton(target) {
             selected = index;
             screen = 'area';
             break;
+        case 'terrainOpen':
+            terrainEditor.start();
+            break;
+        case 'brush':
+        case 'buyTile':
+        case 'applyGround':
+        case 'undoGround':
+            return terrainEditor.handle(op, type);
         case 'cell':
+            if (screen === 'terrain') {
+                terrainEditor.paintCell(index);
+                break;
+            }
             selectCell(index);
             break;
         case 'plan':
@@ -852,7 +898,7 @@ function handleButton(target) {
         case 'start':
             return send('start', {autoGrade: element('grade').checked, draft: plannedCell});
         case 'exam':
-            plannedCell = plantingDraft();
+            plannedCell = editingDraft();
             screen = 'exam';
             break;
         case 'original':
@@ -867,7 +913,7 @@ function handleButton(target) {
         case 'move':
             return send('move', {from: selected, index: destination});
         case 'enter':
-            return send('enter', {draft: plantingDraft()});
+            return send('enter', {draft: editingDraft()});
         case 'refresh':
         case 'leave':
         case 'correct':
@@ -928,19 +974,27 @@ window.addEventListener('message', (event) => {
         !event.data.generating &&
         game.current === event.data.current &&
         ['choices', 'plan', 'expand', 'area', 'prices', 'inventory', 'item'].includes(screen);
+    const keepTerrain = screen === 'terrain' && !newSession && game.current === event.data.current;
     game = event.data;
     if (newSession || newDay) {
         folded = dailyPanel() && Boolean(game.folded);
     }
-    if (!keepPlan) {
+    if (keepTerrain) {
+        terrainEditor.sync();
+    } else if (!keepPlan) {
         screen = 'home';
         selected = destination = choice = null;
     }
-    if (
-        game.draft &&
-        active() &&
-        game.draft.island === game.current &&
+    const resume = game.draft && active() && game.draft.island === game.current;
+    if (resume && game.draft.terrain) {
+        const quote = farm.terrainQuote(game, game.draft.changes);
+        if (!quote.error) {
+            terrainEditor.start(game.draft);
+        }
+    } else if (
+        resume &&
         farm.available(game, game.draft.index) &&
+        !here().ground[game.draft.index] &&
         !here().cells[game.draft.index]
     ) {
         screen = 'plan';

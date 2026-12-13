@@ -186,7 +186,8 @@ function model(view, island = null) {
     function createTerrain() {
         const field = (x, z, grass = false) => {
             if (island) {
-                return islandCoast(x, z, grass);
+                const bank = waterDepth(x, z) + (grass ? 1.03 : 0.6);
+                return Math.max(islandCoast(x, z, grass), bank);
             }
             let best = 10;
             const u = x + 7.5,
@@ -246,6 +247,9 @@ function model(view, island = null) {
         return {floor, dist, seed};
     }
     terrain ??= createTerrain();
+    if (island) {
+        shapePonds(terrain, IslandFarm.current(island).ground);
+    }
     const {floor, dist} = terrain;
     seed = terrain.seed;
     const land = new T.Mesh(floor, new T.MeshStandardMaterial({vertexColors: true, roughness: 1}));
@@ -284,10 +288,19 @@ function model(view, island = null) {
  c+=foam*(.04*step(.8,v)+.78*smoothstep(.93,.99,v)*step(.8,hash(floor(p*vec2(2.,9.)))))*patchiness*(.7+.3*sin(time*2.+p.x));
  c+=foam*.135*patchiness*smoothstep(.62,.97,v)*step(.88,hash(floor(p*vec2(1.4,3.))));c=mix(c,light,.38*smoothstep(6.,16.,length(p)));
  ${island ? `
+ // 河水沿南向流动，入海处逐渐过渡到外海的颜色与潮线。
+ float river = (1. - smoothstep(20.6, 23., p.x)) * (1. - smoothstep(8., 11.6, p.y)) * smoothstep(-13.6, -12., p.y);
+ float pond = (1. - smoothstep(1.8, 2.5, abs(p.x + 18.))) * (1. - smoothstep(3.1, 4., abs(p.y - 3.)));
+ float inland = 1. - step(16., max(abs(p.x), abs(p.y)));
+ float fresh = max(inland, max(pond, river * step(15., p.x)));
+ float flow = sin(p.y * 11. - time * 2.25 + sin(p.x * 3.7 + time * .44) + w * .35);
+ vec3 stream = mix(light, deep, .23 + .49 * smoothstep(.03,.36,d) + .05 * w);
+ stream += foam * (.29 * smoothstep(.91, 1., flow) * patchiness + .48 * (1. - smoothstep(.014,.102,d)));
+ c = mix(c, stream, fresh);
  // 两道水线沿海岸的距离场依次向沙滩靠拢。
  float tide = fract(d * 2.5 + time * .22 + w * .05);
  float crest = smoothstep(.65, .97, tide) * (1. - smoothstep(.97, 1., tide));
- c = mix(c, foam, crest * (1. - smoothstep(.08, .62, d)) * (.17 + .33 * patchiness));
+ c = mix(c, foam, (1. - fresh) * crest * (1. - smoothstep(.08, .62, d)) * (.17 + .33 * patchiness));
  ` : ''}
  float radius = min(distance(p,lantern), distance(p,beacon));
  float pool = 1. - smoothstep(.15, 2.26 + .06*w, radius);
@@ -910,7 +923,7 @@ function model(view, island = null) {
     if (island) {
         return islandScene(island, {
             view, world, cam, gl, geos, floor, sun, ambient, skyFill, water, night, sunset, lights, clock,
-            house, pine, canopy, box, orb, pole, shape, lamp, windmill, grow, fence, finish, glow, sailboat, season,
+            house, pine, canopy, box, orb, pole, shape, lamp, windmill, grow, fence, finish, glow, sailboat, season, flowers,
         });
     }
     const yard = pasture();

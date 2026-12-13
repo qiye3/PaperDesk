@@ -26,7 +26,7 @@ function islandCoast(x, z, grass = false) {
     const curve = 0.23 * Math.sin(1.4 * x + 0.39 * z) + 0.18 * Math.cos(1.12 * z - 0.43 * x);
     const bays = 0.34 * Math.sin(0.52 * x - 0.33 * z) + 0.22 * Math.sin(z * 0.77 + x * 0.18);
     if (grass) {
-        const meadow = Math.min(rounded(16.8, 16.8, 2.1), rounded(20.1, 13.5, 5.2), rounded(11.8, 18.2, 3.6));
+        const meadow = Math.min(rounded(16.8, 16.8, 2.1), rounded(x > 0 ? 22.9 : 20.9, 13.9, 5.2), rounded(11.8, 18.2, 3.6));
         return Math.max(0, meadow + 0.55 + curve + 0.55 * bays);
     }
     const coast = Math.min(
@@ -88,7 +88,7 @@ function drawShore(scene) {
         const radius = 17 + 3.6 * Math.sin(n * 4.7);
         const x = radius * Math.sin(angle) * 1.17;
         const z = radius * Math.cos(angle);
-        if (Math.max(Math.abs(x), Math.abs(z)) < 16.36 || islandCoast(x, z, true) > 0.35) {
+        if (Math.max(Math.abs(x), Math.abs(z)) < 16.36 || islandCoast(x, z, true) > 0.35 || waterDepth(x, z) > -0.6) {
             continue;
         }
         for (const direction of [-1, 0, 1]) {
@@ -226,6 +226,8 @@ function landscape(state, scene) {
         scene.water.uniforms.deep.value.lerp(new THREE.Color('#293384'), 0.3);
     }
     drawShore(scene);
+    drawNature(scene, island);
+    drawGround(scene, island.ground);
     scene.sailboat(-15.2, nearWater(-15.2, 1) + 1.3, 1.52, 0.4);
     scene.sailboat(17.2, nearWater(17.2, -1) - 1.4, 1.14, 0);
     driftingPetals(scene);
@@ -270,7 +272,7 @@ function landscape(state, scene) {
     }
     // 草地细节没有碰撞和经营效果，随占地消失，不另建动画或交互节点。
     for (const position of IslandFarm.positions) {
-        if (island.cells[position] || (state.survey && !IslandFarm.available(state, position))) {
+        if (island.cells[position] || island.ground[position] || (state.survey && !IslandFarm.available(state, position))) {
             continue;
         }
         const phase = Math.sin(position * 73.47) * 903.17;

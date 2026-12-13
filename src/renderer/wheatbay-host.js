@@ -72,6 +72,7 @@
             current: game.current,
             qualified: game.qualified,
             storage: game.storage,
+            tileStock: game.tileStock,
             stock: game.stock,
             collection: game.collection,
             light: game.light,

@@ -408,3 +408,85 @@ test('岛上时钟、昼夜与每日题共用北京零点，睡眠后按经过�
     assert.deepEqual([...resumed.stages], [8, 8]);
     assert.equal(resumed.next, Infinity);
 });
+
+test('初始水域可整片回收，旧存档不覆盖作物也不重复放置', () => {
+    const game = play();
+    const island = farm.current(game);
+    const water = Object.keys(island.ground).filter((key) => island.ground[key] === 'water');
+    assert.equal(water.length, 16);
+    assert.ok(water.every((key) => farm.available(game, Number(key)) && !island.cells[key]));
+    const changes = Object.fromEntries(water.map((key) => [key, 'grass']));
+    const request = {action: 'terrain', island: 0, changes, cost: 0};
+    assert.equal(farm.act(game, request, now), undefined);
+    farm.migrate(game);
+    assert.equal(game.tileStock.water, 16);
+    assert.ok(water.every((key) => !island.ground[key]));
+    assert.equal(farm.act(game, request, now), undefined);
+    assert.equal(game.tileStock.water, 16);
+
+    const existing = play();
+    delete existing.tileStock;
+    const port = farm.current(existing);
+    delete port.ground;
+    port.cells[water[0]] = {type: 'wheat', crop: true, due: now + 3600};
+    farm.migrate(existing);
+    assert.equal(port.ground[water[0]], undefined);
+    assert.equal(port.ground[water[1]], 'water');
+    assert.equal(port.cells[water[0]].due, now + 3600);
+});
+
+test('地形用金币购买，先用库存，批量挪动只补净差额，地块跨岛共用', () => {
+    const game = play();
+    game.coins = 12;
+    const buy = {action: 'buyTile', type: 'water'};
+    assert.equal(farm.act(game, buy, now), undefined);
+    assert.equal(game.coins, 6);
+    const first = {action: 'terrain', island: 0, changes: {558: 'water', 559: 'water'}, cost: 6};
+    const quote = farm.terrainQuote(game, first.changes);
+    assert.equal(quote.needed, 1);
+    assert.equal(farm.current(game).ground[558], undefined);
+    assert.equal(farm.act(game, first, now), undefined);
+    assert.equal(game.coins, 0);
+    assert.equal(game.tileStock.water, 0);
+    const move = {...first, changes: {557: 'water', 558: 'grass', 559: 'grass'}, cost: 0};
+    assert.equal(farm.act(game, move, now), undefined);
+    assert.equal(game.tileStock.water, 1);
+    game.islands.push(farm.newIsland());
+    farm.act(game, {action: 'visit', index: 1}, now);
+    assert.equal(farm.act(game, {...first, island: 1, changes: {558: 'water'}, cost: 0}, now), undefined);
+    assert.equal(game.tileStock.water, 0);
+    assert.equal(game.islands[1].ground[558], 'water');
+    assert.equal(game.islands[0].ground[557], 'water');
+    assert.equal(game.coins, 0);
+});
+
+test('地形不覆盖已有建筑，拒绝非法计价、锁地和经营结束后的提交', () => {
+    const game = play();
+    game.coins = 20;
+    const request = {action: 'terrain', island: 0, changes: {558: 'water'}, cost: 6};
+    const saved = structuredClone(game);
+    for (const changes of [{558: 'water', 496: 'water'}, {0: 'water'}, {558: 'fake'}, {'0558': 'sand'}]) {
+        assert.ok(farm.act(game, {...request, changes}, now));
+    }
+    assert.ok(farm.act(game, {...request, island: 1}, now));
+    assert.ok(farm.act(game, {...request, cost: 0}, now));
+    assert.ok(farm.act(game, request, game.until));
+    assert.ok(farm.act(game, {action: 'buyTile', type: 'water'}, game.until));
+    assert.deepEqual(game, saved);
+    assert.equal(farm.act(game, request, now), undefined);
+    assert.ok(farm.act(game, {action: 'place', index: 558, type: 'wheat'}, now));
+    assert.ok(farm.act(game, {action: 'move', from: 461, index: 558}, now));
+    assert.equal(game.coins, 14);
+});
+
+test('水格共享岸线，行尾不和下一行行首错误相连', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const context = {IslandFarm: farm};
+    const code = fs.readFileSync(path.join(__dirname, '../extensions/wheatbay/island-terrain.js'), 'utf8');
+    require('node:vm').runInNewContext(code, context);
+    const pair = {528: 'water', 529: 'water'};
+    assert.ok(context.pondDepth(pair, 1, 0.5) > 0.4);
+    assert.equal(context.pondDepth(pair, 2.5, 0.5), 0);
+    assert.ok(context.pondDepth({543: 'water', 544: 'water'}, 15.99, 0.5) < 0.02);
+});

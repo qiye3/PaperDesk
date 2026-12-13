@@ -62,11 +62,44 @@
         };
     });
     const region = (index) => regions[index];
+    // 开局景物与购买的地形用同一份存档。空对象表示已经清空，不能再补发。
+    function startingGround(cells) {
+        const ground = {};
+        function add(type, row, columns) {
+            for (const column of columns) {
+                const index = row * side + column;
+                if (!cells[index]) {
+                    ground[index] = type;
+                }
+            }
+        }
+        add('water', 11, [19, 20, 21]);
+        add('water', 12, [18, 19, 20, 21, 22]);
+        add('water', 13, [18, 19, 20, 21]);
+        add('water', 14, [20, 21]);
+        add('water', 15, [21, 22]);
+        add('grove', 10, [17, 21]);
+        add('grove', 11, [16]);
+        add('grove', 19, [10]);
+        add('grove', 20, [11]);
+        add('flowers', 13, [17]);
+        add('flowers', 15, [20]);
+        add('flowers', 18, [11]);
+        add('flowers', 21, [12]);
+        return ground;
+    }
     function newIsland() {
-        return {owned: [], cells: {461: {type: 'pine'}, 496: {type: 'house'}, 562: {type: 'tree'}}};
+        return {owned: [], ground: {}, cells: {461: {type: 'pine'}, 496: {type: 'house'}, 562: {type: 'tree'}}};
     }
     // 旧岛的 8 × 6 区域居中平移，已购的三档土地各换一块同价地，保留作物时间和原址记录。
     function migrate(game) {
+        migratePlots(game);
+        game.tileStock ??= {};
+        for (const [id, island] of game.islands.entries()) {
+            island.ground ??= id === 0 ? startingGround(island.cells) : {};
+        }
+    }
+    function migratePlots(game) {
         if (game.islands[0].owned) {
             return;
         }
@@ -84,6 +117,8 @@
     }
 
     function create(now) {
+        const port = newIsland();
+        port.ground = startingGround(port.cells);
         return {
             since: now,
             xp: 0,
@@ -95,7 +130,8 @@
             basic: {},
             used: [],
             completed: {},
-            islands: [newIsland()],
+            islands: [port],
+            tileStock: {},
             current: 0,
             storage: [],
             stock: {wheat: 0, carrot: 0, bloom: 0, flour: 0, egg: 0},
@@ -162,7 +198,7 @@
         if (from === index) {
             return;
         }
-        if (cells[index]) {
+        if (cells[index] || current(game).ground[index]) {
             return '请选择空地';
         }
         const price = moveCost(source.type);
@@ -304,6 +340,73 @@
             return '尚未成熟或材料不足';
         }
     }
+    // 先结算整张草图的库存净变化。同一批收回再铺的地块不重复购买。
+    function terrainQuote(game, changes) {
+        const island = current(game);
+        const ground = {...island.ground};
+        const stock = {...game.tileStock};
+        if (!changes || typeof changes !== 'object' || Array.isArray(changes)) {
+            return {error: '地形草图无效'};
+        }
+        for (const [key, type] of Object.entries(changes)) {
+            const index = Number(key);
+            if (String(index) !== key || !available(game, index) || island.cells[index]) {
+                return {error: '只能编辑已解锁的空地'};
+            }
+            if (typeof type !== 'string' || !Object.hasOwn(items.terrain, type)) {
+                return {error: '未知地形'};
+            }
+            const previous = ground[index];
+            if (previous) {
+                stock[previous] = (stock[previous] || 0) + 1;
+                delete ground[index];
+            }
+            if (type !== 'grass') {
+                stock[type] = (stock[type] || 0) - 1;
+                ground[index] = type;
+            }
+        }
+        let cost = 0;
+        let needed = 0;
+        for (const [type, count] of Object.entries(stock)) {
+            if (count < 0) {
+                needed -= count;
+                cost -= count * items.terrain[type][3];
+                stock[type] = 0;
+            }
+        }
+        return {ground, stock, cost, needed};
+    }
+    function editTerrain(game, request) {
+        if (request.island !== game.current) {
+            return '请在原岛修改地形';
+        }
+        const quote = terrainQuote(game, request.changes);
+        if (quote.error) {
+            return quote.error;
+        }
+        // 预览后若库存发生变化，不能擅自追加扣款。
+        if (quote.cost !== request.cost) {
+            return '地形费用已变化，请重新确认';
+        }
+        if (game.coins < quote.cost) {
+            return '金币不足';
+        }
+        game.coins -= quote.cost;
+        game.tileStock = quote.stock;
+        current(game).ground = quote.ground;
+    }
+    function buyTile(game, type) {
+        if (typeof type !== 'string' || !Object.hasOwn(items.terrain, type) || type === 'grass') {
+            return '请选择可购买的地形';
+        }
+        const price = items.terrain[type][3];
+        if (game.coins < price) {
+            return '金币不足';
+        }
+        game.coins -= price;
+        game.tileStock[type] = (game.tileStock[type] || 0) + 1;
+    }
     function act(game, request, now) {
         const {action, index} = request;
         if (action === 'enter' && game.pass && !playing(game, now)) {
@@ -329,6 +432,10 @@
                 return buyIsland(game, index);
             case 'unlock':
                 return expand(game, index);
+            case 'buyTile':
+                return buyTile(game, request.type);
+            case 'terrain':
+                return editTerrain(game, request);
             case 'move':
                 return relocate(game, request.from, index);
             case 'light': {
@@ -342,6 +449,9 @@
         }
         if (!available(game, index)) {
             return '土地尚未解锁';
+        }
+        if (current(game).ground[index]) {
+            return '请先收回地形块';
         }
         if (action === 'store') {
             return storeObject(game, index);
@@ -360,6 +470,7 @@
     return {
         act,
         restoreCost,
+        terrainQuote,
         correctionPay,
         growingMinutes,
         create,
