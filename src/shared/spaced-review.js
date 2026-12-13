@@ -9,11 +9,7 @@
     const intervals = [1, 3, 7, 14, 30];
     const limit = 5;
 
-    function addDays(date, days) {
-        const next = new Date(date + 'T12:00:00');
-        next.setDate(next.getDate() + days);
-        return daily.localDate(next);
-    }
+    const addDays = daily.addDays;
 
     function sourceKey(source) {
         if (source.libraryQuestionId) {

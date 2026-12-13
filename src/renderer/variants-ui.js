@@ -116,7 +116,7 @@ window.PaperdeskVariantsUI = {
             const groups = items.map(set => {
                 const id = esc(set.id);
                 return `<section class="panel"><div class="actions"><strong>${esc(set.origin.title)}</strong>
-                    <span class="smallmuted">${esc(set.direction)} · ${esc(set.difficulty)} · ${esc(set.created.slice(0,10))}</span>
+                    <span class="smallmuted">${esc(set.direction)} · ${esc(set.difficulty)} · ${esc(PaperdeskTime.date(set.created))}</span>
                     ${btn('整组练习','play','variant:start:' + id,'small primary')}
                     ${btn('重新生成',null,'variant:again:' + id,'small')}
                     ${btn('删除整组',null,'variant:delete:' + id,'small')}</div>

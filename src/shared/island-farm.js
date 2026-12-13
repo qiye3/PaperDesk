@@ -209,6 +209,11 @@
             return dx <= 1 && dz <= 1;
         });
     }
+    function growingMinutes(cells, index, type) {
+        const normal = items.minutes[type];
+        const boosted = index !== null && sheltered(cells, index);
+        return Math.max(60, boosted ? normal * 0.75 : normal);
+    }
     function place(game, {index, type, reward}, now) {
         const {cells} = current(game);
         if (cells[index]) {
@@ -230,8 +235,7 @@
                 return '金币不足';
             }
             game.coins -= price;
-            const minutes = item ? 20 : items.crops[type][3];
-            const duration = minutes * 60000 * (sheltered(cells, index) ? 0.75 : 1);
+            const duration = growingMinutes(cells, index, item ? 'seed' : type) * 60000;
             cells[index] = {
                 type,
                 crop: true,
@@ -277,15 +281,25 @@
         if (cell.crop && cell.due <= now) {
             game.stock[cell.type] += cell.color ? 2 : 1;
             delete cells[index];
-        } else if (cell.type === 'mill' && game.stock.wheat >= 2) {
-            game.stock.wheat -= 2;
-            game.stock.flour++;
-        } else if (cell.type === 'coop' && cell.due <= now) {
-            game.stock.egg++;
-            delete cell.due;
-        } else if (cell.type === 'coop' && !cell.due && game.stock.wheat > 0) {
-            game.stock.wheat--;
-            cell.due = now + (cell.reward ? 20 : 30) * 60000;
+        } else if (cell.type === 'mill' || cell.type === 'coop') {
+            const mill = cell.type === 'mill';
+            if (cell.due) {
+                if (now < cell.due) {
+                    return mill ? '还在磨面' : '尚未产蛋';
+                }
+                game.stock[mill ? 'flour' : 'egg']++;
+                delete cell.due;
+                delete cell.at;
+                return;
+            }
+            const count = mill ? 2 : 1;
+            if (game.stock.wheat < count) {
+                return '小麦不足';
+            }
+            const type = cell.reward && !mill ? 'hen' : cell.type;
+            game.stock.wheat -= count;
+            cell.at = now;
+            cell.due = now + items.minutes[type] * 60000;
         } else {
             return '尚未成熟或材料不足';
         }
@@ -347,6 +361,7 @@
         act,
         restoreCost,
         correctionPay,
+        growingMinutes,
         create,
         newIsland,
         region,

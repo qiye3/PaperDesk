@@ -13,14 +13,12 @@
         if (attempt.start > 0) {
             return daily.localDate(new Date(attempt.start));
         }
-        return attempt.finishTime?.slice(0, 10) || '';
+        return attempt.finishTime ? daily.localDate(attempt.finishTime) : '';
     }
 
     function history(state, days = 0, now = new Date()) {
-        const since = new Date(now);
-        since.setDate(since.getDate() - days + 1);
-        const from = days ? daily.localDate(since) : '';
         const to = daily.localDate(now);
+        const from = days ? daily.addDays(to, 1 - days) : '';
         return state.attempts.filter(a => !a.practice && a.stage === 'done' &&
             (!days || (dateOf(a) >= from && dateOf(a) <= to)))
             .sort((a, b) => dateOf(b).localeCompare(dateOf(a)) || (b.start || 0) - (a.start || 0));

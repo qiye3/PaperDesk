@@ -174,7 +174,7 @@ test('播种逐格付费，未解锁、余额不足、重复播种和到点不�
     assert.ok(farm.act(game, {...plant, index: 559, type: 'carrot'}, game.until));
     assert.equal(game.coins, 1);
     game.pass = true;
-    const later = now + 25 * 60000;
+    const later = now + 5 * 3600000;
     farm.act(game, {action: 'enter'}, later);
     assert.equal(farm.act(game, {action: 'produce', index: 558}, later), undefined);
     assert.equal(game.stock.wheat, 1);
@@ -182,6 +182,59 @@ test('播种逐格付费，未解锁、余额不足、重复播种和到点不�
     assert.ok(farm.act(game, plant, later));
     assert.equal(farm.act(game, {...plant, type: 'carrot'}, later), undefined);
     assert.equal(game.coins, 0);
+});
+test('种植、温室和限定作物共用小时制，温室也不能短于一小时', () => {
+    for (const [type, base, boosted] of [
+        ['carrot', 60, 60],
+        ['wheat', 300, 225],
+        ['bloom', 540, 405],
+        ['seed', 240, 180],
+    ]) {
+        for (const sheltered of [false, true]) {
+            const game = play();
+            game.islands.push(farm.newIsland(), farm.newIsland());
+            game.coins = 10;
+            if (sheltered) {
+                game.islands[0].cells[559] = {type: 'glass'};
+            }
+            const plan = {action: 'place', type, index: 558};
+            if (type === 'seed') {
+                game.collection.push({kind: 'seed', date: '2026-12-12', color: '金黄'});
+                plan.type = 'wheat';
+                plan.reward = '2026-12-12';
+            }
+            assert.equal(farm.act(game, plan, now), undefined);
+            const length = sheltered ? boosted : base;
+            assert.equal(game.islands[0].cells[558].due, now + length * 60000);
+            assert.match(items.useText(type, length), /小时/);
+        }
+    }
+});
+test('磨面和产蛋按真实时间推进，提前领取不重复扣料，收取后清空工位', () => {
+    for (const [type, reward, hours, product] of [
+        ['mill', false, 2, 'flour'],
+        ['coop', false, 6, 'egg'],
+        ['coop', true, 4, 'egg'],
+    ]) {
+        const game = play();
+        game.islands[0].cells[558] = {type, reward};
+        game.stock.wheat = 5;
+        const produce = {action: 'produce', index: 558};
+        assert.equal(farm.act(game, produce, now), undefined);
+        assert.equal(game.stock[product], 0);
+        const due = now + hours * 3600000;
+        assert.equal(game.islands[0].cells[558].due, due);
+        assert.ok(farm.act(game, produce, now + 1000));
+        assert.ok(farm.act(game, {action: 'store', index: 558}, now + 1500));
+        assert.equal(game.stock.wheat, type === 'mill' ? 3 : 4);
+        const restored = JSON.parse(JSON.stringify(game));
+        assert.ok(farm.act(restored, produce, due));
+        restored.pass = true;
+        farm.act(restored, {action: 'enter'}, due);
+        assert.equal(farm.act(restored, produce, due), undefined);
+        assert.equal(restored.stock[product], 1);
+        assert.equal(restored.islands[0].cells[558].due, undefined);
+    }
 });
 test('新建同时检查材料和金币，收起换位与直接搬迁同价', () => {
     const game = play();
@@ -327,4 +380,31 @@ test('优先续用设计会话，只有明确丢失时新建，采用当前模�
     assert.equal(calls[1].at(-2), id);
     assert.equal(fs.readFileSync(path.join(directory, 'session.txt'), 'utf8'), nextId);
     assert.ok(!fs.readdirSync(directory).some((name) => name.startsWith('design-')));
+});
+
+test('岛上时钟、昼夜与每日题共用北京零点，睡眠后按经过时间补足作物和鸡舍进度', () => {
+    const time = require('../src/shared/beijing-time.js');
+    const clock = {PaperdeskTime: time};
+    const code = fs.readFileSync(path.join(__dirname, '../extensions/wheatbay/island-clock.js'), 'utf8');
+    require('node:vm').runInNewContext(code, clock);
+    const before = Date.parse('2026-12-31T15:59:59Z');
+    const after = before + 1000;
+    assert.equal(clock.islandTimeAt(before).clock, '23:59');
+    assert.equal(clock.islandTimeAt(after).clock, '00:00');
+    assert.equal(clock.islandTimeAt(after).day, localDate(after));
+    assert.equal(clock.islandTimeAt(after).day, '2027-01-01');
+    assert.equal(time.dateTime('2026-12-31T16:00:01Z'), '2027-01-01 00:00:01');
+    assert.equal(time.dateTime('2026-12-31'), '2026-12-31');
+    const phases = [0, 6, 7, 17, 19].map((hour) => clock.islandTimeAt(after + hour * 3600000).phase);
+    assert.deepEqual(phases, ['night', 'dawn', 'day', 'dusk', 'night']);
+    const cells = {
+        558: {crop: true, at: before, due: before + 300000},
+        559: {type: 'coop', due: before + 1800000},
+    };
+    assert.equal(clock.islandGrowth(cells, before).next, before + 37500);
+    assert.equal(clock.islandGrowth(cells, before + 150000).stages[0], 4);
+    assert.equal(clock.islandGrowth(cells, before + 300000).next, cells[559].due);
+    const resumed = clock.islandGrowth(cells, before + 7200000);
+    assert.deepEqual([...resumed.stages], [8, 8]);
+    assert.equal(resumed.next, Infinity);
 });

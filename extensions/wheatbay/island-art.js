@@ -166,6 +166,25 @@ const preview = (() => {
     let renderer;
     let close;
     const T = THREE;
+    let starLayer;
+    function createStarLayer() {
+        // 星点只随拖动产生轻微视差，静止时不占用动画帧。
+        const stars = document.createElement('canvas');
+        stars.className = 'stars';
+        stars.width = 1120;
+        stars.height = 800;
+        const brush = stars.getContext('2d');
+        for (let index = 1; index <= 148; index++) {
+            const x = (index * 733.648) % stars.width;
+            const y = ((((Math.sin(index * 42) * 43218.17) % 1) + 1) % 1) * stars.height;
+            const bright = index % 7 === 0;
+            brush.fillStyle = bright ? '#fff4dbcf' : '#dce5ff84';
+            brush.beginPath();
+            brush.arc(x, y, bright ? 2 : 1.25, 0, Math.PI * 2);
+            brush.fill();
+        }
+        return stars;
+    }
     function mount(element, item) {
         close?.();
         if (!element) {
@@ -185,10 +204,12 @@ const preview = (() => {
         pivot.rotation.set(0.23, -0.55, 0, 'YXZ');
         const key = new T.DirectionalLight('#fff2dc', 2.4);
         key.position.set(-3, 6, 4);
-        const rim = new T.DirectionalLight('#ffe0a0', 1.68);
+        const rim = new T.DirectionalLight('#d1deff', 2.85);
         rim.position.set(2, 2, -4);
-        world.add(pivot, key, rim, new T.HemisphereLight('#fff9ec', '#a8c5d3', 1.85));
+        world.add(pivot, key, rim, new T.HemisphereLight('#fff9ec', '#a6abc2', 1.5));
         const slot = element.querySelector('.turntable');
+        const stars = (starLayer ??= createStarLayer());
+        slot.append(stars);
         slot.append(canvas);
         let zoom = 1;
         function paint() {
@@ -204,7 +225,14 @@ const preview = (() => {
             camera.left = -camera.top * aspect;
             camera.right = -camera.left;
             camera.updateProjectionMatrix();
-            renderer.setSize(width, height, false);
+            if (
+                canvas.width !== Math.floor(width * renderer.getPixelRatio()) ||
+                canvas.height !== Math.floor(height * renderer.getPixelRatio())
+            ) {
+                renderer.setSize(width, height, false);
+            }
+            stars.style.transform =
+                'translate(' + 2 * Math.sin(pivot.rotation.y) + '%, ' + 2 * Math.sin(pivot.rotation.x) + '%)';
             renderer.render(world, camera);
         }
         const watch = new ResizeObserver(paint);
@@ -220,6 +248,7 @@ const preview = (() => {
             } else {
                 dialog.append(element);
                 dialog.showModal();
+                dialog.focus({preventScroll: true});
             }
         }
         element.querySelector('button').onclick = toggle;

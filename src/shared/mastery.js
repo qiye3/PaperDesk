@@ -7,7 +7,13 @@
     }
 })(globalThis, (daily, tags, mistakes, tutor) => {
     const inFolder = (q, folder) => !folder || q.folder === folder || q.folder?.startsWith(folder + '/');
-    const dateOf = a => a.date || (a.start > 0 ? daily.localDate(new Date(a.start)) : a.finishTime?.slice(0, 10) || '');
+    function dateOf(attempt) {
+        if (attempt.date) {
+            return attempt.date;
+        }
+        const timestamp = attempt.start || attempt.finishTime;
+        return timestamp ? daily.localDate(timestamp) : '';
+    }
     const average = values => values.length ? values.reduce((sum, n) => sum + n, 0) / values.length : null;
     const ratio = (rows, test) => rows.length ? rows.filter(test).length / rows.length : null;
     const median = values => {
@@ -17,10 +23,8 @@
     };
 
     function records(state, days, folder, now = new Date()) {
-        const since = new Date(now);
-        since.setDate(since.getDate() - days + 1);
-        const from = daily.localDate(since);
         const to = daily.localDate(now);
+        const from = days ? daily.addDays(to, 1 - days) : '';
         const causes = mistakes.overrides(state);
         const rows = [];
         for (const a of state.attempts) {

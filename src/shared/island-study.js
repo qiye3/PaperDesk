@@ -217,7 +217,7 @@
                 (row) =>
                     row.question.status !== '已掌握' &&
                     (row.rank !== 3 ||
-                        Date.parse(date + 'T00:00:00') >=
+                        daily.midnight(date) >=
                             game.completed['q:' + row.question.id] + 30 * 86400000),
             );
         const hard = ranked.filter(({question}) => question.level >= 4 || question.minutes >= 30);

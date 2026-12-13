@@ -1,3 +1,51 @@
+// 岛上日期和天色取自北京时间。成熟与经营截止时间始终比较绝对时间戳。
+function islandTimeAt(now) {
+    const date = PaperdeskTime.parts(now);
+    const {hour, minute} = date;
+    let phase = 'day';
+    if (hour < 6 || hour >= 19) {
+        phase = 'night';
+    } else if (hour < 7) {
+        phase = 'dawn';
+    } else if (hour >= 17) {
+        phase = 'dusk';
+    }
+    return {
+        phase,
+        hour: hour + minute / 60,
+        clock: String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0'),
+        date: (date.month + 1) + '月' + date.day + '日',
+        weekday: '周' + '日一二三四五六'[date.weekday],
+        day: date.date,
+        month: date.month,
+    };
+}
+
+// 只在作物进入下一生长阶段或鸡蛋可领取时更新岛面，后台恢复后直接跳到当前进度。
+function islandGrowth(cells, now) {
+    let next = Infinity;
+    const stages = [];
+    for (const cell of Object.values(cells)) {
+        if (!cell.due) {
+            continue;
+        }
+        if (cell.due <= now) {
+            stages.push(8);
+            continue;
+        }
+        if (!cell.crop) {
+            stages.push(0);
+            next = Math.min(next, cell.due);
+            continue;
+        }
+        const step = (cell.due - cell.at) / 8;
+        const stage = Math.max(0, Math.floor((now - cell.at) / step));
+        stages.push(stage);
+        next = Math.min(next, Math.ceil(cell.at + (stage + 1) * step));
+    }
+    return {stages, next};
+}
+
 // 农时由本地时间决定。下一帧画不画，和下一格幼苗何时长高，分别计时。
 const stillAfter = 45000;
 let activeUntil = 0;

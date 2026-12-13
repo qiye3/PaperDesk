@@ -1,11 +1,11 @@
 /* 错因按独立作答记录；未分类错题从逐题评分派生，完成状态沿用对应订正。 */
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) {
-        module.exports = factory(require('./corrections.js'), require('./grading.js'));
+        module.exports = factory(require('./corrections.js'), require('./grading.js'), require('./beijing-time.js'));
     } else {
-        root.PaperdeskMistakes = factory(root.PaperdeskCorrections, root.PaperdeskGrading);
+        root.PaperdeskMistakes = factory(root.PaperdeskCorrections, root.PaperdeskGrading, root.PaperdeskTime);
     }
-})(globalThis, (corrections, grading) => {
+})(globalThis, (corrections, grading, time) => {
     const personal = [
         {id: 'cause-no-idea', name: '没有思路'},
         {id: 'cause-avoidance', name: '畏难跳过'},
@@ -122,7 +122,7 @@
             paperKey: '',
             title: '阅读订正',
             questionTitle: question.title,
-            date: new Date(now).toLocaleDateString('sv-SE'),
+            date: time.date(now),
             number: '',
             createdAt: now,
         };

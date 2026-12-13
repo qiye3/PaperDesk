@@ -19,7 +19,7 @@ function model(view, island = null) {
         view.prepend(gl.domElement);
     }
     const night = sky === 'night',
-        sunset = sky === 'gold';
+        sunset = sky === 'gold' || sky === 'dawn' || sky === 'dusk';
     const color = (c) => new T.Color(c),
         pi = Math.PI;
     world.background = color(night ? 0x152e57 : sunset ? 0xf5b993 : 0xa1deda);
@@ -186,11 +186,7 @@ function model(view, island = null) {
     function createTerrain() {
         const field = (x, z, grass = false) => {
             if (island) {
-                const edge = IslandFarm.side / 2 + (grass ? -0.48 : 0.68);
-                const dx = Math.max(0, Math.abs(x) - edge);
-                const dz = Math.max(0, Math.abs(z) - edge);
-                const shore = grass ? 0 : 0.19 * Math.sin(1.9*x+z) + 0.1 * Math.cos(z*3-x);
-                return Math.max(dx,dz) + shore;
+                return islandCoast(x, z, grass);
             }
             let best = 10;
             const u = x + 7.5,
@@ -208,12 +204,12 @@ function model(view, island = null) {
             }
             return best + 0.032 * Math.sin(x * 5 + z * 2) + 0.027 * Math.sin(z * 8 - x);
         };
-        const floor = island ? new T.PlaneGeometry(40, 40, 256, 256) : new T.PlaneGeometry(22, 22, 198, 198);
+        const floor = island ? new T.PlaneGeometry(56, 50, 304, 272) : new T.PlaneGeometry(22, 22, 198, 198);
         floor.rotateX(-pi / 2);
         const points = floor.attributes.position,
             clamp = (t) => Math.max(0, Math.min(1, t)),
             rgb = [];
-        const herbs = 0xa7c66d;
+        const herbs = island ? 0x94bc65 : 0xa7c66d;
         for (let i = 0; i < points.count; i++) {
             const x = points.getX(i),
                 z = points.getZ(i),
@@ -223,21 +219,25 @@ function model(view, island = null) {
                 0.21 +
                 0.235 * clamp((0.72 - v) * 6) -
                 0.62 * clamp((u - 0.51) * 4) +
-                0.009 * Math.sin(x * 9 - z * 7);
+                (island ? 0.002 : 0.009) * Math.sin(x * 9 - z * 7);
             points.setY(i, h);
             const c = color(0xf9d68a)
                 .lerp(color(herbs), clamp((0.62 - v) * 16))
                 .multiplyScalar(0.96 + 0.05 * Math.cos(x * 2.7 + z * 2) + rnd() * 0.055);
+            if (island && v < 0.62) {
+                c.multiplyScalar(0.96 + 0.055 * Math.sin(x * 0.57 - z * 0.23) + 0.04 * Math.cos(z * 0.86 + x * 0.38));
+            }
             rgb.push(c.r, c.g, c.b);
         }
         floor.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
         floor.computeVertexNormals();
-        const density = island ? 6 : 12;
+        const density = island ? 4 : 12;
+        const fade = island ? 0.24 : 0.5;
         const mask = new Uint8Array(256 * 256);
         for (let i = 0; i < mask.length; i++) {
-            mask[i] = Math.floor(
-                clamp((field(((i % 256) - 127.5) / density, (Math.floor(i / 256) - 127.5) / density) - 0.46) * 0.5) * 255,
-            );
+            const x = ((i % 256) - 127.5) / density;
+            const z = (Math.floor(i / 256) - 127.5) / density;
+            mask[i] = Math.floor(clamp((field(x, z) - 0.46) * fade) * 255);
         }
         const dist = new T.DataTexture(mask, 256, 256, T.RedFormat);
         dist.magFilter = T.LinearFilter;
@@ -273,7 +273,7 @@ function model(view, island = null) {
  uniform sampler2D coast;uniform vec3 deep,light,foam;uniform float time;varying vec2 p;
  float hash(vec2 v){return fract(sin(dot(v,vec2(31.32,9.91)))*11238.14);}
  void main(){
- float d=texture2D(coast,p*${island ? '6.' : '12.'}/256.+.5).r;
+ float d=texture2D(coast,p*${island ? '4.' : '12.'}/256.+.5).r;
  float w=sin(p.x*2.8+p.y*2.+time)+sin(p.y*4.2-time*.7);
  float v=sin(p.y*24.+time*1.4+w*1.4+p.x*2.+sin(p.x*3.-time))*0.5+0.5;
  float patchiness=0.5+0.5*sin(2.2*p.x+cos(5.*p.y-time)+time*.45);
@@ -542,7 +542,8 @@ function model(view, island = null) {
         buildCargoBoat();
     }
 
-    const season = Math.floor(((new Date(farmNow()).getMonth() + 10) % 12) / 3);
+    const month = island ? PaperdeskTime.parts(farmNow()).month : new Date(farmNow()).getMonth();
+    const season = Math.floor(((month + 10) % 12) / 3);
     const foliage = ['#efa3ac', '#76ad45', '#de773b', '#a8ceba'][season];
     function canopy(x, z, k) {
         pole(x, 0.83, z, 0.089 * k, 0.94 * k, wood);
@@ -894,7 +895,7 @@ function model(view, island = null) {
     }
     if (island) {
         return islandScene(island, {
-            view, world, cam, gl, geos, floor, sun, water, night, sunset, lights, clock,
+            view, world, cam, gl, geos, floor, sun, ambient, skyFill, water, night, sunset, lights, clock,
             house, pine, canopy, box, orb, pole, shape, lamp, windmill, grow, fence, finish, glow,
         });
     }

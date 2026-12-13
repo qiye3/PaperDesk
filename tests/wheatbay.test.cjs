@@ -6,8 +6,8 @@ const test = require('node:test');
 const {letters} = require('../src/renderer/wheatbay-host.js');
 const {localDate} = require('../src/shared/daily-question.js');
 
-test('交卷奖励按本地日期和训练类型去重，不计旧记录、空卷、草稿或待补交', () => {
-    const since = new Date(2026, 11, 12, 9).getTime();
+test('交卷奖励按北京日期和训练类型去重，不计旧记录、空卷、草稿或待补交', () => {
+    const since = Date.parse('2026-12-12T09:00:00+08:00');
     const example = {
         start: since + 1000, finishTime: new Date(since + 3000).toISOString(),
         stage: 'done', training: {kind: 'calc'}, answers: ['1'],
@@ -18,7 +18,7 @@ test('交卷奖励按本地日期和训练类型去重，不计旧记录、空�
         {...example, training: null, answers: [' '], drafts: ['1']},
         {...example, training: null, stage: 'upload'},
         {...example, training: null, start: since - 1},
-        {...example, training: null, finishTime: new Date(2026, 11, 13, 0, 1).toISOString()},
+        {...example, training: null, finishTime: '2026-12-12T16:01:00Z'},
     ];
     assert.deepEqual(letters(attempts, since, localDate), [
         '2026-12-12/calc', '2026-12-12/rush', '2026-12-12/mock', '2026-12-13/practice',

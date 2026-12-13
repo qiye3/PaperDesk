@@ -28,7 +28,7 @@ function fail(code, message) {
 
 const uid = prefix => prefix + '-' + randomUUID();
 const timestamp = () => new Date().toISOString();
-const date = () => timestamp().slice(0, 10);
+const {date} = require('../shared/beijing-time.js');
 const binaryPattern = () => /data:(image\/(?:png|jpeg|gif|webp)|application\/pdf);base64,([A-Za-z0-9+/=]+)/g;
 
 function find(items, id, label) {

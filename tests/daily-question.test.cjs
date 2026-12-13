@@ -24,9 +24,12 @@ function fixture() {
     };
 }
 
-test('按本地日期固定选题，抽中即锁定，设置变更不换题，次日独立选题', () => {
+test('按北京时间固定选题，抽中即锁定，设置变更不换题，次日独立选题', () => {
     const state = fixture();
-    assert.equal(daily.localDate(new Date(2026, 11, 3, 23, 59)), '2026-12-03');
+    assert.equal(daily.localDate(new Date('2026-12-03T15:59:59.999Z')), '2026-12-03');
+    assert.equal(daily.localDate(new Date('2026-12-03T16:00:00Z')), '2026-12-04');
+    assert.equal(daily.addDays('2024-03-01', -1), '2024-02-29');
+    assert.equal(daily.midnight('2026-12-04'), Date.parse('2026-12-03T16:00:00Z'));
     const selected = daily.choose(state, '2026-12-03', () => 0);
     assert.equal(selected.questionId, 'new-a');
     assert.equal(daily.choose(state, '2026-12-03', () => 0.9), selected);
@@ -87,7 +90,7 @@ test('每日作答与选题原子保存，暂停跨天重启和备份后仍关�
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-daily-'));
     const filename = path.join(directory, 'workspace.sqlite');
     let store = openStore(filename);
-    let now = new Date(2026, 11, 3, 23, 55).getTime();
+    let now = Date.parse('2026-12-03T23:55:00+08:00');
     try {
         const state = fixture();
         const record = daily.choose(state, '2026-12-03', () => 0);

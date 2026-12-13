@@ -1,18 +1,16 @@
-/* 每日题目按本地日期固定；只从题库选题，作答与评分沿用原有记录。 */
+/* 每日题目按北京日期固定；只从题库选题，作答与评分沿用原有记录。 */
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) {
-        module.exports = factory(require('./corrections.js'), require('./grading.js'));
+        module.exports = factory(require('./corrections.js'), require('./grading.js'), require('./beijing-time.js'));
     } else {
-        root.PaperdeskDaily = factory(root.PaperdeskCorrections, root.PaperdeskGrading);
+        root.PaperdeskDaily = factory(root.PaperdeskCorrections, root.PaperdeskGrading, root.PaperdeskTime);
     }
-})(globalThis, (corrections, grading) => {
+})(globalThis, (corrections, grading, time) => {
     const defaults = {folder: 'all', level: 'all', mode: 'mixed', showQuestion: true};
     const config = state => ({...defaults, ...state.settings?.dailyQuestion});
     const get = (state, date) => (state.dailyQuestions || []).find(record => record.date === date);
 
-    function localDate(now = new Date()) {
-        return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
-    }
+    const localDate = time.date;
 
     function attemptFor(state, record) {
         if (!record?.attemptId) {
@@ -76,9 +74,9 @@
     function candidates(state, date) {
         const settings = config(state);
         const history = practiceHistory(state);
-        const recentStart = new Date(date + 'T00:00:00');
-        recentStart.setDate(recentStart.getDate() - 7);
-        const recentIds = new Set((state.dailyQuestions || []).filter(record => record.date >= localDate(recentStart) && record.date <= date).map(record => record.questionId));
+        const recentDate = time.addDays(date, -7);
+        const recentStart = time.midnight(recentDate);
+        const recentIds = new Set((state.dailyQuestions || []).filter(record => record.date >= recentDate && record.date <= date).map(record => record.questionId));
         const pool = [];
         for (const question of state.questions) {
             const inFolder = settings.folder === 'all' || question.folder === settings.folder || question.folder.startsWith(settings.folder + '/');
@@ -91,7 +89,7 @@
             if (settings.mode === 'new' && !isNew(question, previous) || settings.mode === 'review' && !review) {
                 continue;
             }
-            pool.push({question, previous, review, recent: recentIds.has(question.id) || Boolean(previous && previous.at >= recentStart.getTime())});
+            pool.push({question, previous, review, recent: recentIds.has(question.id) || Boolean(previous && previous.at >= recentStart)});
         }
         return pool;
     }
@@ -148,5 +146,5 @@
         }
     }
 
-    return {localDate, config, get, attemptFor, practiceHistory, latestPractice, isNew, candidates, choose, validate};
+    return {localDate, addDays: time.addDays, midnight: time.midnight, config, get, attemptFor, practiceHistory, latestPractice, isNew, candidates, choose, validate};
 });

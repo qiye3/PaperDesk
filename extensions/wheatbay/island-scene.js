@@ -1,5 +1,5 @@
-const homeScale = 2.45;
-const cameraState = {scale: homeScale, horizontal: 0, vertical: 0};
+const homeScale = 3.45;
+const cameraState = {scale: 1, horizontal: 0, vertical: 0};
 const farmNow = () => Date.now();
 const growth = (cell) => Math.min(1, Math.max(0, (Date.now() - cell.at) / (cell.due - cell.at)));
 let sharedGL = null;
@@ -10,17 +10,109 @@ function farmPoint(index) {
     const origin = (side - 1) / 2;
     return [(index % side) - origin, Math.floor(index / side) - origin];
 }
-function daylight() {
-    const hour = new Date().getHours();
-    if (hour < 6 || hour >= 19) {
-        return 'night';
+
+// 沿旧版的宽腰和两侧岬角铺设沙岸。中间的整块农田和外侧沙滩使用独立的边界。
+function islandCoast(x, z, grass = false) {
+    const east = Math.abs(x);
+    const south = Math.abs(z);
+    const covered = Math.max(east, south) <= IslandFarm.side / 2;
+    if (covered) {
+        return 0;
     }
-    return hour === 6 || hour >= 17 ? 'gold' : 'day';
+    function rounded(width, height, radius) {
+        const dx = Math.max(east - width + radius, 0);
+        const dz = Math.max(south - height + radius, 0);
+        return Math.sqrt(dx * dx + dz * dz) - radius;
+    }
+    const curve = 0.23 * Math.sin(1.4 * x + 0.39 * z) + 0.18 * Math.cos(1.12 * z - 0.43 * x);
+    const bays = 0.34 * Math.sin(0.52 * x - 0.33 * z) + 0.22 * Math.sin(z * 0.77 + x * 0.18);
+    if (grass) {
+        const meadow = Math.min(rounded(16.8, 16.8, 2.1), rounded(20.1, 13.5, 5.2), rounded(11.8, 18.2, 3.6));
+        return Math.max(0, meadow + 0.55 + curve + 0.55 * bays);
+    }
+    const coast = Math.min(
+        rounded(18.8, 18.5, 3.6),
+        rounded(22, 15.8, 4.9),
+        rounded(24.8, 10.4, 4.1),
+        rounded(10.1, 20.9, 3.8),
+    );
+    return Math.max(0, coast + 0.52 + curve + bays + 0.08 * Math.sin(3.4 * x - z * 1.4));
+}
+
+// 浮灯和灯塔跟随实际水线，始终留在近岸的海面上。
+function nearWater(x, side) {
+    let south = IslandFarm.side / 2;
+    while (south < 24 && islandCoast(x, side * south) < 1.65) {
+        south += 0.1;
+    }
+    return side * south;
+}
+function drawShore(scene) {
+    // 岩石和草簇只在可用土地以外，复用场景的实例网格。
+    const clusters = [
+        [-23.9, -8, 0.9],
+        [-22.8, 6.4, 0.76],
+        [-17.7, 14.8, 0.75],
+        [-7.1, 20.1, 0.46],
+        [12.4, 17.7, 0.57],
+        [21.8, 12.3, 1.1],
+        [24.2, -4.5, 0.66],
+        [18.6, -15.2, 0.6],
+        [5.4, -20.3, 0.73],
+        [-13.1, -17.8, 0.9],
+    ];
+    for (const [x, z, radius] of clusters) {
+        for (let step = 0; step < 5; step++) {
+            const angle = step * 2.42 + x;
+            const width = radius * (1 - step * 0.16);
+            const offset = step === 0 ? 0 : radius * (0.82 + step * 0.16);
+            const east = x + offset * Math.sin(angle);
+            const south = z + offset * Math.cos(angle);
+            const height = islandCoast(east, south) > 0.7 ? 0 : 0.17;
+            scene.shape(
+                'rock',
+                east,
+                height + width * 0.15,
+                south,
+                width,
+                width * 0.72,
+                width * 0.87,
+                ['#8c9186', '#9d9e94', '#c9bfab', '#b1ad9d', '#efe0c1'][step],
+                0.15,
+                angle,
+                0.1,
+            );
+        }
+    }
+    for (let n = 0; n < 360; n++) {
+        const angle = n * 2.39;
+        const radius = 17 + 3.6 * Math.sin(n * 4.7);
+        const x = radius * Math.sin(angle) * 1.17;
+        const z = radius * Math.cos(angle);
+        if (Math.max(Math.abs(x), Math.abs(z)) < 16.36 || islandCoast(x, z, true) > 0.35) {
+            continue;
+        }
+        for (const direction of [-1, 0, 1]) {
+            scene.shape(
+                'rock',
+                x + 0.18 * direction,
+                0.52,
+                z + direction * 0.05,
+                0.25,
+                0.22 + 0.07 * Math.sin(angle),
+                0.22,
+                direction ? '#86ac4a' : '#729648',
+                0,
+                angle,
+            );
+        }
+        scene.shape('round', x + 0.09, 0.76, z, 0.096, 0.088, 0.096, n % 2 ? '#fff9c5' : '#ffc35d');
+    }
 }
 
 function drawFloat(item, scene) {
     const x = 1.55,
-        z = 17.94;
+        z = nearWater(x, 1);
     placeCollectible(scene, item, x, 0.05, z, 1.58, 2);
     scene.glow(x, 0.57, z + 0.51, 2.7);
     scene.water.uniforms.lantern.value.set(x, z);
@@ -31,6 +123,9 @@ function drawBuilding(scene, cell, x, z) {
     switch (cell.type) {
         case 'house':
             house(x, z, 0, '#d45936', 1.13, false);
+            if (scene.night) {
+                glow(x + 0.16, 0.49, z + 0.78, 2.1);
+            }
             break;
         case 'pine':
             pine(x, z, 1.12);
@@ -78,7 +173,7 @@ function drawBuilding(scene, cell, x, z) {
             shape('cone', x, 3.37, z, 0.49, 0.4, 0.49, '#cf4930');
             glow(x, 2.98, z, 2.5);
             if (scene.night) {
-                scene.water.uniforms.beacon.value.set(x, z > 0 ? 17.8 : -17.8);
+                scene.water.uniforms.beacon.value.set(x, nearWater(x, z > 0 ? 1 : -1));
             }
             break;
     }
@@ -93,7 +188,8 @@ function landscape(state, scene) {
         scene.water.uniforms.light.value.lerp(new THREE.Color('#7eacfa'), 0.34);
         scene.water.uniforms.deep.value.lerp(new THREE.Color('#293384'), 0.3);
     }
-    for (const {id, x, z, width, height} of IslandFarm.parcels) {
+    drawShore(scene);
+    for (const {id, x, z, width, height} of state.survey ? IslandFarm.parcels : []) {
         if (island.owned.includes(id)) {
             continue;
         }
@@ -134,7 +230,7 @@ function landscape(state, scene) {
     }
     // 草地细节没有碰撞和经营效果，随占地消失，不另建动画或交互节点。
     for (const position of IslandFarm.positions) {
-        if (island.cells[position] || !IslandFarm.available(state, position)) {
+        if (island.cells[position] || (state.survey && !IslandFarm.available(state, position))) {
             continue;
         }
         const phase = Math.sin(position * 73.47) * 903.17;
@@ -175,6 +271,7 @@ function landscape(state, scene) {
             placeCollectible(scene, prize, x, cell.crop ? 0.53 : 0.45, z, 0.92 * factor, 1.48 * factor);
             if (cell.type === 'lamp') {
                 scene.glow(x, 1.18, z, 1.8);
+                scene.glow(x, 0.48, z, 2.2);
             }
         } else if (cell.crop) {
             const id = IslandItems.crops[cell.type][4];
@@ -200,6 +297,35 @@ function islandScene(state, scene) {
         }
         gl.render(world, cam);
     }, reduced);
+    // 保持太阳方位和北京时钟同步。每分钟只调整光源，不重新生成网格。
+    let previousHour;
+    function setSun(hour) {
+        if (previousHour === hour) {
+            return;
+        }
+        previousHour = hour;
+        const {sun, ambient, skyFill, night, sunset} = scene;
+        if (night) {
+            sun.color.set('#9abaff');
+            sun.intensity = 1.04;
+            ambient.color.set('#96b6f3');
+            ambient.groundColor.set('#534a76');
+            ambient.intensity = 1.05;
+            skyFill.intensity = 0.25;
+            sun.position.set(14, 26, -12);
+        } else {
+            const angle = ((hour - 6) / 13) * Math.PI;
+            const elevation = Math.max(0, Math.sin(angle));
+            sun.position.set(-25 * Math.cos(angle), 11 + elevation * 25, 8);
+            sun.color.set('#ffb375').lerp(new THREE.Color('#fff3dc'), elevation);
+            sun.intensity = 2.3 + 0.5 * (1 - elevation);
+            if (sunset) {
+                ambient.intensity = 1.18;
+                ambient.color.set(hour < 12 ? '#e2e0ff' : '#ffd1be');
+            }
+        }
+        frames.invalidate();
+    }
     const controls = new AbortController();
     const canvas = gl.domElement;
     const markers = document.getElementById('markers');
@@ -217,10 +343,10 @@ function islandScene(state, scene) {
         const compact = innerWidth < 740;
         const reserve = compact ? 0 : document.getElementById('panel').offsetWidth + 36;
         const height = compact ? view.clientHeight * 0.54 : view.clientHeight;
-        return Math.min((view.clientWidth - reserve) / 39.5, height / 30.2);
+        return Math.min((view.clientWidth - reserve) / 55.6, height / 39.6);
     }
     function clampPan() {
-        const max = (cameraState.scale - 1) * 19.3;
+        const max = (cameraState.scale - 1) * 27.8;
         cameraState.horizontal = Math.max(-max, Math.min(max, cameraState.horizontal));
         cameraState.vertical = Math.max(-max, Math.min(max, cameraState.vertical));
     }
@@ -283,7 +409,7 @@ function islandScene(state, scene) {
         const compact = innerWidth < 740;
         const reserve = compact ? 0 : document.getElementById('panel').offsetWidth + 36;
         const heightAvailable = compact ? height * 0.54 : height;
-        const baseScale = Math.max(1, Math.min((width - reserve) / 39.5, heightAvailable / 30.2));
+        const baseScale = Math.max(1, Math.min((width - reserve) / 55.6, heightAvailable / 39.6));
         const scale = baseScale * cameraState.scale;
         const panX = cameraState.horizontal * baseScale;
         const panY = cameraState.vertical * baseScale;
@@ -334,6 +460,8 @@ function islandScene(state, scene) {
     frames.start();
     return {
         sync: frames.sync,
+        month: PaperdeskTime.parts().month,
+        setSun,
         zoom,
         focus,
         size,

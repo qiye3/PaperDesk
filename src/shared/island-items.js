@@ -14,10 +14,43 @@
         '不写故事、氛围、拟人、情绪、愿望、宣传或玩家指令。不虚构功能、奖励、范围和数值。',
         '只选指定的物品类型和颜色。名称用具体事物或外形命名，不含标点。两句由游戏按对应功能填入。',
     ].join('\n');
+    // 新一轮生产的时长统一以分钟存放。已开始的生产沿用存档里的到期时间。
+    const minutes = {carrot: 60, wheat: 300, bloom: 540, seed: 240, mill: 120, coop: 360, hen: 240};
+    function duration(value) {
+        const hours = Math.floor(value / 60);
+        const rest = value % 60;
+        const parts = [];
+        if (hours) {
+            parts.push(hours + ' 小时');
+        }
+        if (rest) {
+            parts.push(rest + ' 分钟');
+        }
+        return parts.join(' ');
+    }
+    function useText(type, length = minutes[type]) {
+        const time = duration(length);
+        switch (type) {
+            case 'carrot':
+                return time + '成熟，可用于修栅栏。';
+            case 'wheat':
+                return time + '成熟，可用于铺路、磨面和喂鸡。';
+            case 'bloom':
+                return time + '成熟，可收花籽建温室。';
+            case 'seed':
+                return time + '成熟，每格可收两份小麦。';
+            case 'mill':
+                return '用两份小麦，' + time + '可磨成一份面粉。';
+            case 'coop':
+            case 'hen':
+                return '每喂一份小麦，' + time + '后可收一枚鸡蛋。';
+        }
+    }
+    const greenhouse = '相邻八格新播作物的生长时间缩短 25%，最短 1 小时。';
     const crops = {
-        wheat: ['小麦', '一种结金色麦穗的谷物。', '25 分钟成熟，可用于铺路、磨面和喂鸡。', 25, 1],
-        carrot: ['胡萝卜', '一种橙色根菜。', '5 分钟成熟，可用于修栅栏。', 5, 0],
-        bloom: ['向日葵', '一种黄色的大花。', '45 分钟成熟，可收花籽建温室。', 45, 5],
+        wheat: ['小麦', '一种结金色麦穗的谷物。', useText('wheat'), minutes.wheat, 1],
+        carrot: ['胡萝卜', '一种橙色根菜。', useText('carrot'), minutes.carrot, 0],
+        bloom: ['向日葵', '一种黄色的大花。', useText('bloom'), minutes.bloom, 5],
     };
     const objects = {
         house: ['小屋', '一间红顶木屋。', '可以查看岛上的收成。'],
@@ -26,9 +59,9 @@
         path: ['石板路', '一块浅色的铺路石。', '可以连成小路，分隔田地。', 1, 'wheat', 1],
         fence: ['木栅栏', '一段白色木栏。', '可以围出田地的边界。', 1, 'carrot', 2],
         lamp: ['路灯', '一盏木杆灯。', '可以在夜间照亮附近的地面。', 3, 'wheat', 4],
-        mill: ['风车', '一座有四片叶轮的磨坊。', '可以把两份小麦磨成一份面粉。', 5, 'wheat', 8],
-        coop: ['鸡舍', '一间养鸡的木棚。', '每喂一份小麦，30 分钟后可收一枚鸡蛋。', 7, 'flour', 3],
-        glass: ['温室', '一间有玻璃顶的育苗房。', '相邻八格新播作物的生长时间缩短 25%。', 9, 'bloom', 6],
+        mill: ['风车', '一座有四片叶轮的磨坊。', useText('mill'), 5, 'wheat', 8],
+        coop: ['鸡舍', '一间养鸡的木棚。', useText('coop'), 7, 'flour', 3],
+        glass: ['温室', '一间有玻璃顶的育苗房。', greenhouse, 9, 'bloom', 6],
         beacon: ['灯塔', '一座红白相间的塔。', '可以在夜间照亮一片海面。', 9, 'egg', 6],
     };
     const stockInfo = {
@@ -43,10 +76,10 @@
         fence: ['围栏', '一段装饰围栏。', '可以围出田地的边界。'],
         path: ['地砖', '一块彩色地砖。', '可以拼成小路，分隔田地。'],
         duck: ['提灯鸭', '其实是一盏提灯（并非鸭子）。', '可以照亮一片海域。'],
-        seed: ['穗麦', '一种有色麦穗的小麦。', '20 分钟成熟，每格可收两份小麦。'],
+        seed: ['穗麦', '一种有色麦穗的小麦。', useText('seed')],
         float: ['浮灯', '一盏漂在水上的灯。', '可以照亮一片海域。'],
-        shed: ['育苗房', '一间有彩色屋顶的育苗房。', '相邻八格新播作物的生长时间缩短 25%。'],
-        hen: ['母鸡', '一只带彩色羽毛的母鸡。', '每喂一份小麦，20 分钟后可收一枚鸡蛋。'],
+        shed: ['育苗房', '一间有彩色屋顶的育苗房。', greenhouse],
+        hen: ['母鸡', '一只带彩色羽毛的母鸡。', useText('hen')],
     };
     function describe(item) {
         const [name, what, use] = collection[item.kind];
@@ -74,7 +107,21 @@
         }
         return kinds;
     }
-    const api = {placement, colors, rules, crops, objects, stock, stockInfo, collection, describe, available};
+    const api = {
+        minutes,
+        duration,
+        useText,
+        placement,
+        colors,
+        rules,
+        crops,
+        objects,
+        stock,
+        stockInfo,
+        collection,
+        describe,
+        available,
+    };
     if (typeof module === 'object') {
         module.exports = api;
     } else {

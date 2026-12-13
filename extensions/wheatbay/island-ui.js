@@ -43,7 +43,7 @@ let previewItem = null;
 let category = 'all';
 function modelCard(item) {
     previewItem = item;
-    return '<div class="modelCard"><div class="turntable" title="拖动旋转，滚轮缩放，点按放大"></div><button title="放大或收起模型" aria-label="放大或收起模型">⤢</button></div>';
+    return '<div class="modelCard"><div class="turntable"></div><button aria-label="放大或收起模型"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button></div>';
 }
 function toolBar() {
     const tools = [
@@ -103,9 +103,9 @@ function studyEntry() {
     return button('home', '查看今日物品', 'primary');
 }
 
-function prize(item, illustrate = true) {
+function prize(item, illustrate = true, useOverride) {
     const {name, what, use} = items.describe(item);
-    return (illustrate ? modelCard(item) : '') + description([name, what, use]);
+    return (illustrate ? modelCard(item) : '') + description([name, what, useOverride || use]);
 }
 function challenge() {
     const test = game.challenge;
@@ -194,10 +194,10 @@ function prices() {
         headers = ['作物', '每格', '成熟', '收成'];
         rows = Object.entries(farm.seedPrices).map(([type, price]) => {
             if (type === 'seed') {
-                return ['限定麦', price, '20 分钟', '2 小麦'];
+                return ['限定麦', price, items.duration(items.minutes.seed), '2 小麦'];
             }
             const [name, , , minutes] = items.crops[type];
-            return [name, price, minutes + ' 分钟', '1 ' + items.stock[type]];
+            return [name, price, items.duration(minutes), '1 ' + items.stock[type]];
         });
         note = '每次播种都付费。收获不收费，收成用于建造、磨面和喂鸡。';
     } else {
@@ -370,10 +370,14 @@ function plan() {
     const {type, reward} = choice;
     const item = game.collection.find((entry) => entry.date === reward);
     const crop = items.crops[type];
-    const recipe = crop || items.objects[type];
+    const recipe = [...(crop || items.objects[type])];
+    if (crop) {
+        const variety = item ? 'seed' : type;
+        recipe[2] = items.useText(variety, farm.growingMinutes(here().cells, selected, variety));
+    }
     const previewable = ['wheat', 'carrot', 'path', 'fence', 'lamp'].includes(type);
     const illustration = previewable ? modelCard({kind: type, color: type === 'wheat' ? '金黄' : '乳白'}) : '';
-    let html = item ? prize(item) : illustration + description(recipe);
+    let html = item ? prize(item, true, crop && recipe[2]) : illustration + description(recipe);
     let cost = farm.costs[type];
     let enough = true;
     if (crop) {
@@ -406,14 +410,20 @@ function plan() {
 function detail() {
     const cell = here().cells[selected];
     const item = game.collection.find((entry) => entry.date === cell.reward);
-    let html = item ? prize(item, false) : description(items.crops[cell.type] || items.objects[cell.type]);
+    const recipe = [...(items.crops[cell.type] || items.objects[cell.type])];
+    let use;
+    if (cell.due && cell.at !== undefined) {
+        const length = Math.ceil((cell.due - cell.at) / 60000);
+        use = items.useText(item?.kind || cell.type, length);
+        recipe[2] = use;
+    }
+    let html = item ? prize(item, false, use) : description(recipe);
 
     if (cell.due) {
-        const minutes = Math.ceil((cell.due - Date.now()) / 60000);
-        html +=
-            minutes > 0
-                ? row('剩余时间', minutes + ' 分钟')
-                : button('produce', cell.crop ? '收获' : '收鸡蛋', 'primary');
+        html += '<div id="production">' + productionStatus(cell, Date.now()) + '</div>';
+        if (!active()) {
+            return html + back();
+        }
     } else if (cell.type === 'mill' || cell.type === 'coop') {
         html += button('produce', cell.type === 'mill' ? '磨面　−2 小麦' : '喂鸡　−1 小麦', 'primary');
     } else if (cell.type === 'house') {
@@ -491,9 +501,12 @@ function content() {
     }
 }
 
+function surveying() {
+    return screen === 'expand' || screen === 'area';
+}
 function markers() {
     const pins = [];
-    for (const {id, x, z, label} of farm.parcels) {
+    for (const {id, x, z, label} of surveying() ? farm.parcels : []) {
         if (here().owned.includes(id)) {
             continue;
         }
@@ -509,58 +522,90 @@ function markers() {
         );
     }
 
-    if (active() || screen === 'plan') {
-        for (const index of farm.positions) {
-            if (!farm.available(game, index)) {
-                continue;
-            }
-            const cell = here().cells[index];
-            if (cell && screen === 'plan') {
-                continue;
-            }
-            const ready = cell?.due <= Date.now();
-            const title = cell ? (items.objects[cell.type] || items.crops[cell.type])[0] : '空地';
-            let style = cell ? 'built' : 'space';
-            if (ready) {
-                style = 'ready';
-            }
-            if (screen !== 'area' && (index === selected || index === destination)) {
-                style += ' chosen';
-            }
-            const [x, z] = farmPoint(index);
-            let icon = cell ? '•' : '+';
-            if (ready) {
-                icon = '✓';
-            }
-            pins.push(
-                button(
-                    'cell',
-                    icon,
-                    style,
-                    `data-index="${index}" data-marker="${x},${z}" title="${title}" aria-label="${title} ${index + 1}"`,
-                ),
-            );
+    const inspectOnly = (!active() && screen !== 'plan') || surveying();
+    const positions = inspectOnly ? Object.keys(here().cells).map(Number) : farm.positions;
+    for (const index of positions) {
+        if (!farm.available(game, index)) {
+            continue;
         }
+        const cell = here().cells[index];
+        if ((cell && screen === 'plan') || (inspectOnly && !cell?.due)) {
+            continue;
+        }
+        const ready = cell?.due <= Date.now();
+        const title = cell ? (items.objects[cell.type] || items.crops[cell.type])[0] : '空地';
+        let style = cell ? 'built' : 'space';
+        if (ready) {
+            style = 'ready';
+        }
+        if (screen !== 'area' && (index === selected || index === destination)) {
+            style += ' chosen';
+        }
+        const [x, z] = farmPoint(index);
+        let icon = cell ? '•' : '+';
+        if (ready) {
+            icon = '✓';
+        }
+        pins.push(
+            button(
+                'cell',
+                icon,
+                style,
+                `data-index="${index}" data-marker="${x},${z}" title="${title}" aria-label="${title} ${index + 1}"`,
+            ),
+        );
     }
     element('markers').classList.toggle('placing', ['plan', 'moving', 'choices'].includes(screen));
     element('pins').innerHTML = pins.join('');
 }
-function paint() {
+function clockFace(time) {
+    const drawings = {
+        night: '<path fill="#d6e2ff" stroke="#a7c1ec" d="M19.5 15A8.6 8.6 0 0 1 9 4.4a8.7 8.7 0 1 0 10.5 10.6Z"/><path fill="#ffdb8b" stroke="none" d="m17 2 1 3 3 1-3 1-1 3-1-3-3-1 3-1Z"/>',
+        day: '<circle fill="#ffcf4a" cx="12" cy="12" r="5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+        dawn: '<path fill="#ffdb73" d="M5 16a7 7 0 0 1 14 0Z"/><path d="M2 16h20M6 20h12M12 2v4M3 7l2 2m16-2-2 2"/>',
+        dusk: '<path fill="#ff975b" d="M5 14a7 7 0 0 1 14 0Z"/><path d="M2 14h20M5 18h14M9 22h6"/>',
+    };
+    return `<time id="islandTime" class="pill ${time.phase}" aria-label="北京时间 ${time.date} ${time.weekday} ${time.clock}">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">${drawings[time.phase]}</svg>
+        <strong>${time.clock}</strong><small>北京</small><span>${time.date} ${time.weekday}</span></time>`;
+}
+function productionStatus(cell, now) {
+    const labels = {
+        crop: ['成熟时间', '已成熟', '收获'],
+        mill: ['磨面完成', '面粉已磨好', '收面粉'],
+        coop: ['产蛋时间', '鸡蛋已产出', '收鸡蛋'],
+    };
+    const [finishLabel, readyLabel, claim] = labels[cell.crop ? 'crop' : cell.type];
+    if (now >= cell.due) {
+        if (active()) {
+            return button('produce', claim, 'primary');
+        }
+        return row(readyLabel, '可收取') + studyEntry();
+    }
+    const finish = islandTimeAt(cell.due);
+    const clock = finish.day === islandTimeAt(now).day ? finish.clock : finish.date + ' ' + finish.clock;
+    const seconds = Math.ceil((cell.due - now) / 1000);
+    const left = seconds >= 60 ? items.duration(Math.ceil(seconds / 60)) : seconds + ' 秒';
+    return row(finishLabel, clock) + row('剩余时间', left);
+}
+function paint(now = Date.now()) {
     const island = here();
-    sky = daylight();
-    const cropStages = Object.values(island.cells)
-        .filter((cell) => cell.crop)
-        .map((cell) => Math.floor(growth(cell) * 8));
-    const key = JSON.stringify([game.current, island, game.light, sky, cropStages]);
+    const time = islandTimeAt(now);
+    sky = time.phase;
+    const {stages, next} = islandGrowth(island.cells, now);
+    nextGrowth = next;
+    const survey = surveying();
+    const key = JSON.stringify([game.current, island, game.light, sky, time.month, stages, survey]);
     sceneCovered = !active() || !element('atlas').hidden;
     if (key !== lastPaint) {
         lastPaint = key;
         scene?.dispose();
-        scene = model(element('land'), game);
+        scene = model(element('land'), {...game, survey});
     } else {
         scene.size();
         scene.sync();
     }
+    scene.setSun(time.hour);
 }
 function timer() {
     const left = Math.max(0, Math.ceil((game.until - Date.now()) / 1000));
@@ -571,7 +616,9 @@ function render() {
         button('map', '群岛海图', '') +
         `<b title="${game.xp} 经验">Lv.${game.level}</b>` +
         button('prices', money(game.coins), '', 'title="金币和物价"');
-    const remaining = active() ? `<div class="pill"><b id="timer">${timer()}</b></div>` : '';
+    const remaining = active()
+        ? `<div class="pill sessionTime"><span>经营</span><b id="timer">${timer()}</b></div>`
+        : '';
     const zoomControls =
         '<div class="pill zoom">' +
         button('minus', '−', '', 'aria-label="缩小"') +
@@ -579,7 +626,9 @@ function render() {
         button('focus', '近景', '') +
         button('plus', '+', '', 'aria-label="放大"') +
         '</div>';
-    element('head').innerHTML = `<div class="pill">${actions}</div>${zoomControls}` + remaining;
+    const time = islandTimeAt(Date.now());
+    element('head').innerHTML =
+        `<div class="pill">${actions}</div>${zoomControls}${clockFace(time)}${remaining}`;
     element('sceneName').innerHTML = `<small>麦穗湾</small><strong>${farm.names[game.current]}</strong>`;
     previewItem = null;
     element('tools').innerHTML = toolBar();
@@ -784,8 +833,8 @@ window.addEventListener('message', (event) => {
     if (event.source !== window.parent || event.data?.wheatbay !== 'islands') {
         return;
     }
-    if (game && (game.current !== event.data.current || game.until !== event.data.until)) {
-        cameraState.scale = homeScale;
+    if (!game || game.current !== event.data.current || game.until !== event.data.until) {
+        cameraState.scale = farm.playing(event.data, Date.now()) ? homeScale : 1;
         cameraState.horizontal = 0;
         cameraState.vertical = 0;
     }
@@ -815,12 +864,15 @@ window.addEventListener('message', (event) => {
     }
     render();
 });
-let lastMinute = Math.floor(Date.now() / 60000);
-let lastDay = new Date().toDateString();
+let lastMinute = -1;
+let lastDay = PaperdeskTime.date();
+let nextGrowth = Infinity;
+let lastSecond = -1;
 function pulse() {
     if (!game || document.hidden) {
         return;
     }
+    const now = Date.now();
     const counter = element('timer');
     if (counter && !active()) {
         closeMap();
@@ -828,28 +880,59 @@ function pulse() {
         send('refresh');
         return;
     }
+    const second = Math.floor(now / 1000);
+    if (lastSecond === second) {
+        return;
+    }
+    lastSecond = second;
     if (counter) {
         counter.textContent = timer();
     }
-    const minute = Math.floor(Date.now() / 60000);
-    if (minute !== lastMinute) {
-        lastMinute = minute;
-        if (!active() && lastDay !== new Date().toDateString()) {
-            lastDay = new Date().toDateString();
-            send('refresh');
-            return;
+    const status = element('production');
+    if (status) {
+        const cell = here().cells[selected];
+        const seconds = Math.ceil((cell.due - now) / 1000);
+        if (seconds > 0 && (seconds < 60 || seconds % 60 === 0)) {
+            status.innerHTML = productionStatus(cell, now);
         }
-        if (active() && !element('showcase').open) {
-            render();
-        } else if (daylight() !== sky) {
-            paint();
+    }
+    const minute = Math.floor(now / 60000);
+    const clockChanged = lastMinute !== minute;
+    const growthChanged = now >= nextGrowth || minute < lastMinute;
+    if (!clockChanged && !growthChanged) {
+        return;
+    }
+    lastMinute = minute;
+    const time = islandTimeAt(now);
+    if (clockChanged) {
+        element('islandTime').outerHTML = clockFace(time);
+        if (lastDay !== time.day) {
+            lastDay = time.day;
+            if (!active()) {
+                send('refresh');
+                return;
+            }
         }
+    }
+    // 详情和地图独立刷新，避免时钟跳分钟时关闭弹窗、打断选址或重置模型视角。
+    if (growthChanged) {
+        markers();
+    }
+    if (status && (growthChanged || clockChanged)) {
+        status.innerHTML = productionStatus(here().cells[selected], now);
+    }
+    if (growthChanged || sky !== time.phase || scene.month !== time.month) {
+        paint(now);
+    } else {
+        scene.setSun(time.hour);
     }
 }
 setInterval(pulse, 500);
-document.addEventListener('visibilitychange', pulse);
 for (const key of ['focus', 'blur', 'pageshow', 'visibilitychange']) {
-    window.addEventListener(key, () => scene?.sync());
+    window.addEventListener(key, () => {
+        pulse();
+        scene?.sync();
+    });
 }
 window.addEventListener('pagehide', () => scene?.dispose());
 send('ready');
