@@ -3,6 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 
+const {progress} = require('./zhiyan-progress.cjs');
+const practiceLink = /^paperdesk:\/\/practice\/([A-Za-z0-9_-]{1,160})$/;
 const pageId = /^[A-Za-z0-9_-]{1,160}$/;
 const questionLink = /^paperdesk:\/\/questions\/([A-Za-z0-9_-]{1,80})$/;
 
@@ -10,7 +12,7 @@ function related(state, id) {
     if (!state || !pageId.test(id)) return {error: '页面不可用'};
     if (state.active && !state.active.practice) return {error: '正式考试期间暂停关联查询'};
     const questions = state.questions.filter(q => q.zhiyanPages?.some(link => link.id === id));
-    return {questions: questions.map(({id, title, folder, type}) => ({id, title, folder, type}))};
+    return progress(state, questions);
 }
 
 // 单独的只读通道只接收页面 ID，不向知研提供答题或题库写入接口。
@@ -80,9 +82,18 @@ function install({app, shell, handle, directory, getState, focus, emit}) {
     let ready = false;
     function deliver() {
         if (!ready || !pending) return;
-        const id = pending;
+        const target = pending;
         pending = null;
-        if (!getState()?.active) emit('pd:open-question', id);
+        const state = getState();
+        if (!state || state.active) {
+            return;
+        }
+        if (target.page) {
+            const {questions} = related(state, target.page);
+            emit('pd:open-question', {page: target.page, questions});
+            return;
+        }
+        emit('pd:open-question', target.id);
     }
     handle('pd:question-ready', () => {
         ready = true;
@@ -90,7 +101,9 @@ function install({app, shell, handle, directory, getState, focus, emit}) {
     });
     app.on('browser-window-created', () => { ready = false; });
     app.on('open-url', (_event, url) => {
-        if (!questionLink.test(url)) return;
+        if (!questionLink.test(url) && !practiceLink.test(url)) {
+            return;
+        }
         focus();
         deliver();
     });
@@ -101,9 +114,10 @@ function register(app) {
     // 冷启动时 open-url 早于窗口和工作区就绪。
     app.on('open-url', (event, url) => {
         const match = questionLink.exec(url);
-        if (match) {
+        const practice = practiceLink.exec(url);
+        if (match || practice) {
             event.preventDefault();
-            pending = match[1];
+            pending = practice ? {page: practice[1]} : {id: match[1]};
         }
     });
 }

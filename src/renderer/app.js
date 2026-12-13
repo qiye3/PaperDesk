@@ -2544,7 +2544,7 @@ function historyPage() {
     return reviewView.pageHTML();
 }
 
-function settingsPage(){return header('设置','',btn('回收站','trash','trash'))+`<div class="contentpage">${recoveryHTML()}<div class="grid2"><div class="panel"><h3>外观与编辑</h3><label class="pilltoggle"><input type="checkbox" id="darkToggle" ${db.settings.dark?'checked':''}> 深色模式</label>${dailyView.settingsHTML()}${btn('自定义公式缩写','edit','editSnippets','small')}</div>${PaperdeskAI.settings(db, opts, ic)}${codeView.settingsHTML()}${PaperdeskWheatbay.settingsHTML()}<div class="panel"><h3>默认考试规则</h3><label class="pilltoggle"><input type="checkbox" id="strictToggle" ${db.settings.strict?'checked':''}> 严格考试（切屏记录、粘贴限制）</label><label class="field"><span>纸笔答案补交时间（分钟）</span><input type="number" min="1" max="30" id="uploadMinutes" value="${db.settings.uploadMinutes}"></label></div><div class="panel"><h3>本地数据</h3><p>${native?`数据目录：<span class="path">${esc(native.workspace())}</span>`:"浏览器预览使用本地存储。"}</p><div class="actions">${native?btn('完整 ZIP 备份','download','backupZIP','primary'):''}${btn('导出 JSON 备份','download','backup')}${btn('恢复备份','upload','restore')}${native?btn('打开数据目录','folder','reveal'):''}</div></div><div class="panel"><h3>关于 Paperdesk</h3><p>个人笔试与题库 · v4.12.1</p>${btn('重置为示例数据','history','resetDemo','danger small')}</div></div></div>`}
+function settingsPage(){return header('设置','',btn('回收站','trash','trash'))+`<div class="contentpage">${recoveryHTML()}<div class="grid2"><div class="panel"><h3>外观与编辑</h3><label class="pilltoggle"><input type="checkbox" id="darkToggle" ${db.settings.dark?'checked':''}> 深色模式</label>${dailyView.settingsHTML()}${btn('自定义公式缩写','edit','editSnippets','small')}</div>${PaperdeskAI.settings(db, opts, ic)}${codeView.settingsHTML()}${PaperdeskWheatbay.settingsHTML()}<div class="panel"><h3>默认考试规则</h3><label class="pilltoggle"><input type="checkbox" id="strictToggle" ${db.settings.strict?'checked':''}> 严格考试（切屏记录、粘贴限制）</label><label class="field"><span>纸笔答案补交时间（分钟）</span><input type="number" min="1" max="30" id="uploadMinutes" value="${db.settings.uploadMinutes}"></label></div><div class="panel"><h3>本地数据</h3><p>${native?`数据目录：<span class="path">${esc(native.workspace())}</span>`:"浏览器预览使用本地存储。"}</p><div class="actions">${native?btn('完整 ZIP 备份','download','backupZIP','primary'):''}${btn('导出 JSON 备份','download','backup')}${btn('恢复备份','upload','restore')}${native?btn('打开数据目录','folder','reveal'):''}</div></div><div class="panel"><h3>关于 Paperdesk</h3><p>个人笔试与题库 · v4.12.2-rc.1</p>${btn('重置为示例数据','history','resetDemo','danger small')}</div></div></div>`}
 function render() {
     PaperdeskWheatbay.prepare();
     tutorView.detach();
@@ -4152,7 +4152,26 @@ document.addEventListener('click', event => {
         }});
     }
 });
-native?.onQuestionLink?.(openQuestionInLibrary);
+native?.onQuestionLink?.(target => {
+    if (typeof target === 'string') {
+        return openQuestionInLibrary(target);
+    }
+    if (exam || db.active || modalSession) {
+        return toast('请先完成当前操作，再打开练习');
+    }
+    if (!target.questions.length) {
+        return toast('此页面已没有关联题目');
+    }
+    const snapshot = db;
+    PaperdeskZhiyan.practice(target.questions, {esc, openModal, start(items, name) {
+        const questions = items.map(item => qget(item.id));
+        const linked = questions.every(question => question?.zhiyanPages?.some(link => link.id === target.page));
+        if (exam || db.active || db !== snapshot || !linked) {
+            throw Error('题库或场次已变化，请从知研重新打开练习');
+        }
+        beginExam(questions, '知研 · ' + name, 0, true, false, null);
+    }});
+});
 function openQuestionInLibrary(id) {
     if (exam || db.active) return;
     if (modalSession) return toast('请先完成当前操作，再打开题目');

@@ -1,4 +1,43 @@
+function practiceModes(questions) {
+    const mistakes = questions.filter(item => item.outcome === '上次未满分');
+    const fresh = questions.filter(item => item.outcome === '未练习');
+    const mixed = [];
+    for (let index = 0; index < Math.max(mistakes.length, fresh.length); index++) {
+        if (mistakes[index]) {
+            mixed.push(mistakes[index]);
+        }
+        if (fresh[index]) {
+            mixed.push(fresh[index]);
+        }
+    }
+    return [
+        {name: '综合巩固', items: mixed},
+        {name: '错题重练', items: mistakes},
+        {name: '未练新题', items: fresh},
+        {name: '全部练习', items: questions}
+    ];
+}
+
 window.PaperdeskZhiyan = {
+    practice(questions, {esc, openModal, start}) {
+        const modes = practiceModes(questions);
+        const options = modes.map(({name, items}, index) =>
+            `<option value="${index}" ${items.length ? '' : 'disabled'}>${name} · ${items.length} 题</option>`);
+        openModal('针对练习', `<label class="field"><span>练习范围</span>
+            <select class="select" id="zy-mode">${options.join('')}</select></label>
+            <div class="zy-results" id="zy-preview"></div>`, () => {
+            const mode = modes[select.value];
+            return start(mode.items, mode.name);
+        }, '开始练习');
+        const select = document.querySelector('#zy-mode');
+        select.value = String(modes.findIndex(mode => mode.items.length));
+        select.onchange = () => {
+            document.querySelector('#zy-preview').innerHTML = modes[select.value].items.map(item =>
+                `<div class="paperrow"><div class="papertext"><strong>${esc(item.title)}</strong>
+                <p>${esc(item.outcome)} · ${esc(item.folder)}</p></div></div>`).join('');
+        };
+        select.onchange();
+    },
     strip(question, esc) {
         return (question?.zhiyanPages || []).map(link =>
             '<button class="btn small zy-page" data-zy-page="' + esc(link.id) + '" title="在知研中打开 · ' + esc(link.id) + '">' + esc(link.title) + ' ↗</button>').join('');

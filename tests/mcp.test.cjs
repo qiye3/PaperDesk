@@ -302,7 +302,7 @@ test('知研按永久页面 ID 反查题目，修改关联保留历史，正式�
     assert.equal(state.questionVersions.q1.at(-1).question.zhiyanPages, undefined);
     const rows = related(state, page.id).questions;
     assert.equal(rows[0].id, 'q1');
-    assert.deepEqual(Object.keys(rows[0]).sort(), ['folder','id','title','type']);
+    assert.deepEqual(Object.keys(rows[0]).sort(), ['folder','id','outcome','title','type']);
     assert.equal(related({...state, active: {stage: 'exam', paused: true}}, page.id).questions, undefined);
     assert.equal(related({...state, active: {stage: 'upload'}}, page.id).questions, undefined);
     await write(api, 'update_question', {question_id: 'q1', patch: {title: '新标题'}});
