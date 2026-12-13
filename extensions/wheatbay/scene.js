@@ -1,6 +1,6 @@
 let terrain;
 let islandSeconds = 0;
-function model(view) {
+function model(view, island = null) {
     const T = THREE,
         world = new T.Scene(),
         cam = new T.OrthographicCamera(-10, 10, 8, -8, 0.1, 130);
@@ -37,7 +37,7 @@ function model(view) {
     sun.castShadow = true;
     sun.shadow.mapSize.set(1536, 1536);
     Object.assign(sun.shadow.camera, {left: -11, right: 11, top: 11, bottom: -11, near: 0.5, far: 43});
-    if (deckVisible()) {
+    if (!island && deckVisible()) {
         Object.assign(sun.shadow.camera, {left: -14, right: 14, top: 14, bottom: -14});
     }
     sun.shadow.normalBias = 0.018;
@@ -149,7 +149,7 @@ function model(view) {
                 m.instanceMatrix.needsUpdate = true;
                 m.instanceColor.needsUpdate = true;
             }
-            if (layer !== gardenLayer && list.some((l) => l[2] >= 0)) {
+            if (!island && layer !== gardenLayer && list.some((l) => l[2] >= 0)) {
                 m.userData.ids = list.map((l) => l[2]);
                 targets.push(m);
             }
@@ -246,6 +246,8 @@ function model(view) {
         uniforms: {
             time: {value: 0},
             coast: {value: dist},
+            lantern: {value: new T.Vector2(100, 100)},
+            beacon: {value: new T.Vector2(100, 100)},
             deep: {value: color(night ? 0x112340 : sunset ? 0x576a92 : 0x308da9)},
             light: {value: color(night ? 0x176083 : sunset ? 0xf4aa78 : 0x73e3d1)},
             foam: {value: color(night ? 0x54a0b8 : sunset ? 0xffd28e : 0xe5fff5)},
@@ -255,6 +257,7 @@ function model(view) {
  void main(){p=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
  `,
         fragmentShader: `
+ uniform vec2 lantern, beacon;
  uniform sampler2D coast;uniform vec3 deep,light,foam;uniform float time;varying vec2 p;
  float hash(vec2 v){return fract(sin(dot(v,vec2(31.32,9.91)))*11238.14);}
  void main(){
@@ -267,6 +270,9 @@ function model(view) {
  c=mix(c,foam,.85*(1.-smoothstep(.073,.085,edge))+.37*(1.-smoothstep(.001,.008,abs(edge-.109-.013*sin(time)))));
  c+=foam*(.04*step(.8,v)+.78*smoothstep(.93,.99,v)*step(.8,hash(floor(p*vec2(2.,9.)))))*patchiness*(.7+.3*sin(time*2.+p.x));
  c+=foam*.135*patchiness*smoothstep(.62,.97,v)*step(.88,hash(floor(p*vec2(1.4,3.))));c=mix(c,light,.38*smoothstep(6.,16.,length(p)));
+ float radius = min(distance(p,lantern), distance(p,beacon));
+ float pool = 1. - smoothstep(.15, 2.26 + .06*w, radius);
+ c += vec3(.94, .58, .13) * pool * (.62 + v*.38);
  gl_FragColor=vec4(c,1.);
  #include <colorspace_fragment>
  }`,
@@ -750,7 +756,7 @@ function model(view) {
                         0.018,
                         H,
                         0.02,
-                        i === 1 && v > 0.67 ? '#d58c19' : '#628832',
+                        i === 1 && v > 0.67 ? (c.tint || '#d58c19') : '#628832',
                     );
                     shape(
                         'rock',
@@ -763,7 +769,7 @@ function model(view) {
                         i === 1
                             ? v < 0.64
                                 ? '#93b735'
-                                : chooseOne(['#ffc431', '#ffe57e', '#ffbd18'])
+                                : c.tint || chooseOne(['#ffc431', '#ffe57e', '#ffbd18'])
                             : v < 0.45
                               ? '#588b46'
                               : chooseOne(['#b78ae6', '#8b58b9', '#9e71df']),
@@ -873,6 +879,12 @@ function model(view) {
                 }
             }
         }
+    }
+    if (island) {
+        return islandScene(island, {
+            view, world, cam, gl, geos, floor, sun, water, night, sunset, lights, clock,
+            house, pine, canopy, box, orb, pole, shape, lamp, windmill, grow, fence, finish, glow,
+        });
     }
     const yard = pasture();
     const flock = nest(farmNow());

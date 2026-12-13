@@ -1,6 +1,6 @@
 /* 旧版共用的模型与强度作为各用途初值，首次调整时分别保存。 */
 (function (root) {
-    const purposes = {grading: '自动批改', generation: '变式出题', review: '独立验题', tutor: 'AI 辅导'};
+    const purposes = {grading: '自动批改', generation: '变式出题', review: '独立验题', tutor: 'AI 辅导', island: '群岛物品'};
     const efforts = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 
     function preferences(state, purpose = 'grading') {

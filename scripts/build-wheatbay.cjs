@@ -15,7 +15,7 @@ function inlineScript(_, name) {
     return '<script>' + code + '</script>';
 }
 
-const page = read('index.html')
+const page = read('islands.html')
     .replace(/<link rel="stylesheet" href="([^"]+)"\s*\/?>/g, (_, name) => '<style>' + read(name) + '</style>')
     .replace(/<script src="([^"]+)"><\/script>/g, inlineScript)
     .replace("script-src 'self'", 'script-src ' + allowed.join(' '));

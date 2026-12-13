@@ -16,6 +16,7 @@ const variants = require('./variants.cjs');
 const zhiyan = require('./zhiyan.cjs');
 zhiyan.register(app);
 let variantJob;
+let islandJob;
 let tutor;
 let gradingQueue;
 let gradingTimer;
@@ -187,8 +188,20 @@ if(lock)app.whenReady().then(async()=>{
  sync('pd:resolve-field', store.resolveField);
  sync('pd:start-exam', (...args) => {
   const result = service.startExam(...args);
-  if (result.accepted) { variantJob?.abort(); tutor.cancel(); }
+  if (result.accepted) { variantJob?.abort(); islandJob?.abort(); tutor.cancel(); }
   return result;
+ });
+ handle('pd:design-island-item', async request => {
+  if (islandJob) {
+   throw Error('物品正在生成');
+  }
+  const controller = new AbortController();
+  islandJob = controller;
+  try {
+   return await require('./island-item.cjs').generate(service.get(), request, controller.signal);
+  } finally {
+   islandJob = null;
+  }
  });
  handle('pd:generate-variants', async request => {
   if (variantJob) throw Error('已有变式任务正在运行');
@@ -255,6 +268,7 @@ if(lock)app.whenReady().then(async()=>{
   const snapshot = {...state, formDrafts: {...state.formDrafts, ...recoveryDrafts}};
   const backup = safetyBackup(dir, snapshot);
   variantJob?.abort();
+  islandJob?.abort();
   tutor.cancel();
   const result = service.restoreWorkspace(next);
   if (!result.accepted) {
@@ -303,6 +317,7 @@ if(lock)app.whenReady().then(async()=>{
 app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus()}});app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit()});app.on('will-quit',()=>{mcpBridge?.close();clearInterval(timer);clearTimeout(layoutTimer);store?.close()});
 
 app.on('before-quit', () => {
+ islandJob?.abort();
  clearInterval(gradingTimer);
  variantJob?.abort();
  tutor?.cancel();

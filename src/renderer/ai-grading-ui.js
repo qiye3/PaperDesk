@@ -16,7 +16,7 @@ window.PaperdeskAI = (() => {
 
     const {purposes, preferences, update} = PaperdeskCodexSettings;
 
-    const symbols = {grading: 'edit', generation: 'grid', review: 'check', tutor: 'book'};
+    const symbols = {grading: 'edit', generation: 'grid', review: 'check', tutor: 'book', island: 'sprout'};
     const strengths = {low: '低', medium: '中', high: '高', xhigh: '很高', max: '最大', ultra: '超高'};
 
     function settings(state, opts, ic) {
