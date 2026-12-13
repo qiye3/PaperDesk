@@ -351,7 +351,9 @@ function openPanel(which) {
     }
     focusClear();
     ledger = which;
-    const title = which === 'bed' ? bedFlags[activeBed].name :
+    const reading = which === 'cell' && item(selected)?.b === benchId;
+    const move = reading ? btn('move', '搬迁', 'move-bench') : '';
+    const title = reading ? '海边长椅' : which === 'bed' ? bedFlags[activeBed].name :
         which === 'book' && drill ? quizModes[drill.kind].title : tabTitles[which];
     // 鸡舍和地块的操作栏放在另一侧，给正在观察的设施留出视野。
     const showCoop = which === 'coop' || (which === 'book' && drill?.kind === 'coop');
@@ -362,9 +364,10 @@ function openPanel(which) {
     $('#side').hidden = false;
     $('#side').scrollTop = 0;
     $('#side').innerHTML =
-        `<header><strong>${title || ''}${which === 'cell' ? ' · ' + cellName(selected) : ''}</strong>${btn('close', '×')}</header><div id="list" data-day="${today(farmNow())}">${contents(which)}</div>`;
+        `<header><strong>${title || ''}${which === 'cell' ? ' · ' + cellName(selected) : ''}</strong>${move}${btn('close', '×')}</header><div id="list" data-day="${today(farmNow())}">${contents(which)}</div>`;
 }
 function closePanel() {
+    benchTraining = null;
     ledger = '';
     $('#side').hidden = true;
     $('#side').replaceChildren();

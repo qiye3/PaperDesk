@@ -37,7 +37,7 @@ function simulation(now = Date.now()) {
         hud() {}, paintAll() {}, openPanel() {}, notify() {},
     });
     const run = code => vm.runInContext(code, context);
-    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'granary.js', 'ride.js', 'pickup.js', 'sowing.js', 'aftercrop.js', 'garden.js', 'terrace.js', 'terrace-move.js', 'post.js']) {
+    for (const file of ['farm.js', 'irrigation.js', 'canal-plan.js', 'beds.js', 'workshop.js', 'coop.js', 'freight.js', 'cart.js', 'packing.js', 'granary.js', 'ride.js', 'pickup.js', 'sowing.js', 'aftercrop.js', 'garden.js', 'terrace.js', 'terrace-move.js', 'flights.js', 'island-clock.js', 'post.js']) {
         run(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'));
     }
     return {run, wait(minutes) {now += minutes * 60000;}};
@@ -1136,4 +1136,72 @@ test('谷仓为未排产的面包备料，已在磨坊和鸡舍中的产量不�
     run('farm.jobs = []; farm.stock[8] = 2; enqueue(1,t)');
     assert.equal(run('grainDemand(t).flour'), 1);
     assert.equal(run('grainDemand(t).eggs'), 0);
+});
+
+test('农时唤醒按最近的发芽、成熟、工位、鸡舍和整分安排，未浇水不计时', () => {
+    const {run, wait} = simulation(new Date(2026, 11, 12, 23, 59, 11).getTime());
+    run('const t=farmNow(); farm.cells={}; farm.coop=0');
+    assert.equal(run('countdownTick(t, t+450500)-t'),30500);
+    assert.equal(run('countdownTick(t, t+60000)-t'),1000);
+    assert.equal(run('countdownTick(t, t+44990)-t'),990);
+    assert.equal(run('countdownTick(t, t)'),Infinity);
+    assert.equal(run('nextFarmTick(t) - t'), 49000);
+    run('farm.cells[82] = {crop:true,id:0,time:5*MIN,at:null}');
+    assert.equal(run('nextFarmTick(t) - t'), 49000);
+    assert.equal(run('water(82,t); nextFarmTick(t) - t'), 37500);
+    assert.equal(run('farm.cells[88] = {b:2,at:t-180*MIN+22000}; nextFarmTick(t)-t'), 22000);
+    assert.equal(run('farm.coop = t - 30*MIN + 10000; nextFarmTick(t)-t'), 10000);
+    assert.equal(run('farm.jobs=[{start:t+420, done:t+3000}]; nextFarmTick(t)-t'), 420);
+    assert.equal(run('nextFarmTick(t+420)-t'), 3000);
+    assert.equal(run('nextFarmTick(t+10000)-t'), 22000);
+    assert.equal(run('nextFarmTick(t+37500)-t'), 49000);
+    wait(8 * 60);
+    assert.equal(run('nextFarmTick(farmNow())-farmNow()'), 49000);
+    assert.equal(run('finished(item(82)) && finished(item(88)) && nest(farmNow()).ready'), true);
+});
+
+test('岛景空闲和遮挡时停帧，一次更新只补一帧，观景和减少动态效果各自生效', () => {
+    const {run} = simulation();
+    run(`let time = 0, index = 0, draws = 0;
+        const performance = {now:()=>time};
+        const document = {hidden:false,hasFocus:()=>true};
+        const work = new Map();
+        const requestAnimationFrame = fn=>{work.set(++index,fn); return index};
+        const cancelAnimationFrame = id=>work.delete(id);
+        const setTimeout=requestAnimationFrame,clearTimeout=cancelAnimationFrame;
+        function step(){const [i,fn]=work.entries().next().value; work.delete(i); fn()}
+        const frames = islandFrames(()=>draws++,false);
+        activeUntil=stillAfter;
+        frames.start()`);
+    assert.equal(run('draws'),1);
+    assert.equal(run('time=stillAfter; step(); step(); work.size'),0);
+    assert.equal(run('frames.invalidate();frames.invalidate();work.size'),1);
+    assert.equal(run('step();draws'),2);
+    assert.equal(run('work.size'),0);
+    assert.equal(run('quiet=true;frames.sync();step();work.size'),1);
+    assert.equal(run('sceneCovered=true;frames.sync();work.size'),0);
+    assert.equal(run('sceneCovered=false;frames.sync();work.size'),1);
+    assert.equal(run('document.hidden=true;frames.sync();frames.invalidate();work.size'),0);
+    assert.equal(run('document.hidden=false;frames.sync();step();draws'),4);
+    assert.equal(run('frames.dispose();frames.invalidate();work.size'),0);
+    assert.equal(run('const still = islandFrames(()=>draws++,true);still.start();work.size'),0);
+    assert.equal(run('still.invalidate();step();draws'),6);
+    assert.equal(run('work.size'),0);
+});
+
+test('蜂群只飞向开花的田块，夜萤跟随花丛、庭院草图和练习书架', () => {
+    const {run} = simulation();
+    assert.equal(run('beeRoutes().length'),3);
+    assert.equal(run('farm.cells={122:{b:1},121:{crop:true,id:3,time:120*MIN,at:null}}; beeRoutes().length'),0);
+    assert.equal(run('fireflySpots().length'),0);
+    run('item(121).at=farmNow()-75*MIN; farm.cells[120]={b:5}');
+    assert.equal(run('beeRoutes().length'),1);
+    assert.equal(run('fireflySpots().length'),4);
+    run("farm.deck=true; farm.cells[256]={b:benchId,style:1}; farm.mail=['2026-12-11/calc','2026-12-12/rush']");
+    assert.equal(run('fireflySpots().filter(s=>s.color).map(s=>s.color).join()'), '#47649a,#cc5e39');
+    assert.equal(run('farm.claimed=farm.mail.slice();fireflySpots().length'),6);
+    assert.equal(run('garden={draft:{257:{b:5}},deck:true};fireflySpots().length'),8);
+    assert.equal(run('garden.compare=true;fireflySpots().length'),6);
+    assert.equal(run('garden=null;fields.forEach(n=>farm.cells[n]={b:5});fireflySpots().length'),36);
+    assert.equal(run('farm.stock[7] + farm.nectar'),0);
 });

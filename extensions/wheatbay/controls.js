@@ -127,6 +127,7 @@ function startQuiz(kind) {
         };
     }
     openPanel('book');
+    armWall();
     $('#answer input').focus();
 }
 
@@ -526,6 +527,7 @@ function paintAll(cropsOnly = false) {
     sky = light(farmNow());
     previous = stateKey();
     // 配货和分麦时只更新仓库、收货图和农时。等回到岛上，再一次性绘制最新的田地。
+    armWall();
     const deferred = landscapePending;
     landscapePending = Boolean(lens && ($('#packing').open || $('#granary').open));
     if (landscapePending) {
@@ -562,12 +564,13 @@ function refreshWall() {
         refreshGranary(t);
     }
     if (changed) {
+        const relightBench = ledger === 'cell' && item(selected)?.b === benchId && sky !== light(t);
         paintAll(true);
         if ($('#cart').open) {
             checkCart(t);
         }
         refreshPacking(t);
-        if (['gear', 'coop', 'dock', 'bed', 'ride'].includes(ledger)) {
+        if (relightBench || ['gear', 'coop', 'dock', 'bed', 'ride'].includes(ledger)) {
             const scroll = $('#side').scrollTop;
             openPanel(ledger);
             $('#side').scrollTop = scroll;
@@ -578,9 +581,6 @@ function refreshWall() {
         $('#list')?.dataset.day !== String(today(t))
     ) {
         openPanel(ledger);
-    }
-    if ($('#wall')) {
-        $('#wall').textContent = clockText(t);
     }
     if (farm.last !== Math.floor(t / MIN)) {
         if (pickup && $('#packing').open && packing.day === today(t)) {
@@ -649,8 +649,5 @@ function init() {
         event.preventDefault();
         planIrrigation(ledger === 'canalQuiz' ? 'resumeCanals' : 'stopCanals');
     };
-    window.addEventListener('pagehide', () => lens?.dispose(), {once: true});
-    setInterval(refreshWall, 1000);
-    document.addEventListener('visibilitychange', refreshWall);
-    window.addEventListener('pageshow', refreshWall);
+    watchFarm();
 }

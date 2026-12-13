@@ -52,7 +52,9 @@ function collectPost(stamp, reopen = true) {
     save();
     paintAll();
     if (reopen) {
-        openPanel(['coop', 'bed', 'orders', 'dock', 'build', 'ride'].includes(ledger) ? ledger : 'book');
+        const onBench = ledger === 'cell' && item(selected)?.b === benchId;
+        const stay = onBench || ['coop', 'bed', 'orders', 'dock', 'build', 'ride'].includes(ledger);
+        openPanel(stay ? ledger : 'book');
     }
 }
 
@@ -147,6 +149,7 @@ function returnToFarm(visit) {
             visitDeck(true);
         }
         selected = plot;
+        benchTraining = kind;
         openPanel('cell');
     } else if (place === 'dock') {
         if (Number.isInteger(tier) && loadNames[tier] && day === today(farmNow())) {

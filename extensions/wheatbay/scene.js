@@ -10,7 +10,10 @@ function model(view) {
     }));
     gl.shadowMap.enabled = true;
     gl.shadowMap.type = T.PCFSoftShadowMap;
-    gl.setPixelRatio(Math.min(devicePixelRatio, 1.65));
+    const pixelRatio = Math.min(devicePixelRatio, 1.65);
+    if (gl.getPixelRatio() !== pixelRatio) {
+        gl.setPixelRatio(pixelRatio);
+    }
     view.prepend(gl.domElement);
     const night = sky === 'night',
         sunset = sky === 'gold';
@@ -695,36 +698,6 @@ function model(view) {
             );
         }
     }
-    const bees = [];
-    function beeFlight() {
-        const phase = bees.length * 2.4;
-        const bee = new T.Group();
-        const body = moving('rock', 0, 0, 0, 0.084, 0.065, 0.115, '#ffb62e');
-        const stripe = moving('rock', 0, 0, 0.016, 0.087, 0.067, 0.041, '#5e3926');
-        const wings = [-1, 1].map((side) =>
-            moving('rock', side * 0.073, 0.067, 0, 0.08, 0.024, 0.056, '#f8ffff'),
-        );
-        bee.add(body, stripe, ...wings);
-        world.add(bee);
-        bees.push(bee);
-        clock.push((time) => {
-            if (!bee.visible) {
-                return;
-            }
-            const {x, z, targetX, targetZ} = bee.userData;
-            const flight = time * 1.2 + phase;
-            const progress = (1 - Math.cos(flight)) / 2;
-            const arc = Math.sin(flight);
-            bee.position.set(
-                x + (targetX - x) * progress + 0.14 * arc,
-                1.26 + 0.35 * progress + 0.28 * arc * arc + 0.035 * Math.sin(5 * time),
-                z + (targetZ - z) * progress + 0.13 * Math.cos(2 * flight),
-            );
-            bee.rotation.y = Math.atan2(targetX - x, targetZ - z) + Math.PI * progress;
-            wings[0].rotation.z = Math.sin(time * 21) * 0.62;
-            wings[1].rotation.z = -wings[0].rotation.z;
-        });
-    }
     function hive(x, z) {
         for (let i = 0; i < 4; i++) {
             box(x, 0.66 + i * 0.129, z, 0.56, 0.12, 0.46, i === 1 ? ivory : '#ecaa35');
@@ -733,27 +706,6 @@ function model(view) {
         for (let s of [-1, 1]) {
             box(x + s * 0.17, 1.152, z, 0.42, 0.059, 0.58, '#418879', 0, 0, -s * 0.51);
         }
-    }
-    function pollinate() {
-        if (night) {
-            return;
-        }
-        let count = 0;
-        for (const plot of fields) {
-            if (item(plot)?.b !== 1 || count === 8) {
-                continue;
-            }
-            const blossoms = flowersInReach(plot).filter((n) => growth(item(n)) >= 0.625);
-            const [x, z] = coords(plot);
-            for (const flower of blossoms.slice(0, Math.min(3, 8 - count))) {
-                if (!bees[count]) {
-                    beeFlight();
-                }
-                const [targetX, targetZ] = coords(flower);
-                bees[count++].userData = {x, z, targetX, targetZ};
-            }
-        }
-        bees.forEach((bee, i) => bee.visible = i < count);
     }
     function grow(n, x, z, c) {
         const i = c.id,
@@ -1481,7 +1433,8 @@ function model(view) {
     const effects = fieldEffects(world, geos, lit, reduced, season);
     clock.push(beachCourier(world, geos, mat, matrix, targets, reduced));
     clock.push(stationCat(world, geos, mat, matrix, targets));
-    clock.push(effects.animate);
+    const insects = night ? nightFireflies(lights) : daytimeBees(world, geos.rock, mat);
+    clock.push(effects.animate, insects.animate);
     const permanentTargets = targets.length;
     function updateCrops() {
         targets.length = permanentTargets;
@@ -1493,13 +1446,13 @@ function model(view) {
         buildCart();
         finish(fieldLayer);
         effects.scan();
-        pollinate();
+        insects.scan();
     }
     if (editing) {
         world.add(gardenLayer);
         drawGardenLayer();
         effects.scan();
-        pollinate();
+        insects.scan();
     } else {
         world.add(fieldLayer);
         updateCrops();
@@ -1508,14 +1461,22 @@ function model(view) {
     // 视角与工具始终由同一套指针事件驱动。
     const canvas = gl.domElement,
         ray = new T.Raycaster();
+    const viewport = gl.getSize(new T.Vector2());
+    let width = viewport.x;
+    let height = viewport.y;
     function size() {
-        dirty = true;
         const w = view.clientWidth,
             h = view.clientHeight;
         if (!w || !h) {
             return;
         }
-        gl.setSize(w, h, false);
+        // 改焦距时只动投影，避免同尺寸下反复重置绘图缓冲。
+        if (width !== w || height !== h) {
+            width = w;
+            height = h;
+            gl.setSize(w, h, false);
+        }
+        frames.invalidate();
         const k = Math.max(17.15, (w / h) * 12.1) / 2 / scale;
         cam.left = -k;
         cam.right = k;
@@ -1524,33 +1485,18 @@ function model(view) {
         cam.updateProjectionMatrix();
     }
 
-    let raf = 0,
-        prev = -1,
-        pointer = null,
-        stop = false,
-        t = 0,
-        dirty = true;
-    const ro = new ResizeObserver(size);
+    let pointer = null;
+    let t = 0;
+    const frames = islandFrames(render, reduced);
+    const ro = new ResizeObserver(() => {
+        if (view.clientWidth !== width || view.clientHeight !== height) {
+            size();
+        }
+    });
     ro.observe(view);
     size();
-    function render(time) {
-        if (stop) {
-            return;
-        }
-        raf = requestAnimationFrame(render);
-        if (
-            document.hidden ||
-            (!document.hasFocus() && !dirty) ||
-            (!dirty &&
-                (reduced || !$('#side').hidden || $('#waterworks').open || $('#bed-map').open || $('#cart').open ||
-                    $('#packing').open || $('#granary').open || $('#deck-transfer').open ||
-                    time - prev < (pointer ? 16 : 41)))
-        ) {
-            return;
-        }
-        dirty = false;
-        t += Math.min(0.08, (time - prev) / 1000);
-        prev = time;
+    function render(delta) {
+        t += delta;
         cam.position.set(
             center[0] + Math.sin(az) * Math.cos(el) * 25,
             25 * Math.sin(el),
@@ -1562,7 +1508,7 @@ function model(view) {
         clock.forEach((fn) => fn(reduced ? 0 : t));
         gl.render(world, cam);
     }
-    render(performance.now());
+    frames.start();
     function hit(e) {
         const b = canvas.getBoundingClientRect();
         ray.setFromCamera(
@@ -1730,6 +1676,7 @@ function model(view) {
             closePanel();
             return;
         }
+        frames.invalidate();
         canvas.setPointerCapture(e.pointerId);
         drag = [];
         pointer = [
@@ -1747,7 +1694,10 @@ function model(view) {
         }
     };
     canvas.onpointermove = (e) => {
-        dirty = true;
+        if (quiet || (ledger && !pointer)) {
+            return;
+        }
+        frames.invalidate();
         if (!pointer) {
             hover(e, pick(e));
             return;
@@ -1789,7 +1739,7 @@ function model(view) {
         }
         preview.forEach((o) => (o.visible = false));
         marks.length = 0;
-        dirty = true;
+        frames.invalidate();
         pointer = null;
         drag = null;
         cursor.visible = false;
@@ -1797,7 +1747,7 @@ function model(view) {
     }
     canvas.onpointerleave = () => {
         preview.forEach((o) => (o.visible = false));
-        dirty = true;
+        frames.invalidate();
         cursor.visible = false;
         focusClear();
     };
@@ -1873,24 +1823,26 @@ function model(view) {
     };
 
     return {
+        syncFrames: frames.sync,
         redrawCrops() {
             updateCrops();
-            dirty = true;
+            frames.invalidate();
         },
         markSoil(selected, plots) {
             effects.markSoil(selected, plots);
-            dirty = true;
+            frames.invalidate();
         },
         scatter(plots, mode) {
             effects.scatter(plots, mode);
-            dirty = true;
+            frames.invalidate();
         },
         redrawGarden() {
             if (gardenLayer) {
                 drawGardenLayer();
+                insects.scan();
                 cursor.visible = false;
                 preview.forEach((tile) => tile.visible = false);
-                dirty = true;
+                frames.invalidate();
             }
         },
         isOnRight(plot) {
@@ -1898,7 +1850,7 @@ function model(view) {
             return vector(x, 0.6, z).project(cam).x > 0;
         },
         refreshTicket() {
-            dirty = true;
+            frames.invalidate();
         },
         reframe() {
             stopDrag();
@@ -1920,8 +1872,7 @@ function model(view) {
             link.click();
         },
         dispose(keep = false) {
-            stop = true;
-            cancelAnimationFrame(raf);
+            frames.dispose();
             ro.disconnect();
             const materials = new Set(),
                 geometry = new Set(Object.values(geos));

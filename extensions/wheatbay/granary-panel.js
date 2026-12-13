@@ -171,6 +171,9 @@ function renderGranary(now, notice = '') {
     const times = running ? output.flour.concat(output.flock?.done ?? []) : [];
     granary.nextLesson = Math.min(...times.flatMap((at) =>
         [at - desk.calcMinutes * MIN, at - desk.rushMinutes * MIN]).filter((at) => at > now));
+    if (dialog.open) {
+        armWall();
+    }
     const body = running ? grainWait(output, now, plan.demand) :
         grainPortions(plan, output, now) + grainSummary(plan, harvest, now);
     const available = output.ready || output.eggs;

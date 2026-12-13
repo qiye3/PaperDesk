@@ -298,6 +298,32 @@ function gardenKey(event) {
     }
 }
 
+let benchTraining;
+
+function benchPost() {
+    const letters = readPost();
+    const stamp = letters.findLast((s) => s.endsWith('/' + benchTraining)) ?? letters.at(-1);
+    if (!stamp) {
+        return '';
+    }
+    const kind = stamp.split('/')[1];
+    const reward = kind === 'rush' ? '车票 × 1 · 交货加价 50%' : rewardLabel(kind);
+    return `<div class="bench-mail">${ico('orders')}<span><b>${parcels[kind][0]}</b>
+        <small>${reward}</small></span>${btn('claim/' + stamp, '拆信')}</div>`;
+}
+
+function bookLights() {
+    return shelfColors().map((color, i) => {
+        const x = [58, 111, 175, 278, 214, 308][i];
+        const y = [43, 75, 61, 79, 51, 47][i];
+        return `<g transform="translate(${x} ${y})">
+            <g class="book-light" style="animation-delay:-${i * 1.27}s">
+                <circle r="11" fill="${color}" opacity=".46"/>
+                <circle r="6" fill="${color}"/><circle r="2.5" fill="#fff9bc"/>
+            </g></g>`;
+    }).join('');
+}
+
 function benchPanel(c) {
     const palette = gardenColors[c.style];
     const sky = light(farmNow());
@@ -326,8 +352,11 @@ function benchPanel(c) {
         <path d="M30 11h1M96 33h1M168 40h1M225 39h1M303 24h1" stroke="#ffea99" stroke-width="8" stroke-linecap="round"/>
         <path d="M319 102Q299 86 317 67Q337 62 355 83L362 117H310Z" fill="#548049"/>
         <path d="M314 84h1M330 70h1M349 92h1M330 98h1" stroke="${palette.flower}" stroke-width="14" stroke-linecap="round"/>
+        ${night ? bookLights() : ''}
     </svg>
-    ${line('海边长椅', '题库练习', btn('desk/practice', '做道新题', 'positive'))}
-    ${line('限时抢分', time, btn('desk/rush', '开始挑战'))}
-    ${btn('move', '搬迁')}`;
+    ${benchPost()}
+    <div class="bench-choices">
+        ${btn('desk/rush', ico('clock') + '<span>限时抢分<small>' + time + '</small></span>', 'positive')}
+        ${btn('desk/practice', ico('book') + '做道新题')}
+    </div>`;
 }

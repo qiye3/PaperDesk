@@ -30,6 +30,13 @@ function islandLights(world, night) {
     function add(center, width) {
         points.push({center, size: width * (night ? 1 : 0.45)});
     }
+    function instances(capacity) {
+        const mesh = new T.InstancedMesh(plane, material, capacity);
+        mesh.frustumCulled = false;
+        mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+        world.add(mesh);
+        return mesh;
+    }
     function flush(layer) {
         let mesh = layers.get(layer);
         if (!points.length) {
@@ -43,11 +50,8 @@ function islandLights(world, night) {
                 mesh.removeFromParent();
                 mesh.dispose();
             }
-            mesh = new T.InstancedMesh(plane, material, 2 ** Math.ceil(Math.log2(points.length)));
-            mesh.frustumCulled = false;
-            mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+            mesh = instances(2 ** Math.ceil(Math.log2(points.length)));
             layers.set(layer, mesh);
-            world.add(mesh);
         }
         mesh.visible = true;
         mesh.count = points.length;
@@ -56,5 +60,5 @@ function islandLights(world, night) {
         points.length = 0;
     }
     // 实例、平面和材质由场景统一回收。
-    return {add, flush, dispose: () => map.dispose()};
+    return {add, flush, instances, dispose: () => map.dispose()};
 }
