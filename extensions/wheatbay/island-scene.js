@@ -325,6 +325,7 @@ function landscape(state, scene) {
     if (state.light) {
         drawFloat(state.light, scene);
     }
+    drawResident(state, scene);
     scene.finish();
 }
 function islandScene(state, scene) {

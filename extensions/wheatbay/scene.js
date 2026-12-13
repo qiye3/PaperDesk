@@ -923,6 +923,7 @@ function model(view, island = null) {
     if (island) {
         return islandScene(island, {
             view, world, cam, gl, geos, floor, sun, ambient, skyFill, water, night, sunset, lights, clock,
+            matrix, mat, lit,
             house, pine, canopy, box, orb, pole, shape, lamp, windmill, grow, fence, finish, glow, sailboat, season, flowers,
         });
     }

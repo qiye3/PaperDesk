@@ -490,3 +490,57 @@ test('水格共享岸线，行尾不和下一行行首错误相连', () => {
     assert.equal(context.pondDepth(pair, 2.5, 0.5), 0);
     assert.ok(context.pondDepth({543: 'water', 544: 'water'}, 15.99, 0.5) < 0.02);
 });
+
+function walkAroundPort(game) {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const context = {IslandFarm: farm};
+    const code = fs.readFileSync(path.join(__dirname, '../extensions/wheatbay/island-resident.js'), 'utf8');
+    require('node:vm').runInNewContext(code, context);
+    const saved = structuredClone(game);
+    const route = context.residentRoute(game);
+    assert.deepEqual(game, saved);
+    const {cells, ground} = farm.current(game);
+    for (const [i, {index}] of route.entries()) {
+        assert.ok(farm.available(game, index));
+        assert.ok(!cells[index] || cells[index].type === 'path');
+        assert.ok(!ground[index] || ['sand', 'gravel'].includes(ground[index]));
+        const next = route[(i + 1) % route.length].index;
+        const dx = Math.abs(next % farm.side - index % farm.side);
+        const dz = Math.abs(Math.floor(next / farm.side) - Math.floor(index / farm.side));
+        assert.equal(dx + dz, route.length > 1 ? 1 : 0);
+    }
+    return route;
+}
+
+test('纸帆港居民从前院走到池边和树下，改铺后绕开新水面、松林、作物和围栏', () => {
+    const game = farm.create(now);
+    const island = farm.current(game);
+    const path = walkAroundPort(game);
+    assert.deepEqual(Array.from(path, (part) => part.stop).filter(Boolean), ['home', 'pond', 'field', 'tree']);
+    island.ground[path[1].index] = 'water';
+    island.ground[path[2].index] = 'grove';
+    island.cells[path[3].index] = {type: 'wheat', crop: true};
+    island.cells[path[4].index] = {type: 'fence'};
+    const rerouted = walkAroundPort(game);
+    assert.ok(rerouted.length > 1);
+    assert.ok(rerouted.some((part) => part.stop === 'pond'));
+    game.islands.push(structuredClone(island));
+    game.current = 1;
+    assert.equal(walkAroundPort(game).length, 0);
+});
+
+test('居民跟随搬迁的小屋，门前只剩一格时驻足，封闭时不跨行或翻墙', () => {
+    const game = farm.create(now);
+    const island = farm.current(game);
+    island.owned = farm.parcels.map((parcel) => parcel.id);
+    island.cells = {31: {type: 'house'}, 63: {type: 'path'}};
+    island.ground = {30: 'water', 62: 'water', 95: 'water'};
+    const route = walkAroundPort(game);
+    assert.equal(route.length, 1);
+    assert.equal(route[0].index, 63);
+    island.cells[63] = {type: 'fence'};
+    assert.equal(walkAroundPort(game).length, 0);
+    island.ground = {};
+    assert.ok(walkAroundPort(game).length > 1);
+});
