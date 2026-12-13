@@ -126,6 +126,9 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
 .review-answer-pane, .review-grade-pane {min-width: 0; overflow: auto; overscroll-behavior: contain; padding: 20px}
 .review-grade-pane {border-left: 1px solid var(--line); background: var(--panel)}
 .review-grade-pane h3 {font-size: 14px; margin: 0 0 20px}
+.question-grade-heading {display: flex; align-items: center; justify-content: space-between; gap: 8px}
+.question-grade-heading [data-grade-question] {color: var(--accent); border-color: transparent; background: var(--accent-bg)}
+.question-grade-heading [data-grade-question]:hover {border-color: var(--accent)}
 .review-question-heading {display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px}
 .review-question-heading h2 {flex: 1; font-size: 18px; margin: 0; line-height: 1.6}
 .review-question-heading .btn {flex: none}

@@ -315,7 +315,9 @@ window.PaperdeskAttemptsUI = {
                 const title = value === 'partial' ? '半对：先填一半分数，可继续调整' : label;
                 return `<button class="review-outcome ${value}" data-review-outcome="${value}" aria-pressed="${result === value}" aria-label="${label}" title="${title}">${ic(outcomeIcons[value])}</button>`;
             }).join('');
-            return `<aside class="review-grade-pane" aria-label="本题批改"><h3>本题批改</h3>
+            return `<aside class="review-grade-pane" aria-label="本题批改"><h3 class="question-grade-heading">本题批改
+                ${native?.gradeQuestion && attempt.stage === 'done' && !getState().active
+                    ? `<button class="btn small" data-grade-question ${attempt.aiGrading?.status === 'queued' ? 'disabled' : ''}>${attempt.aiGrading?.status === 'queued' ? '整卷批改中' : 'AI 批改'}</button>` : ''}</h3>
                 <div class="review-outcomes" role="group" aria-label="本题判定">${judgments}</div>
                 <label class="field"><span>得分 / ${question.score}</span><input id="questionScore" type="number" min="0" max="${question.score}" step="0.01" value="${esc(score)}" placeholder="待批"></label>
                 <div class="review-feedback-heading"><label for="questionFeedback">批改意见</label><button class="btn small" data-review-action="feedbackMode">${preview ? '编辑' : '预览'}</button></div>
@@ -415,6 +417,9 @@ window.PaperdeskAttemptsUI = {
                     } else {
                         const score = form.score.trim() === '' ? null : Number(form.score);
                         grading.setQuestionGrade(attempt, form.questionId, score, form.comment);
+                        if (form.suggestion?.diagnosis && form.suggestion.score === score && form.suggestion.comment === form.comment) {
+                            attempt.questionGrades[form.questionId].diagnosis = form.suggestion.diagnosis;
+                        }
                     }
                 }, {draftKey: form.key});
                 if (!accepted) {
@@ -513,6 +518,51 @@ window.PaperdeskAttemptsUI = {
                 clearTimeout(draftTimer);
                 draftTimer = setTimeout(flushDraft, 400);
             }
+            const ai = root.querySelector('[data-grade-question]');
+            if (ai) ai.onclick = () => {
+                const form = activeForm;
+                const {model, effort} = PaperdeskAI.preferences(getState());
+                const replace = form.dirty || attempt.questionGrades?.[question.id];
+                let busy = false;
+                const description = `<p>${esc(model)} · ${esc(effort)}</p>
+                    <p>本轮仅提交第 ${index + 1} 题、参考答案、评分标准、正式作答和本题附件给 Codex，消耗登录额度。沿用批改专用会话，不发送草稿。</p>
+                    <p>${replace ? '新建议将替换框内的得分和意见，' : '得分和意见将填入右侧，'}可编辑后保存。</p>
+                    <div class="smallmuted" role="status" id="questionGradeStatus"></div>`;
+                openModal('AI 批改本题', description, async () => {
+                    const submit = document.getElementById('modalOK');
+                    const status = document.getElementById('questionGradeStatus');
+                    busy = true;
+                    submit.disabled = true;
+                    submit.textContent = '批改中…';
+                    status.textContent = '正在核对本题作答，可随时取消。';
+                    try {
+                        const result = await native.gradeQuestion({attemptId: attempt.id, questionId: question.id, index});
+                        if (!submit.isConnected || form !== activeForm || !root.isConnected) return;
+                        root.querySelector('#questionScore').value = result.score ?? '';
+                        const feedback = root.querySelector('#questionFeedback');
+                        feedback.value = result.comment;
+                        feedback.classList.remove('hidden');
+                        root.querySelector('.review-feedback-preview').classList.add('hidden');
+                        root.querySelector('[data-review-action="feedbackMode"]').textContent = '预览';
+                        changed();
+                        form.suggestion = result;
+                        flushDraft();
+                        root.querySelector('.review-save-status').textContent = result.score == null
+                            ? 'AI 未能确定分数，请人工核对' : 'AI 批改建议 · 待保存';
+                    } catch (error) {
+                        if (!submit.isConnected) return;
+                        status.textContent = error.message.split('Error: ').pop();
+                        submit.disabled = false;
+                        submit.textContent = '重试';
+                        return false;
+                    } finally {
+                        busy = false;
+                    }
+                }, '开始批改');
+                setModalCleanup(() => {
+                    if (busy) native.cancelQuestionGrade();
+                });
+            };
             root.querySelector('#questionScore').oninput = changed;
             PaperdeskEditor.bindFormulaInput(root.querySelector('#questionFeedback'), changed, getState().settings.snippets, PaperdeskEditor.inMath, {mathShortcut: true});
             root.onclick = event => {

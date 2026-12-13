@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('paperdesk',Object.freeze({load:()=>sync('pd:loa
  generateVariants: request => ipcRenderer.invoke('pd:generate-variants', request),
  cancelVariants: () => sync('pd:cancel-variants'),
  onVariantReview: callback => ipcRenderer.on('pd:variant-review', () => callback()),
+ gradeQuestion: request => ipcRenderer.invoke('pd:grade-question', request),
+ cancelQuestionGrade: () => ipcRenderer.invoke('pd:cancel-question-grade'),
  gradingModels: () => sync('pd:grading-models'),
  runningGrading: () => sync('pd:grading-running'),
  onGradingProgress: callback => ipcRenderer.on('pd:grading-progress', (_event, id) => callback(id)),

@@ -10,7 +10,7 @@ const Corrections = require('../shared/corrections.js');
 const {createWorkspaceApi} = require('../mcp/workspace-api.cjs');
 const {startBridge} = require('../mcp/bridge.cjs');
 const {createCodeRunner} = require('./code-runner.cjs');
-const {catalog} = require('./codex-grader.cjs');
+const {catalog, createSession} = require('./codex-grader.cjs');
 const {createQueue} = require('./grading-queue.cjs');
 const variants = require('./variants.cjs');
 const zhiyan = require('./zhiyan.cjs');
@@ -19,6 +19,7 @@ let variantJob;
 let islandJob;
 let tutor;
 let gradingQueue;
+let questionGrader;
 let gradingTimer;
 let codeRunner;
 let mcpBridge;
@@ -188,7 +189,7 @@ if(lock)app.whenReady().then(async()=>{
  sync('pd:resolve-field', store.resolveField);
  sync('pd:start-exam', (...args) => {
   const result = service.startExam(...args);
-  if (result.accepted) { variantJob?.abort(); islandJob?.abort(); tutor.cancel(); }
+  if (result.accepted) { variantJob?.abort(); islandJob?.abort(); tutor.cancel(); questionGrader.cancel(); }
   return result;
  });
  handle('pd:design-island-item', async request => {
@@ -274,18 +275,24 @@ if(lock)app.whenReady().then(async()=>{
   variantJob?.abort();
   islandJob?.abort();
   tutor.cancel();
+  questionGrader.cancel();
   const result = service.restoreWorkspace(next);
   if (!result.accepted) {
    throw Error('恢复未完成');
   }
   return {state: service.get(), backup};
  });
+ const gradeInSession = createSession(path.join(dir, 'grading-session'));
  gradingQueue = createQueue({
+  run: gradeInSession,
   service,
   prepare: prepareMcpWrite,
   progress: id => emit('pd:grading-progress', id),
   publish: attempt => emit('pd:workspace-state', {state: store.preview(service.get()), gradingStatus: attempt.aiGrading.status}),
  });
+ questionGrader = require('./question-grader.cjs').createQuestionGrader(service, gradeInSession);
+ handle('pd:grade-question', request => questionGrader.suggest(request));
+ handle('pd:cancel-question-grade', () => questionGrader.cancel());
  sync('pd:grading-models', catalog);
  sync('pd:grading-running', () => gradingQueue.running() || null);
  gradingTimer = setInterval(() => {
@@ -325,6 +332,7 @@ app.on('before-quit', () => {
  clearInterval(gradingTimer);
  variantJob?.abort();
  tutor?.cancel();
+ questionGrader?.cancel();
  gradingQueue?.stop();
  codeRunner?.cancel();
 });
