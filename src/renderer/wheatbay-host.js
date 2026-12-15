@@ -204,6 +204,29 @@
         root.PaperdeskWheatbay.prepare = prepare;
         setInterval(prepare, 60000);
 
+        async function showAlbum(game, {dates, request}) {
+            const frame = document.getElementById('wheatbay');
+            const entries = new Map();
+            let failed = false;
+            try {
+                for (const item of await root.paperdesk.islandAlbum(dates)) {
+                    entries.set(item.date, item);
+                }
+            } catch {
+                failed = true;
+            }
+            // 旧版只保存了已获物品。缺失的日期用本地收藏补齐，不改变所有权。
+            for (const item of [...game.collection, game.offer]) {
+                if (item?.name && !entries.has(item.date) && (!dates || dates.includes(item.date))) {
+                    entries.set(item.date, item);
+                }
+            }
+            if (frame?.isConnected && !busy() && enabled() && !getState().active) {
+                frame.contentWindow.postMessage({
+                    wheatbay: 'album', request, failed, entries: [...entries.values()],
+                }, '*');
+            }
+        }
         function dispatch(data, state) {
             if (data.action === 'foldToday') {
                 if (data.folded) {
@@ -239,6 +262,9 @@
                 }
                 send(game, rewards.join('　'));
                 return;
+            }
+            if (action === 'album') {
+                return showAlbum(game, data);
             }
             if (action === 'correct') {
                 const target = correctionTarget(state, game);

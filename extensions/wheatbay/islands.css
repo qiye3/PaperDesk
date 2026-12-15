@@ -241,7 +241,7 @@ p {
     margin: 13px 0;
     border-radius: 14px;
 }
-#panel .paper > .row:first-child {
+.paper > .row:first-child {
     border-top: none;
     padding-top: 1px;
 }
@@ -1059,6 +1059,14 @@ body:has(#panel[hidden]) #tools {
     width: 16px;
     height: 16px;
 }
+#panel .offerLink {
+    margin-left: auto;
+    color: #774b19;
+    background: #fae8bc;
+    padding: 5px 10px;
+    border-radius: 9px;
+}
+#panel .offerLink:hover {background: #f6d691}
 #panel .kicker:has(.fold) em {
     margin-left: auto;
 }
@@ -1166,4 +1174,247 @@ body:has(#panel[hidden]) #tools button:last-child {
     background: #fff2ab2e;
     border: 1px solid #fff7ba;
     color: transparent;
+}
+.inventoryTitle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.inventoryTitle button {
+    color: var(--green);
+    background: #e8eedc;
+    padding: 5px 11px;
+    font-size: 13px;
+}
+.row.harvest {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 10px;
+}
+.harvest svg {
+    width: 40px;
+    height: 40px;
+    padding: 2px;
+}
+.harvest strong {
+    color: #37644a;
+    font-variant-numeric: tabular-nums;
+}
+#album {
+    margin: auto;
+    width: min(1100px, 94vw);
+    height: min(724px, 90svh);
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    border: none;
+    border-radius: 24px;
+    box-shadow: 0 23px 90px #0a211e52;
+    background: #fffdf3;
+    color: #213e35;
+    overflow: hidden;
+}
+#album::backdrop {
+    background: #0a201fc2;
+    backdrop-filter: blur(6px);
+}
+#album[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+}
+.albumHead, .albumHead h2, .albumSearch, .albumFilters, #albumPages {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.albumHead {
+    justify-content: space-between;
+    padding: 16px 24px;
+    border-bottom: 1px solid #e2e5d8;
+}
+.albumHead h2 {
+    font-size: 24px;
+    margin: 0;
+}
+.albumHead svg {
+    width: 28px;
+    color: #397356;
+}
+#albumClose {
+    border-radius: 50%;
+    width: 36px;
+    height: 36px;
+    font-size: 26px;
+    font-weight: 400;
+    background: #edf0e2;
+}
+#albumClose:hover {background: #dbe6cd}
+.albumBody {
+    display: grid;
+    grid-template-columns: 43% minmax(0, 1fr);
+    gap: clamp(16px, 2.6vw, 34px);
+    padding: clamp(16px, 2.1vw, 26px);
+    min-height: 0;
+}
+#albumDetail {
+    display: grid;
+    grid-template-rows: minmax(150px, 1fr) auto auto auto auto;
+    min-height: 0;
+    overflow: auto;
+}
+#albumExam {
+    min-height: 0;
+    align-self: center;
+    max-height: 100%;
+    overflow-y: auto;
+}
+#albumExam .kicker {font-size: 19px}
+#albumExam .row {padding-block: 18px}
+#albumExam .sub {font-size: 13px}
+#albumExam .primary {margin-top: 22px}
+#album:has(#albumExam:not([hidden])) #albumDetail [data-op="exam"] {display: none}
+#albumDetail:empty {
+    border-radius: 19px;
+    background: radial-gradient(ellipse, #e9eee0, #f4f4e9);
+    place-content: center;
+    grid-template-rows: auto;
+}
+#albumDetail:empty::before {
+    content: '';
+    width: 78px;
+    height: 78px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a8b7a1' stroke-linejoin='round'%3E%3Cpath d='M12 6Q8 3 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6V20M6 9l2 .2M6 13l2 .2M16 9.2l2-.2M16 13.2l2-.2'/%3E%3C/svg%3E");
+}
+#albumDetail .modelCard {
+    height: auto;
+    margin: 0 0 18px;
+    border-radius: 19px;
+}
+#albumDetail .item {
+    margin: 0;
+    font-size: 15px;
+}
+.albumBrowser {
+    display: grid;
+    grid-template-rows: auto auto 1fr auto;
+    gap: 14px;
+    min-height: 0;
+    min-width: 0;
+}
+.albumSearch, .albumFilters select {
+    border: 1px solid #dadfd1;
+    border-radius: 12px;
+    background: #fffef9;
+    font: inherit;
+    color: inherit;
+    font-size: 14px;
+    padding: 9px 12px;
+}
+.albumSearch:focus-within {border-color: #49846a}
+.albumSearch svg {width: 19px; color: #688474}
+.albumSearch input {
+    flex: 1;
+    min-width: 0;
+    background: none;
+    border: none;
+    outline: none;
+    font: inherit;
+    color: inherit;
+}
+.albumFilters select {
+    flex: 1;
+    min-width: 0;
+    padding: 7px 8px;
+    background: #f1f3e7;
+}
+#albumShelf {
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    align-content: start;
+    grid-auto-rows: max-content;
+    overflow-y: auto;
+    padding: 2px;
+}
+#albumShelf button[data-slot] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+    position: relative;
+    text-align: left;
+    padding: 9px;
+    border: 2px solid transparent;
+    background: #f3f1e5;
+    border-radius: 16px;
+}
+#albumShelf button[data-slot]:hover {
+    background: #e6ecda;
+}
+#albumShelf button[aria-pressed=true] {
+    background: #e3efdc;
+    border-color: #387958;
+}
+#albumShelf canvas {
+    width: 100%;
+    height: clamp(75px, 13svh, 116px);
+    background: radial-gradient(ellipse at 50% 48%, #313646, #0b0d14 90%);
+    border-radius: 10px;
+    object-fit: contain;
+}
+#albumShelf b, #albumShelf small {
+    display: block;
+    font-size: 14px;
+    line-height: 1.5;
+}
+#albumShelf small, #albumShelf em {
+    color: #62766c;
+    font-weight: 450;
+    font-style: normal;
+    font-size: 12px;
+}
+#albumShelf em {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    color: #fffcf2;
+    background: #1b302fcc;
+    padding: 1px 6px;
+    border-radius: 7px;
+}
+#albumShelf.compactList {
+    grid-template-columns: minmax(0, 1fr);
+}
+#albumShelf.compactList button {
+    grid-template-columns: minmax(74px, 23%) 1fr auto;
+    gap: 16px;
+    padding: 11px;
+}
+#albumShelf.compactList b {font-size: 16px}
+#albumShelf.compactList canvas {height: clamp(64px, 12svh, 104px)}
+#albumShelf.compactList em {
+    position: static;
+    color: #516857;
+    background: #fffdf5af;
+    padding: 3px 9px;
+}
+#albumPages {
+    justify-content: center;
+    font-size: 14px;
+}
+#albumPages button {background: #edf0df; padding: 5px 13px}
+.albumEmpty {grid-column: 1 / -1; margin: 35px auto; color: #617267}
+@media (max-width: 840px) {
+    #albumShelf {grid-template-columns: repeat(2, minmax(0, 1fr))}
+    .albumFilters {gap: 5px}
+    .albumFilters select {font-size: 12px; padding: 7px 3px}
+    #albumShelf.compactList button {gap: 8px}
+}
+@media (max-width: 660px) {
+    .albumBody {grid-template-columns: 1fr; overflow-y: auto}
+    #albumDetail {min-height: 340px}
+    .albumBrowser {min-height: 420px}
+    #albumExam {min-height: max-content}
+    .albumHead {padding: 11px 16px}
 }

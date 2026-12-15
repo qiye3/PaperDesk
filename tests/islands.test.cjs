@@ -662,3 +662,22 @@ test('居民跟随搬迁的小屋，门前只剩一格时驻足，封闭时不�
     island.ground = {};
     assert.ok(walkAroundPort(game).length > 1);
 });
+
+test('图鉴检索覆盖所有日期，模型按页读取，跳过损坏和未来记录，不改动定稿', async (t) => {
+    const directory = temporary(t);
+    const dates = Array.from({length: 12}, (_, i) => '2025-03-' + String(i + 1).padStart(2, '0'));
+    const record = (date) => JSON.stringify({item: {...sampleLamp(), date}});
+    for (const date of dates) {
+        fs.writeFileSync(path.join(directory, date + '.json'), record(date));
+    }
+    fs.writeFileSync(path.join(directory, '2025-02-02.json'), '{}');
+    fs.writeFileSync(path.join(directory, '2999-01-01.json'), record('2999-01-01'));
+    const catalog = await designer.albumRecords(directory);
+    assert.deepEqual(catalog.map((row) => row.date), dates.slice().reverse());
+    assert.ok(catalog.every((row) => !row.parts && row.name === '扇贝灯'));
+    const page = await designer.albumRecords(directory, [dates[0], dates[10], '../session']);
+    assert.deepEqual(page.map((row) => row.date), [dates[10], dates[0]]);
+    assert.deepEqual(page[0].parts, sampleLamp().parts);
+    await assert.rejects(designer.albumRecords(directory, dates));
+    assert.equal(fs.readFileSync(path.join(directory, dates[0] + '.json'), 'utf8'), record(dates[0]));
+});

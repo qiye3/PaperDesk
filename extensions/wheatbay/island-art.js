@@ -186,6 +186,51 @@ const preview = (() => {
         }
         return stars;
     }
+    function disposeModel(model) {
+        model.traverse((child) => {
+            if (child.isInstancedMesh) {
+                child.geometry.dispose();
+                child.material.dispose();
+                child.dispose();
+            }
+        });
+    }
+    function displayModel(world, item) {
+        const model = collectible(item);
+        const pivot = new T.Group();
+        pivot.add(model);
+        model.position.y = -model.userData.span.y / 2;
+        pivot.rotation.set(0.23, -0.55, 0, 'YXZ');
+        world.add(pivot);
+        return pivot;
+    }
+    function studio() {
+        const world = new T.Scene();
+        const key = new T.DirectionalLight('#fff2dc', 2.4);
+        key.position.set(-3, 6, 4);
+        const rim = new T.DirectionalLight('#d1deff', 1.85);
+        rim.position.set(2, 2, -4);
+        world.add(key, rim, new T.HemisphereLight('#fff9ec', '#a6abc2', 1.5));
+        return world;
+    }
+    // 一次只渲染当前页的缩略图，复制到静态画布后释放模型。与大图共用同一个 WebGL 上下文。
+    function thumbnails(slots, models) {
+        renderer ??= new T.WebGLRenderer({alpha: true, antialias: true});
+        renderer.setPixelRatio(1);
+        renderer.setSize(240, 200, false);
+        const world = studio();
+        const camera = new T.OrthographicCamera(-1.2, 1.2, 1, -1, 0.01, 100);
+        camera.position.z = 8;
+        slots.forEach((slot, i) => {
+            const pivot = displayModel(world, models[i]);
+            const size = pivot.children[0].userData.span;
+            pivot.scale.setScalar(1.47 / Math.max(size.x, size.y, size.z));
+            renderer.render(world, camera);
+            slot.getContext('2d').drawImage(renderer.domElement, 0, 0);
+            world.remove(pivot);
+            disposeModel(pivot);
+        });
+    }
     function mount(element, item) {
         close?.();
         if (!element) {
@@ -194,20 +239,11 @@ const preview = (() => {
         renderer ??= new T.WebGLRenderer({alpha: true, antialias: true});
         const canvas = renderer.domElement;
         renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-        const world = new T.Scene();
+        const world = studio();
         const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
         camera.position.set(0, 0, 8);
-        const model = collectible(item);
-        const size = model.userData.span;
-        const pivot = new T.Group();
-        pivot.add(model);
-        model.position.y = -size.y / 2;
-        pivot.rotation.set(0.23, -0.55, 0, 'YXZ');
-        const key = new T.DirectionalLight('#fff2dc', 2.4);
-        key.position.set(-3, 6, 4);
-        const rim = new T.DirectionalLight('#d1deff', 2.85);
-        rim.position.set(2, 2, -4);
-        world.add(pivot, key, rim, new T.HemisphereLight('#fff9ec', '#a6abc2', 1.5));
+        const pivot = displayModel(world, item);
+        const size = pivot.children[0].userData.span;
         const slot = element.querySelector('.turntable');
         const stars = (starLayer ??= createStarLayer());
         slot.append(stars);
@@ -294,21 +330,15 @@ const preview = (() => {
         paint();
         close = () => {
             controls.abort();
+            watch.disconnect();
             if (dialog.open) {
                 dialog.close();
             }
             element.remove();
-            watch.disconnect();
-            model.traverse((child) => {
-                if (child.isInstancedMesh) {
-                    child.geometry.dispose();
-                    child.material.dispose();
-                    child.dispose();
-                }
-            });
+            disposeModel(pivot);
             canvas.onpointerdown = canvas.onpointermove = canvas.onpointerup = canvas.onpointercancel = null;
             close = null;
         };
     }
-    return {mount};
+    return {mount, thumbnails};
 })();

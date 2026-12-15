@@ -216,4 +216,46 @@ async function daily(state, request, signal, directory, options = {}) {
     }
     return record.item;
 }
-module.exports = {generate, daily, validated};
+// 首次打开只返回检索字段。选定日期后再把该页的三维部件传给农场。
+async function albumRecords(directory, dates = null) {
+    const indexOnly = dates === null;
+    if (!indexOnly && (!Array.isArray(dates) || dates.length > 6)) {
+        throw Error('无效的图鉴页');
+    }
+    const today = localDate();
+    const files = await fs.promises.readdir(directory, {withFileTypes: true}).catch((error) => {
+        if (error.code === 'ENOENT') {
+            return [];
+        }
+        throw error;
+    });
+    const names = files.filter((file) => {
+        const date = file.name.slice(0, -5);
+        return file.isFile() && /^\d{4}-\d{2}-\d{2}\.json$/.test(file.name) && date <= today &&
+            (indexOnly || dates.includes(date));
+    }).map((file) => file.name).sort().reverse();
+    async function readItem(name) {
+        try {
+            const {item} = JSON.parse(await fs.promises.readFile(path.join(directory, name), 'utf8'));
+            if (item.date + '.json' !== name || !Object.hasOwn(items.collection, item.kind) || !item.name) {
+                return null;
+            }
+            const {date, name: title, kind, color, motif} = item;
+            const entry = {date, name: title, kind, color, motif};
+            if (!indexOnly && item.parts) {
+                entry.parts = validated(item, [kind], []).parts;
+            }
+            return entry;
+        } catch {
+            console.warn('跳过损坏的图鉴记录', name);
+            return null;
+        }
+    }
+    const entries = [];
+    for (let i = 0; i < names.length; i += 12) {
+        const batch = await Promise.all(names.slice(i, i + 12).map(readItem));
+        entries.push(...batch.filter(Boolean));
+    }
+    return entries;
+}
+module.exports = {generate, daily, validated, albumRecords};

@@ -41,7 +41,7 @@ function setFolded(value) {
     }
 }
 function syncVisibility() {
-    sceneCovered = !element('atlas').hidden || element('showcase').open;
+    sceneCovered = !element('atlas').hidden || element('showcase').open || element('album').open;
     scene?.sync();
 }
 function notify(text) {
@@ -140,7 +140,7 @@ function prize(item, illustrate = true, useOverride) {
     const {name, what, use} = items.describe(item);
     return (illustrate ? modelCard(item) : '') + description([name, what, useOverride || use]);
 }
-function challenge() {
+function challenge(returnButton = back()) {
     const test = game.challenge;
     const rule = test.promotion
         ? `总分至少 ${farm.promotionScore.total} 分，每题至少 ${farm.promotionScore.each} 分。`
@@ -164,7 +164,7 @@ function challenge() {
         `<label class="grade"><input type="checkbox" id="grade" ${game.autoGrade ? 'checked' : ''}>交卷后自动批改</label>
         <span class="sub">勾选后将试题、参考答案、正式作答、附件和计时记录交给 Codex，消耗额度。</span>` +
         button('start', '开始考试', 'primary') +
-        back()
+        returnButton
     );
 }
 function invitation() {
@@ -189,9 +189,10 @@ function invitation() {
             button('refresh', '刷新结果')
         );
     }
+    const offerLink = game.challenge ? button('exam', '通过限时卷获得　›', 'offerLink') : '';
     let html = game.claimed
         ? heading(challengeName(game.challenge)) + '<h2>再经营 5 分钟</h2>'
-        : heading('今日物品', '完成限时卷获得') + prize(game.offer);
+        : heading('今日物品' + offerLink) + prize(game.offer);
     if (result?.scores) {
         const [first, main] = result.scores;
         const details = game.challenge?.promotion
@@ -281,50 +282,56 @@ function farmHome() {
         button('leave', '结束本轮', 'plain')
     );
 }
+// 收成图标独立于三维场景，库存变化时只需更新数量。
+const harvestArt = {
+    wheat: `<g transform="rotate(30 24 24)">
+        <path d="M24 41V11M24 34Q12 32 12 21Q21 23 24 34" fill="#94a64a" stroke="#93722d" stroke-width="2.5" stroke-linecap="round"/>
+        <path fill="#e59822" d="M24 32Q13 31 15 22Q24 24 24 32M24 24Q13 23 15 14Q24 16 24 24M24 16Q13 15 15 6Q24 8 24 16"/>
+        <path fill="#f7bd35" d="M24 32Q35 31 33 22Q24 24 24 32M24 24Q35 23 33 14Q24 16 24 24M24 16Q35 15 33 6Q24 8 24 16"/>
+        <path d="M24 13Q17 7 24 1Q31 7 24 13" fill="#efaf26"/>
+    </g>`,
+    carrot: `<path fill="#428757" d="M30 18Q19 10 26 4Q32 5 30 15Q32 1 40 5Q44 10 33 16Q43 10 45 16Q44 23 30 18"/>
+        <path fill="#f47b2e" d="M6 40Q13 15 23 12C31 10 40 19 34 26Q27 34 9 42Q5 43 6 40"/>
+        <path fill="#ffa640" d="M7 39Q14 16 23 12Q29 11 31 15Z"/>
+        <path fill="none" stroke="#bc5425" stroke-width="2.2" stroke-linecap="round" d="M16 21l4 3m4 6 3 2m-16-1 3 2"/>`,
+    bloom: `<g transform="translate(18 18)" fill="#f1ad28">
+        ${Array.from({length: 10}, (_, i) => `<ellipse cy="-10" rx="3.8" ry="6" transform="rotate(${i * 36})"/>`).join('')}
+        <circle r="8" fill="#925229"/><circle r="5" fill="#673927"/></g>
+        <g stroke="#efe5ba" stroke-width="1.4" fill="#493831">
+            <path d="M38 17Q44 35 34 33Q25 30 38 17ZM13 42Q22 24 27 35Q28 44 13 42ZM43 39Q28 28 29 38Q31 46 43 39Z"/>
+            <path d="M38 21l-4 10m-17 9 8-4m7 2 8 2"/></g>`,
+    flour: `<path fill="#c1854f" d="M13 7Q18 2 24 6Q31 2 35 7L30 15C37 21 43 36 36 41Q24 45 12 41C4 36 12 21 18 15Z"/>
+        <path fill="#e8b777" d="M15 8H32L28 15Q40 34 32 39H13Q8 32 20 15Z"/>
+        <ellipse cx="24" cy="8" rx="11" ry="4" fill="#986235"/><path fill="#fffdf1" d="M14 9Q24-3 34 9Q24 13 14 9"/>
+        <path d="M17 15H31" stroke="#96462c" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="23" cy="29" r="8" fill="#fff2cc"/><path d="M23 35V25m-3 1 3 3 3-3m-6 4 3 3 3-3" fill="none" stroke="#c68c40" stroke-width="2"/>`,
+    egg: `<ellipse cx="24" cy="39" rx="15" ry="3.5" fill="#c39b6c" opacity=".32"/>
+        <path fill="#d59253" d="M24 4C16 4 9 20 9 28C9 45 39 45 39 28C39 20 32 4 24 4"/>
+        <path fill="#f7c489" d="M24 4C16 4 9 20 9 28C9 41 32 40 34 26Q36 9 24 4"/>
+        <ellipse cx="18" cy="16" rx="3" ry="6" fill="#fff0cd" transform="rotate(26 18 16)"/>`,
+};
+
+function harvestRow(id, count) {
+    const [name, what, use] = items.stockInfo[id] || items.crops[id];
+    return `<div class="row harvest">
+        <svg aria-hidden="true" viewBox="0 0 48 48">${harvestArt[id]}</svg>
+        <div><b>${esc(name)}</b><span class="sub">${esc(what)}<br>${esc(use)}</span></div>
+        <strong>${esc(count)}</strong>
+    </div>`;
+}
+
 function inventory() {
-    const list = Object.entries(game.stock)
-        .map(([id, count]) => {
-            const [name, what, use] = items.stockInfo[id] || items.crops[id];
-            return row(esc(name) + '<span class="sub">' + esc(what) + '<br>' + esc(use) + '</span>', count);
-        })
-        .join('');
-    const rewards = game.collection
-        .slice()
-        .reverse()
-        .map((item) =>
-            button(
-                'item',
-                esc(item.name) + '<small>' + item.date + '</small>',
-                '',
-                `data-reward="${item.date}"`,
-            ),
-        )
-        .join('');
+    const list = Object.entries(game.stock).map(([id, count]) => harvestRow(id, count)).join('');
     return (
-        heading('收成') +
+        '<div class="inventoryTitle">' + heading('收成') +
+        button('album', '每日图鉴　›', '') + '</div>' +
         '<div class="paper">' +
         list +
         '</div>' +
         button('terrainOpen', '地形块') +
-        heading('收藏') +
-        '<div class="options">' +
-        rewards +
-        '</div>' +
+        (game.collection.length ? button('collection', '我的收藏') : '') +
         back()
     );
-}
-function rewardInfo() {
-    const item = game.collection.find((item) => item.date === choice.reward);
-    let action = '';
-    if (active() && ['float', 'duck'].includes(item.kind) && item.date !== game.light?.date) {
-        action = button('light', '放到海上', 'primary');
-    }
-    if (item.kind === 'seed') {
-        action = row('每格播种', money(farm.seedPrices.seed));
-    } else if (items.placement[item.kind]) {
-        action = row('安放', item.placed ? '已安放' : '选择空地，首次免费');
-    }
-    return prize(item) + action + button('inventory', '返回收藏');
 }
 function areaCard() {
     const area = selected;
@@ -543,8 +550,6 @@ function content() {
         }
         case 'moving':
             return moving();
-        case 'item':
-            return rewardInfo();
         default:
             return active() ? farmHome() : invitation();
     }
@@ -728,7 +733,9 @@ function renderPanel() {
             button('fold', chevron, 'fold', `title="${label} (Esc)" aria-label="${label}"`),
         );
     }
-    preview.mount(panel.querySelector('.modelCard'), previewItem);
+    if (!element('album').open) {
+        preview.mount(panel.querySelector('.modelCard'), previewItem);
+    }
     panel.scrollTop = 0;
     element('tools').innerHTML = toolBar();
 }
@@ -823,6 +830,10 @@ function handleButton(target) {
     const {op, type, reward} = target.dataset;
     const index = Number(target.dataset.index);
     switch (op) {
+        case 'album':
+            return dailyAlbum.open();
+        case 'collection':
+            return dailyAlbum.open('yes');
         case 'fold':
             setFolded(true);
             break;
@@ -903,7 +914,6 @@ function handleButton(target) {
             selectCell(index);
             break;
         case 'plan':
-        case 'item':
             choice = {type, reward};
             screen = op;
             break;
@@ -923,14 +933,15 @@ function handleButton(target) {
             return send('start', {autoGrade: element('grade').checked, draft: plannedCell});
         case 'exam':
             plannedCell = editingDraft();
+            if (element('album').open || (screen === 'home' && dailyPanel())) {
+                return dailyAlbum.showExam();
+            }
             screen = 'exam';
             break;
         case 'original':
             return send('original', {index});
         case 'place':
             return send('place', {index: selected, ...choice});
-        case 'light':
-            return send('light', {reward: choice.reward});
         case 'unlock':
         case 'produce':
             return send(op, {index: selected});
@@ -960,7 +971,7 @@ document.addEventListener('click', (event) => {
 });
 document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && game) {
-        if (element('showcase').open) {
+        if (element('showcase').open || element('album').open) {
             return;
         }
         if (!element('atlas').hidden) {
@@ -976,6 +987,10 @@ document.addEventListener('keydown', (event) => {
 });
 window.addEventListener('message', (event) => {
     if (event.source !== window.parent) {
+        return;
+    }
+    if (event.data?.wheatbay === 'album') {
+        dailyAlbum.receive(event.data);
         return;
     }
     if (event.data?.wheatbay === 'focus') {
@@ -997,15 +1012,18 @@ window.addEventListener('message', (event) => {
         game?.generating &&
         !event.data.generating &&
         game.current === event.data.current &&
-        ['choices', 'plan', 'expand', 'area', 'prices', 'inventory', 'item'].includes(screen);
+        ['choices', 'plan', 'expand', 'area', 'prices', 'inventory'].includes(screen);
     const keepTerrain = screen === 'terrain' && !newSession && game.current === event.data.current;
     game = event.data;
     if (newSession || newDay) {
         folded = dailyPanel() && Boolean(game.folded);
+        if (element('album').open) {
+            element('album').close();
+        }
     }
     if (keepTerrain) {
         terrainEditor.sync();
-    } else if (!keepPlan) {
+    } else if (!keepPlan && !element('album').open) {
         screen = 'home';
         selected = destination = choice = null;
     }

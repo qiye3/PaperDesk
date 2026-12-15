@@ -202,6 +202,12 @@ if(lock)app.whenReady().then(async()=>{
   }
   return result;
  });
+ handle('pd:island-album', (dates) => {
+  if (service.get().active) {
+   throw Error('考试中无法查看图鉴');
+  }
+  return require('./island-item.cjs').albumRecords(path.join(dir, 'island-items'), dates);
+ });
  handle('pd:design-island-item', async request => {
   if (islandJob) {
    return islandJob.result;

@@ -1,0 +1,240 @@
+// 图鉴独立于经营面板。筛选在完整目录中进行，只有当前页需要模型。
+const dailyAlbum = (() => {
+    const dialog = document.getElementById('album');
+    const field = (name) => dialog.querySelector('#album' + name);
+    const query = field('Query');
+    const month = field('Month');
+    const kind = field('Kind');
+    const owned = field('Owned');
+    const detail = field('Detail');
+    const shelf = field('Shelf');
+    const exam = field('Exam');
+    const browser = field('Browser');
+    const kinds = {
+        seed: '作物', hen: '动物', lamp: '灯具', float: '灯具', duck: '灯具',
+        path: '建材', fence: '建材', shed: '建筑',
+    };
+    const size = 6;
+    let catalog = [];
+    let models = [];
+    let page = 0;
+    let request = 0;
+    let selected = '';
+    let ready = false;
+    const claimed = new Map();
+
+    function options(label, values) {
+        return `<option value="">${label}</option>` +
+            [...new Set(values)].map((name) => `<option>${esc(name)}</option>`).join('');
+    }
+    function reset() {
+        query.value = '';
+        month.value = kind.value = owned.value = '';
+    }
+    function open(status = '') {
+        for (const item of game.collection) {
+            claimed.set(item.date, item);
+        }
+        reset();
+        owned.value = status;
+        ready = false;
+        month.innerHTML = options('全部月份', []);
+        kind.innerHTML = options('全部类别', []);
+        shelf.textContent = '读取中…';
+        field('Pages').hidden = true;
+        dialog.showModal();
+        syncVisibility();
+        send('album', {request: ++request});
+    }
+    function matches(item) {
+        const status = claimed.has(item.date) ? 'yes' : 'no';
+        const terms = [item.name, item.date, item.color, item.motif, kinds[item.kind]].join(' ');
+        return (!month.value || item.date.startsWith(month.value)) &&
+            (!kind.value || kinds[item.kind] === kind.value) && (!owned.value || status === owned.value) &&
+            terms.includes(query.value.trim());
+    }
+    function clearSelection() {
+        preview.mount(null);
+        models = [];
+        detail.replaceChildren();
+        shelf.replaceChildren();
+    }
+    function search(target = 0) {
+        if (!ready) {
+            return;
+        }
+        const filtered = catalog.filter(matches);
+        const pages = Math.ceil(filtered.length / size);
+        page = Math.max(0, Math.min(target, pages - 1));
+        field('Pages').hidden = pages < 2;
+        field('Prev').disabled = page === 0;
+        field('Next').disabled = page + 1 >= pages;
+        field('Page').textContent = `${page + 1} / ${pages}`;
+        const dates = filtered.slice(page * size, (page + 1) * size).map((item) => item.date);
+        request++;
+        if (!dates.length) {
+            clearSelection();
+            shelf.innerHTML = catalog.length
+                ? '<div class="albumEmpty">没有匹配的物品<button class="minor">清除筛选</button></div>'
+                : '<div class="albumEmpty">暂无物品记录</div>';
+            return;
+        }
+        // 继续输入但结果页没变时，保留当前模型的朝向和缩放。
+        if (dates.length === models.length && models.every((item, index) => item.date === dates[index])) {
+            return;
+        }
+        send('album', {dates, request});
+    }
+    function collectionAction(item) {
+        if (!item) {
+            if (selected === game.offer.date && game.challenge && dailyPanel() && !game.generating) {
+                return button('exam', '查看限时卷　·　' + game.challenge.minutes + ' 分钟　›', 'primary');
+            }
+            return '';
+        }
+        if (active() && ['float', 'duck'].includes(item.kind) && item.date !== game.light?.date) {
+            return '<button class="primary" id="albumLight">放到海上</button>';
+        }
+        if (item.kind === 'seed') {
+            return row('每格播种', money(farm.seedPrices.seed));
+        }
+        if (items.placement[item.kind]) {
+            return row('安放', item.placed ? '已安放' : '选择空地，首次免费');
+        }
+        return '';
+    }
+    function select(index) {
+        const item = models[index];
+        if (!item) {
+            return;
+        }
+        selected = item.date;
+        for (const button of shelf.querySelectorAll('button')) {
+            button.setAttribute('aria-pressed', String(Number(button.dataset.slot) === index));
+        }
+        const status = claimed.has(selected) ? '已获得' : '未获得';
+        const title = heading(esc(item.date) + '　·　' + kinds[item.kind], status);
+        detail.innerHTML = modelCard(item) + title + prize(item, false) + collectionAction(claimed.get(selected));
+        preview.mount(detail.querySelector('.modelCard'), item);
+    }
+    // 今日卡片和图鉴共用同一份挑战。确认前不启动计时，也不重选题目。
+    function showExam() {
+        if (game.offer.date !== PaperdeskTime.date()) {
+            dialog.close();
+            send('refresh');
+            return;
+        }
+        if (!dialog.open) {
+            dialog.showModal();
+            syncVisibility();
+            const item = game.offer;
+            const title = heading(esc(item.date) + '　·　' + kinds[item.kind], '通过后获得');
+            detail.innerHTML = modelCard(item) + title + prize(item, false);
+            preview.mount(detail.querySelector('.modelCard'), item);
+        }
+        browser.hidden = true;
+        exam.hidden = false;
+        field('Label').textContent = '今日挑战';
+        const label = ready ? '返回图鉴' : '返回今日物品';
+        exam.innerHTML = challenge('<button class="plain" id="albumBack">' + label + '</button>');
+        field('Back').onclick = returnFromExam;
+        exam.querySelector('input').focus({preventScroll: true});
+    }
+    function clearExam() {
+        exam.hidden = true;
+        exam.replaceChildren();
+        browser.hidden = false;
+        field('Label').textContent = '每日图鉴';
+    }
+    function returnFromExam() {
+        if (!ready) {
+            dialog.close();
+            return;
+        }
+        clearExam();
+        detail.querySelector('[data-op="exam"]').focus({preventScroll: true});
+    }
+    function receive(message) {
+        // 输入、翻页和关闭发生在磁盘读取期间时，丢弃较早的请求。
+        if (!dialog.open || request !== message.request) {
+            return;
+        }
+        const entries = message.entries.sort((a, b) => b.date.localeCompare(a.date));
+        if (!ready) {
+            ready = true;
+            catalog = entries;
+            month.innerHTML = options('全部月份', entries.map((item) => item.date.slice(0, 7)));
+            kind.innerHTML = options('全部类别', entries.map((item) => kinds[item.kind]));
+            if (message.failed && !entries.length) {
+                shelf.textContent = '无法读取图鉴';
+                return;
+            }
+            search();
+            return;
+        }
+        clearSelection();
+        models = entries;
+        if (!models.length) {
+            shelf.textContent = '没有可用的模型';
+            return;
+        }
+        shelf.classList.toggle('compactList', field('Pages').hidden && models.length <= 3);
+        shelf.innerHTML = models.map((item, i) => {
+            const status = claimed.has(item.date) ? '已获得' : '未获得';
+            return `<button data-slot="${i}" aria-label="${esc(item.date)} ${esc(item.name)} ${status}">
+                <canvas aria-hidden="true" width="240" height="200"></canvas>
+                <span><b>${esc(item.name)}</b><small>${esc(item.date)}</small></span>
+                <em>${status}</em>
+            </button>`;
+        }).join('');
+        preview.thumbnails(shelf.querySelectorAll('canvas'), models);
+        select(Math.max(0, models.findIndex((item) => item.date === selected)));
+        shelf.scrollTop = 0;
+    }
+    detail.onclick = (event) => {
+        if (event.target.id === 'albumLight') {
+            dialog.close();
+            send('light', {reward: selected});
+        }
+    };
+    shelf.onclick = (event) => {
+        const button = event.target.closest('button');
+        if (button?.dataset.slot !== undefined) {
+            select(Number(button.dataset.slot));
+        } else if (button) {
+            reset();
+            search();
+        }
+    };
+    for (const input of [query, month, kind, owned]) {
+        input.oninput = () => search();
+    }
+    field('Prev').onclick = () => search(page - 1);
+    field('Next').onclick = () => search(page + 1);
+    field('Close').onclick = () => dialog.close();
+    dialog.onclick = (event) => {
+        if (event.target === dialog) {
+            const box = dialog.getBoundingClientRect();
+            if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) {
+                dialog.close();
+            }
+        }
+    };
+    dialog.oncancel = (event) => {
+        if (ready && !exam.hidden) {
+            event.preventDefault();
+            returnFromExam();
+        }
+    };
+    dialog.onclose = () => {
+        clearExam();
+        clearSelection();
+        ready = false;
+        claimed.clear();
+        catalog = [];
+        selected = '';
+        syncVisibility();
+        renderPanel();
+    };
+    return {open, receive, showExam};
+})();

@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('paperdesk',Object.freeze({load:()=>sync('pd:loa
  askTutor: request => ipcRenderer.invoke('pd:tutor', request),
  cancelTutor: () => ipcRenderer.invoke('pd:cancel-tutor'),
  onTutorChunk: callback => ipcRenderer.on('pd:tutor-chunk', (_event, chunk) => callback(chunk)),
+ islandAlbum: dates => ipcRenderer.invoke('pd:island-album', dates),
  designIslandItem: request => ipcRenderer.invoke('pd:design-island-item', request),
  generateVariants: request => ipcRenderer.invoke('pd:generate-variants', request),
  cancelVariants: () => sync('pd:cancel-variants'),
