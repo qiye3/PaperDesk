@@ -141,8 +141,8 @@ function prize(item, illustrate = true, useOverride) {
     const {name, what, use} = items.describe(item);
     return (illustrate ? modelCard(item) : '') + description([name, what, useOverride || use]);
 }
-function challenge(returnButton = back()) {
-    const test = game.challenge;
+function challenge(returnButton = back(), archive = false) {
+    const test = archive ? {...game.challenge, promotion: null, destination: null} : game.challenge;
     const rule = test.promotion
         ? `总分至少 ${farm.promotionScore.total} 分，每题至少 ${farm.promotionScore.each} 分。`
         : '总分至少 60 分，主问题至少 30 分。';
@@ -164,7 +164,10 @@ function challenge(returnButton = back()) {
         '</div><p>两题各折合 50 分。' + rule + '</p>' +
         `<label class="grade"><input type="checkbox" id="grade" ${game.autoGrade ? 'checked' : ''}>交卷后自动批改</label>
         <span class="sub">勾选后将试题、参考答案、正式作答、附件和计时记录交给 Codex，消耗额度。</span>` +
-        button('start', '开始考试', 'primary') +
+        (archive
+            ? `<p>本次只挑战所选款式。未通过不退金币。</p>
+               <button id="albumStartArchive" class="primary">支付 ${farm.archiveFee} 金币并开考</button>`
+            : button('start', '开始考试', 'primary')) +
         returnButton
     );
 }
@@ -184,7 +187,7 @@ function invitation() {
     const result = game.lastResult;
     if (result?.pending) {
         return (
-            heading(challengeName(game.challenge)) +
+            heading(result.archiveName ? '往期挑战 · ' + esc(result.archiveName) : challengeName(game.challenge)) +
             '<h2>等待评分</h2><p>两道题都完成评分后结算。</p>' +
             button('review', '查看评分', 'primary') +
             button('refresh', '刷新结果')
@@ -199,7 +202,8 @@ function invitation() {
         const details = game.challenge?.promotion
             ? `第 1 题 ${+first.toFixed(1)}　主问题 ${+main.toFixed(1)}`
             : `主问题 ${+main.toFixed(1)}`;
-        html += row('上次成绩', `总分 ${+(first + main).toFixed(1)}　${details}`);
+        const label = result.archiveName ? esc(result.archiveName) + ' · 未通过' : '上次成绩';
+        html += row(label, `总分 ${+(first + main).toFixed(1)}　${details}`);
     }
     const due = farm.promotionDue(game);
     if (due && !game.challenge?.promotion) {
@@ -270,7 +274,6 @@ function farmHome() {
     const name = farm.names[game.current];
     return (
         heading(name, 256 + here().owned.length * 48 + ' / 1024 格') +
-        (game.light ? prize(game.light, false) : '') +
         (game.qualified
             ? button(
                   'qualified',
@@ -404,7 +407,7 @@ function choices() {
         if ((category === 'sow' && type !== 'wheat') || (category === 'build' && type === 'wheat')) {
             continue;
         }
-        if (type && !item.placed) {
+        if (type && (item.kind === 'seed' || farm.inStock(item))) {
             options.push(
                 button(
                     'plan',
@@ -449,7 +452,7 @@ function plan() {
     }
     if (selected === null) {
         html += '<p>点选岛上的空地。</p>';
-    } else if (!active()) {
+    } else if (!active() && (!item || crop)) {
         html += studyEntry();
         if (game.coins < cost) {
             html += button('correct', '去订正赚金币', 'plain');
@@ -677,7 +680,7 @@ function paint(now = Date.now()) {
     const {stages, next} = islandGrowth(island.cells, now);
     nextGrowth = next;
     const survey = surveying();
-    const key = JSON.stringify([game.current, island, game.light, sky, time.month, stages, survey]);
+    const key = JSON.stringify([game.current, island, sky, time.month, stages, survey]);
     syncVisibility();
     if (key !== lastPaint) {
         lastPaint = key;
@@ -915,6 +918,14 @@ function handleButton(target) {
             selectCell(index);
             break;
         case 'plan':
+            if (target.closest('#album')) {
+                element('album').close();
+                category = type === 'wheat' ? 'sow' : 'build';
+                selected = null;
+                if (cameraState.scale === 1) {
+                    scene.zoom(homeScale);
+                }
+            }
             choice = {type, reward};
             screen = op;
             break;
@@ -994,6 +1005,10 @@ window.addEventListener('message', (event) => {
         dailyAlbum.receive(event.data);
         return;
     }
+    if (event.data?.wheatbay === 'archiveError') {
+        dailyAlbum.archiveError(event.data.error);
+        return;
+    }
     if (event.data?.wheatbay === 'focus') {
         farmForeground = event.data.foreground;
         preview.sync();
@@ -1047,6 +1062,9 @@ window.addEventListener('message', (event) => {
     }
     if (game.message) {
         notify(game.message);
+    }
+    if (game.copy) {
+        dailyAlbum.receipt(game.copy);
     }
     render();
     if (Number.isInteger(game.placed)) {

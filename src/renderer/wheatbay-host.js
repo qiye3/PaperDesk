@@ -75,13 +75,13 @@
             tileStock: game.tileStock,
             stock: game.stock,
             collection: game.collection,
-            light: game.light,
             pass: game.pass,
             until: game.until,
             lastResult: game.lastResult,
             offer,
             challenge: challenge && {
-                titles, minutes: challenge.minutes, destination: challenge.destination, promotion: challenge.promotion,
+                id: challenge.id, titles, minutes: challenge.minutes,
+                destination: challenge.destination, promotion: challenge.promotion,
             },
             claimed: game.collection.some((item) => item.date === offer.date),
             autoGrade: Boolean(state.settings.training?.rush?.autoGrade),
@@ -131,7 +131,7 @@
         function save(game) {
             localStorage.setItem(saveKey, JSON.stringify(game));
         }
-        function send(game, message = '', placed) {
+        function send(game, message = '', details = {}) {
             const frame = document.getElementById('wheatbay');
             if (!frame || busy() || !enabled() || getState().active) {
                 return;
@@ -145,7 +145,7 @@
                 {
                     ...presentation(game, getState()),
                     message,
-                    placed,
+                    ...details,
                     generating,
                     draft,
                     foreground,
@@ -228,6 +228,50 @@
                 }, '*');
             }
         }
+        async function startArchive(quote) {
+            const frame = document.getElementById('wheatbay');
+            const current = () => frame?.isConnected && frame === document.getElementById('wheatbay') &&
+                enabled() && !busy() && !getState().active;
+            const report = error => {
+                if (current()) {
+                    frame.contentWindow.postMessage({wheatbay: 'archiveError', error}, '*');
+                }
+            };
+            try {
+                const [item] = await root.paperdesk.islandAlbum([quote.date]);
+                if (!current()) {
+                    return;
+                }
+                if (generating) {
+                    return report('今日物品准备中，请稍后再试');
+                }
+                const previous = localStorage.getItem(saveKey);
+                const game = JSON.parse(previous);
+                const error = IslandStudy.startArchive(game, item, quote, Date.now());
+                if (error) {
+                    return report(error);
+                }
+                const questions = game.challenge.ids.map(id =>
+                    getState().questions.find(question => question.id === id && !question.deletedAt),
+                );
+                if (!questions.every(Boolean)) {
+                    return report('题库已更新，请重新打开农场');
+                }
+                sessionStorage.removeItem(draftKey);
+                save(game);
+                try {
+                    launch(questions, game.challenge, Boolean(quote.autoGrade));
+                } finally {
+                    // 桌面端同步确认开考。保存考试失败时归还原余额和原试卷。
+                    if (getState().active?.training?.islandId !== game.challenge.id) {
+                        localStorage.setItem(saveKey, previous);
+                        report('未能开考，金币已退回');
+                    }
+                }
+            } catch {
+                report('无法开启往期挑战，请重新打开图鉴');
+            }
+        }
         function dispatch(data, state) {
             if (data.action === 'foldToday') {
                 if (data.folded) {
@@ -267,6 +311,9 @@
             if (action === 'album') {
                 return showAlbum(game, data);
             }
+            if (action === 'startArchive') {
+                return startArchive(data);
+            }
             if (action === 'correct') {
                 const target = correctionTarget(state, game);
                 if (target) {
@@ -287,6 +334,7 @@
             if (
                 action === 'start' &&
                 game.challenge &&
+                !game.challenge.archive &&
                 !game.pass &&
                 !game.lastResult?.pending &&
                 !IslandFarm.playing(game, now) &&
@@ -320,7 +368,8 @@
             }
             // 一次性落地动作不写入存档，重新进入岛屿或切换昼夜时不会重复播放。
             const placed = !message && ['place', 'move', 'restore'].includes(action) ? data.index : undefined;
-            send(game, message, placed);
+            const copy = action === 'copy' ? {date: data.reward, error: message} : undefined;
+            send(game, message, {placed, copy});
         }
         window.addEventListener('message', (event) => {
             const frame = document.getElementById('wheatbay');

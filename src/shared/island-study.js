@@ -106,6 +106,21 @@
             }
         }
     }
+    function startArchive(game, item, quote, now) {
+        const blocked = farm.archiveBlock(game, item, now);
+        if (blocked) {
+            return blocked;
+        }
+        if (quote.date !== item.date || quote.name !== item.name || quote.fee !== farm.archiveFee ||
+            quote.challengeId !== game.challenge.id) {
+            return '物品或试卷有变化，请重新确认';
+        }
+        // 单独的考试编号绑定这份定稿，跨日批改也只结算这一件。
+        const {ids, minutes} = game.challenge;
+        game.challenge = {ids, minutes, id: crypto.randomUUID(), archive: item};
+        game.coins -= farm.archiveFee;
+        game.lastResult = null;
+    }
     function grant(game, attempt, now) {
         const {challenge} = game;
         game.used.push(attempt.id);
@@ -120,14 +135,10 @@
             game.qualified = challenge.destination;
         }
         game.pass = true;
-        const date = localDay(now);
-        if (!game.collection.some((item) => item.date === date)) {
+        const reward = challenge.archive || {...game.offer, date: localDay(now)};
+        if (!game.collection.some(item => item.date === reward.date)) {
             game.lastResult.newItem = true;
-            const item = {...game.offer, date};
-            game.collection.push(item);
-            if (['float', 'duck'].includes(item.kind)) {
-                game.light = item;
-            }
+            game.collection.push({...reward});
         }
         game.challenge = null;
     }
@@ -147,7 +158,7 @@
         }
         const rows = challenge.ids.map((id) => groups.get(id));
         if (rows.some((row) => !row?.complete)) {
-            game.lastResult = {id: attempt.id, pending: true};
+            game.lastResult = {id: attempt.id, pending: true, archiveName: challenge.archive?.name};
             return;
         }
         const scores = rows.map((row) => (row.help ? 0 : (row.score / row.total) * 50));
@@ -156,8 +167,15 @@
             ? total >= farm.promotionScore.total && scores.every((score) => score >= farm.promotionScore.each)
             : total >= 60 && scores[1] >= 30;
         game.lastResult = {id: attempt.id, passed, scores};
+        if (challenge.archive) {
+            game.lastResult.archiveName = challenge.archive.name;
+        }
         if (passed) {
             grant(game, attempt, now);
+        } else if (challenge.archive) {
+            // 一次费用只对应本场。再次补考必须重新确认，普通挑战不会发往期奖励。
+            game.used.push(attempt.id);
+            game.challenge = null;
         }
     }
     function settle(game, state, now) {
@@ -291,7 +309,7 @@
             game.offer = newOffer(game, date);
         }
         settle(game, state, now);
-        if (game.pass || farm.playing(game, now)) {
+        if (game.pass || farm.playing(game, now) || game.challenge?.archive) {
             return;
         }
         if (
@@ -314,5 +332,5 @@
             }
         }
     }
-    return {refresh, experience, choose, payable};
+    return {refresh, experience, choose, payable, startArchive};
 });

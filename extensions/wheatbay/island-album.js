@@ -10,6 +10,9 @@ const dailyAlbum = (() => {
     const shelf = field('Shelf');
     const exam = field('Exam');
     const browser = field('Browser');
+    const checkout = field('Checkout');
+    const pay = field('Pay');
+    const notice = field('Notice');
     const kinds = {
         seed: '作物', hen: '动物', lamp: '灯具', float: '灯具', duck: '灯具',
         path: '建材', fence: '建材', shed: '建筑',
@@ -85,23 +88,86 @@ const dailyAlbum = (() => {
         }
         send('album', {dates, request});
     }
+    function archiveAction(item) {
+        const fee = farm.archiveFee;
+        const blocked = farm.archiveBlock(game, item, Date.now());
+        if (blocked === '金币不足') {
+            return `<div class="albumPrice">补开挑战 ${money(fee)}<small>还差 ${fee - game.coins} 枚</small>` +
+                button('correct', '去订正', 'minor') + '</div>';
+        }
+        if (blocked) {
+            return row('往期挑战', blocked);
+        }
+        return `<button id="albumArchive" class="primary">查看往期挑战　·　${money(fee)}</button>`;
+    }
+    function confirmCopy() {
+        const item = claimed.get(selected);
+        const price = farm.copyPrices[item?.kind];
+        if (!price || game.coins < price || farm.inStock(item)) {
+            return;
+        }
+        field('Product').textContent = '再买一件「' + item.name + '」';
+        field('Amount').innerHTML = row('售价', money(price)) + row('购买后余额', money(game.coins - price));
+        pay.disabled = false;
+        pay.onclick = () => {
+            pay.disabled = true;
+            send('copy', {reward: item.date, cost: price});
+        };
+        checkout.showModal();
+    }
+    field('Cancel').onclick = () => checkout.close();
+    function receipt({date, error}) {
+        if (!dialog.open || !ready) {
+            return;
+        }
+        checkout.close();
+        const item = game.collection.find(entry => entry.date === date);
+        notice.textContent = error || '「' + item.name + '」已入库';
+        if (item) {
+            claimed.set(date, item);
+        }
+        if (selected === date) {
+            select(models.findIndex(entry => entry.date === date));
+        }
+    }
+    function archiveError(error) {
+        notice.textContent = error;
+        if (field('StartArchive')) {
+            field('StartArchive').disabled = false;
+        }
+    }
     function collectionAction(item) {
-        if (!item) {
+        const unlocked = claimed.get(item.date);
+        if (!unlocked) {
+            if (selected !== PaperdeskTime.date()) {
+                return archiveAction(item);
+            }
             if (selected === game.offer.date && game.challenge && dailyPanel() && !game.generating) {
                 return button('exam', '查看限时卷　·　' + game.challenge.minutes + ' 分钟　›', 'primary');
             }
             return '';
         }
-        if (active() && ['float', 'duck'].includes(item.kind) && item.date !== game.light?.date) {
-            return '<button class="primary" id="albumLight">放到海上</button>';
-        }
+        const type = items.placement[item.kind];
+        const attributes = `data-type="${type}" data-reward="${esc(item.date)}"`;
         if (item.kind === 'seed') {
-            return row('每格播种', money(farm.seedPrices.seed));
+            return button('plan', '选地播种　·　每格 ' + farm.seedPrices.seed + ' 金币', 'primary', attributes);
         }
-        if (items.placement[item.kind]) {
-            return row('安放', item.placed ? '已安放' : '选择空地，首次免费');
+        const water = ['float', 'duck'].includes(item.kind);
+        const afloat = (here().lights || []).filter(date => date === item.date).length;
+        const stock = farm.inStock(unlocked);
+        let action;
+        if (stock > 0) {
+            action = water ? '<button class="primary" id="albumLight">放到海上</button>' :
+                button('plan', '选择空地安放', 'primary', attributes);
+        } else {
+            const price = farm.copyPrices[item.kind];
+            action = game.coins >= price
+                ? `<button class="primary" id="albumBuy">再买一件 ${money(price)}</button>`
+                : button('correct', '同款 ' + price + ' 枚 · 去订正', 'minor');
         }
-        return '';
+        const takeBack = afloat ? '<button class="minor" id="albumTake">收回一盏</button>' : '';
+        const status = '库存 ' + stock + (afloat ? '　海上 ' + afloat : '');
+        return `<div class="albumPrice"><small>${status}</small>${takeBack}${action}</div>`;
     }
     function select(index) {
         const item = models[index];
@@ -114,11 +180,11 @@ const dailyAlbum = (() => {
         }
         const status = claimed.has(selected) ? '已获得' : '未获得';
         const title = heading(esc(item.date) + '　·　' + kinds[item.kind], status);
-        detail.innerHTML = modelCard(item) + title + prize(item, false) + collectionAction(claimed.get(selected));
+        detail.innerHTML = modelCard(item) + title + prize(item, false) + collectionAction(item);
         preview.mount(detail.querySelector('.modelCard'), item);
     }
     // 今日卡片和图鉴共用同一份挑战。确认前不启动计时，也不重选题目。
-    function showExam() {
+    function showExam(archive = false) {
         if (game.offer.date !== PaperdeskTime.date()) {
             dialog.close();
             send('refresh');
@@ -134,9 +200,20 @@ const dailyAlbum = (() => {
         }
         browser.hidden = true;
         exam.hidden = false;
-        field('Label').textContent = '今日挑战';
+        field('Label').textContent = archive ? '往期挑战' : '今日挑战';
         const label = ready ? '返回图鉴' : '返回今日物品';
-        exam.innerHTML = challenge('<button class="plain" id="albumBack">' + label + '</button>');
+        exam.innerHTML = challenge('<button class="plain" id="albumBack">' + label + '</button>', archive);
+        if (archive) {
+            const item = models.find(entry => entry.date === selected);
+            const challengeId = game.challenge.id;
+            field('StartArchive').onclick = () => {
+                field('StartArchive').disabled = true;
+                send('startArchive', {
+                    date: item.date, name: item.name, fee: farm.archiveFee,
+                    challengeId, autoGrade: element('grade').checked,
+                });
+            };
+        }
         field('Back').onclick = returnFromExam;
         exam.querySelector('input').focus({preventScroll: true});
     }
@@ -152,7 +229,7 @@ const dailyAlbum = (() => {
             return;
         }
         clearExam();
-        detail.querySelector('[data-op="exam"]').focus({preventScroll: true});
+        detail.querySelector('[data-op="exam"], #albumArchive')?.focus({preventScroll: true});
     }
     function receive(message) {
         // 输入、翻页和关闭发生在磁盘读取期间时，丢弃较早的请求。
@@ -191,10 +268,21 @@ const dailyAlbum = (() => {
         select(Math.max(0, models.findIndex((item) => item.date === selected)));
         shelf.scrollTop = 0;
     }
-    detail.onclick = (event) => {
-        if (event.target.id === 'albumLight') {
+    detail.onclick = event => {
+        const target = event.target.closest('button');
+        if (!target) {
+            return;
+        }
+        if (target.id === 'albumArchive') {
+            showExam(true);
+        } else if (target.id === 'albumBuy') {
+            confirmCopy();
+        } else if (target.dataset.op === 'correct') {
             dialog.close();
-            send('light', {reward: selected});
+        } else if (target.id === 'albumLight' || target.id === 'albumTake') {
+            dialog.close();
+            scene.reset();
+            send(target.id === 'albumLight' ? 'light' : 'takeLight', {reward: selected});
         }
     };
     shelf.onclick = (event) => {
@@ -227,6 +315,8 @@ const dailyAlbum = (() => {
         }
     };
     dialog.onclose = () => {
+        checkout.close();
+        notice.textContent = '';
         clearExam();
         clearSelection();
         ready = false;
@@ -236,5 +326,5 @@ const dailyAlbum = (() => {
         syncVisibility();
         renderPanel();
     };
-    return {open, receive, showExam};
+    return {open, receive, showExam, receipt, archiveError};
 })();

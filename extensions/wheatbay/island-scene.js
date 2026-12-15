@@ -142,12 +142,14 @@ function driftingPetals(scene) {
     });
 }
 
-function drawFloat(item, scene) {
-    const x = 1.55,
-        z = nearWater(x, 1);
-    placeCollectible(scene, item, x, 0.05, z, 1.58, 2);
+// 每盏灯单独占用一个近岸位置，保留模型各自的涟漪、灯光和点击动作。
+function drawFloat(item, scene, index) {
+    const column = index % 8;
+    const x = (1.55 + Math.floor(column / 2) * 3.1) * (column % 2 ? -1 : 1);
+    const z = nearWater(x, 1) + Math.floor(index / 8) * 2.9;
+    placeCollectible(scene, item, x, 0.05, z, 1.58, 2, -1 - index);
     scene.glow(x, 0.57, z + 0.51, 2.7);
-    if (scene.night) {
+    if (scene.night && index === 0) {
         scene.water.uniforms.lantern.value.set(x, z);
     }
 }
@@ -319,8 +321,11 @@ function landscape(state, scene) {
             drawBuilding(scene, cell, x, z);
         }
     }
-    if (state.light) {
-        drawFloat(state.light, scene);
+    for (const [index, date] of (island.lights || []).entries()) {
+        const item = state.collection.find(entry => entry.date === date);
+        if (item) {
+            drawFloat(item, scene, index);
+        }
     }
     drawResident(state, scene);
     scene.finish();
@@ -370,6 +375,9 @@ function animateCollectibles(state, scene) {
     }
     // 收起面板时没有地块按钮，仍可轻点模型。只在松开鼠标时做一次拾取。
     function tap(event) {
+        if (scene.greet?.(event)) {
+            return;
+        }
         const marker = event.target.closest('[data-op="cell"]');
         if (marker) {
             react(Number(marker.dataset.index));
@@ -459,6 +467,7 @@ function islandScene(state, scene) {
         focus: camera.focus,
         size: camera.size,
         dispose() {
+            scene.hideSpeech?.();
             camera.dispose();
             frames.dispose();
             const geometries = new Set(Object.values(scene.geos)),

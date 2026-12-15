@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="islands.css">
 <body>
 <div id="land"></div>
+<div id="residentSpeech" hidden></div>
 <div id="markers"><div id="pins"></div></div>
 <header id="head"></header>
 <div id="sceneName"></div>
@@ -17,6 +18,7 @@
             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 6Q8 3 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6V20M6 9l2 .2M6 13l2 .2M16 9.2l2-.2M16 13.2l2-.2"/>
         </svg><span id="albumLabel">每日图鉴</span></h2>
+        <span id="albumNotice" role="status"></span>
         <button id="albumClose" aria-label="关闭图鉴">×</button>
     </div>
     <div class="albumBody">
@@ -42,6 +44,14 @@
             </div>
         </section>
     </div>
+    <dialog id="albumCheckout" aria-labelledby="albumProduct">
+        <h2 id="albumProduct"></h2>
+        <div id="albumAmount"></div>
+        <div class="flex">
+            <button class="minor" id="albumCancel" autofocus>取消</button>
+            <button class="primary" id="albumPay">确认购买</button>
+        </div>
+    </dialog>
 </dialog>
 <div id="mapBack" hidden></div>
 <section id="atlas" hidden></section>

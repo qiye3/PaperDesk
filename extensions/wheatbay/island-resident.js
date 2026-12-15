@@ -89,7 +89,7 @@ function residentRoute(state) {
 // 每段只沿一条格边走。拐弯时先收脚再转身，避免从两格水面之间斜穿。
 function residentWalk(route, island, {root, body, head, eyes, arms, legs}) {
     const stepTime = 0.92;
-    const stops = {home: 3.8, pond: 4.6, field: 3, tree: 3.5, walk: 2};
+    const stops = {home: route.length === 1 ? 15 : 4.2, pond: 9.6, field: 3, tree: 12, walk: 8};
     const segments = [];
     let duration = 0;
     for (const [i, point] of route.entries()) {
@@ -140,23 +140,131 @@ function residentWalk(route, island, {root, body, head, eyes, arms, legs}) {
         const motion = resting ? 0 : (startSlow ? ease(f * 5) : 1) * (stopSlow ? ease((1 - f) * 5) : 1);
         const stride = Math.sin(f * Math.PI * 2) * motion;
         const idle = ease(elapsed / 0.55) * ease((pause - elapsed) / 0.55);
-        const wave = stop === 'home' ? idle : 0;
+        // 在池边歇脚，在树下打盹。双脚向前伸，起身站稳后再转向下一格。
+        const sit = pause >= 8 ? ease((elapsed - (resting ? 4 : 0.7)) / 0.9) *
+            ease((pause - elapsed - 2.35) / 0.94) : 0;
+        const nap = stop === 'tree' || resting ? sit * ease((elapsed - 2.1) / 1.5) : 0;
+        const stretch = pause >= 8 ? ease((elapsed - pause + 2.32) / 0.68) * ease((pause - elapsed - 0.4) / 0.64) : 0;
+        const wave = stop === 'home' ? idle * ease((3.8 - elapsed) / 0.5) : 0;
         const lookDown = stop === 'pond' || stop === 'field' ? idle : 0;
-        body.position.y = 0.36 + 0.032 * Math.abs(stride) + 0.008 * Math.sin(seconds * 3);
+        body.position.y = 0.36 - 0.185 * sit + 0.022 * stretch + 0.032 * Math.abs(stride) + 0.008 * Math.sin(seconds * 3);
+        body.rotation.x = -0.14 * sit - 0.12 * stretch;
         body.rotation.z = 0.044 * stride - wave * 0.065;
         head.rotation.x = -0.29 + lookDown * 0.58 - wave * 0.14 + 0.045 * Math.cos(seconds * 2.4);
         head.rotation.y = (0.1 + idle * 0.28) * Math.sin(seconds * 1.85);
-        eyes.scale.y = seconds % 4.3 > 4.16 ? 0.08 : 1;
+        head.rotation.x += nap * (0.5 + 0.1 * Math.sin(seconds * 2)) - 0.17 * stretch;
+        head.rotation.z = nap * 0.19;
+        eyes.scale.y = seconds % 4.3 > 4.16 ? 0.08 : 1 - 0.93 * nap;
         for (let j = 0; j < 2; j++) {
             const sign = j ? 1 : -1;
             const lift = Math.max(0, sign * Math.cos(f * Math.PI * 2)) * motion;
-            legs[j].rotation.x = -sign * stride * 0.72;
-            legs[j].position.y = 0.327 + 0.086 * lift - 0.045 * stride * stride;
-            arms[j].rotation.x = sign * 0.62 * stride - 0.12;
-            arms[j].rotation.z = sign * 0.29;
+            legs[j].rotation.x = -sign * stride * 0.72 - 1.4 * sit;
+            legs[j].position.y = 0.327 + 0.086 * lift - 0.045 * stride * stride - 0.17 * sit;
+            arms[j].rotation.x = sign * 0.62 * stride - 0.12 - sit * 0.77;
+            arms[j].rotation.z = sign * (0.29 + stretch * 2.17);
         }
         arms[0].rotation.z -= wave * (1.87 + 0.29 * Math.sin(8.3 * seconds));
+        return sit;
     };
+}
+
+// 一次只显示一句。换地形、切换昼夜重建场景时沿用上一次说话的时间。
+const residentLines = {
+    morning: ['早呀，昨晚睡得好吗？', '早！我刚从池塘边回来。', '早上好，今天先做哪一题？'],
+    day: ['嗨，回来啦！', '这边！我在帽子上别了片新叶子。', '午安，来树下坐一会儿？'],
+    evening: ['晚上好，我把灯提来啦。', '回来啦，今晚的风真凉快。', '天黑啦，别忘了歇歇眼睛。'],
+    late: ['还没睡呀？我也有点困了。', '夜深啦，剩下的明天再想也行。', '晚安，明天见！'],
+    pass: ['考过啦！新物品已经放进仓库了。', '这张卷子拿下了！', '过关啦，击个掌！'],
+    retry: ['刚才哪一步最难？从那儿慢慢拆。', '差一点也没关系，先看看卡在哪儿。', '咱们歇一会儿，再想想那道题。'],
+    wait: ['交卷啦！趁等分数，活动一下肩膀吧。', '卷子交好了，喝口水吧。'],
+    rest: ['这儿凉快，一起坐坐？', '嘘，听见水声了吗？', '伸个懒腰，舒服多了。'],
+    cheer: ['卡住啦？先写下你知道的条件。', '先动笔算一行，我陪你。', '把最难的那一步圈出来试试？',
+        '不用一口气做完，先写第一步吧。', '想不出公式，试试画张小图？', '认真改完一道题，也很了不起。'],
+};
+function residentLine(state, hour, resting, greeting, recent) {
+    let key = hour < 6 || hour >= 23 ? 'late' : hour < 11 ? 'morning' : hour < 18 ? 'day' : 'evening';
+    if (greeting && state.lastResult?.pending) {
+        key = 'wait';
+    } else if (greeting && state.lastResult?.passed === false) {
+        key = 'retry';
+    } else if (greeting && state.lastResult?.newItem) {
+        key = 'pass';
+    } else if (!greeting && Math.random() < 0.78) {
+        key = resting && Math.random() < 0.55 ? 'rest' : 'cheer';
+    }
+    const pool = residentLines[key].filter(line => !recent.includes(line));
+    const choices = pool.length ? pool : residentLines[key].filter(line => line !== recent.at(-1));
+    return choices[Math.floor(Math.random() * choices.length)];
+}
+const recentGreetings = [];
+let nextGreeting = 0;
+function residentSpeech(scene, root, body) {
+    const bubble = document.getElementById('residentSpeech');
+    const point = new THREE.Vector3();
+    let hideTimer;
+    let talking = false;
+    function hide() {
+        talking = false;
+        bubble.hidden = true;
+        clearTimeout(hideTimer);
+    }
+    function project() {
+        point.copy(root.position);
+        point.y += 0.92 * (body.position.y + 1.15);
+        point.project(scene.cam);
+        point.x = (point.x + 1) * innerWidth / 2;
+        point.y = (1 - point.y) * innerHeight / 2;
+    }
+    function show() {
+        const line = residentLine(game, PaperdeskTime.parts().hour, body.position.y < 0.24,
+            recentGreetings.length === 0, recentGreetings);
+        recentGreetings.push(line);
+        if (recentGreetings.length > 5) {
+            recentGreetings.shift();
+        }
+        bubble.textContent = line;
+        talking = true;
+        nextGreeting = islandSeconds + 48 + Math.random() * 30;
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(hide, 4700);
+    }
+    function update() {
+        if (screen !== 'home' || sceneCovered || !farmForeground) {
+            if (talking) {
+                hide();
+            }
+            return;
+        }
+        if (!talking && islandSeconds < nextGreeting) {
+            return;
+        }
+        project();
+        if (point.x < 113 || point.x > innerWidth - 113 || point.y < 140 || point.y > innerHeight - 60) {
+            bubble.hidden = true;
+            return;
+        }
+        if (!talking) {
+            show();
+        }
+        bubble.hidden = false;
+        bubble.style.transform = `translate3d(${point.x}px, ${point.y}px, 0) translate(-50%, -100%)`;
+    }
+    scene.greet = event => {
+        if (screen !== 'home' || event.target !== scene.gl.domElement) {
+            return false;
+        }
+        project();
+        const height = 1.36 * innerHeight / (scene.cam.top - scene.cam.bottom);
+        if (Math.abs(event.clientX - point.x) > Math.max(15, height * 0.38) ||
+            event.clientY < point.y - 6 || event.clientY > point.y + height + 8) {
+            return false;
+        }
+        show();
+        update();
+        return true;
+    };
+    scene.clock.push(update);
+    scene.hideSpeech = hide;
 }
 
 function drawResident(state, scene) {
@@ -264,11 +372,11 @@ function drawResident(state, scene) {
             return;
         }
         lastTime = seconds;
-        walk(seconds);
+        const sitting = walk(seconds);
         if (night) {
-            arms[1].rotation.x = arms[1].rotation.x * 0.2 - 0.62;
-            arms[1].rotation.z = 0.62;
-            lantern.quaternion.copy(arms[1].quaternion).invert();
+            arms[1].rotation.x = arms[1].rotation.x * 0.2 - 0.62 - 0.32 * sitting;
+            arms[1].rotation.z = 0.62 + 0.74 * sitting;
+            lantern.quaternion.copy(body.quaternion).multiply(arms[1].quaternion).invert();
         }
         root.updateMatrixWorld();
         shadow.position.copy(root.position);
@@ -286,4 +394,5 @@ function drawResident(state, scene) {
             mesh.instanceMatrix.needsUpdate = true;
         }
     });
+    residentSpeech(scene, root, body);
 }

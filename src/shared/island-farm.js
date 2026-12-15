@@ -1,12 +1,80 @@
 // 只有宿主能改动存档。切岛、收成、试摆确认都使用同一截止时间。
 (function (root, factory) {
     if (typeof module === 'object') {
-        module.exports = factory(require('./island-items.js'));
+        module.exports = factory(require('./island-items.js'), require('./beijing-time.js'));
     } else {
-        root.IslandFarm = factory(root.IslandItems);
+        root.IslandFarm = factory(root.IslandItems, root.PaperdeskTime);
     }
-})(globalThis, (items) => {
+})(globalThis, (items, clock) => {
     const correctionPay = 6;
+    const archiveFee = 50;
+    const copyPrices = Object.freeze({path: 2, fence: 2, lamp: 3, duck: 3, float: 3, hen: 4, shed: 5});
+
+    // 预览只读。宿主确认开考前用本地定稿、实际日期和余额再核对一遍。
+    function archiveBlock(game, item, now) {
+        const date = item?.date;
+        if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+            date !== clock.date(clock.midnight(date)) || date >= clock.date(now) ||
+            !item.name || !Object.hasOwn(items.collection, item.kind)) {
+            return '只能补开往期物品的挑战';
+        }
+        if (game.collection.some(entry => entry.date === date)) {
+            return '已解锁此款';
+        }
+        if (item.kind !== 'duck' && !items.available(game.level).includes(item.kind)) {
+            return '尚未解锁这类物品';
+        }
+        if (!Number.isSafeInteger(game.coins) || game.coins < archiveFee) {
+            return '金币不足';
+        }
+        if (game.lastResult?.pending || game.challenge?.archive) {
+            return '上一场等待评分';
+        }
+        if (game.pass || playing(game, now)) {
+            return '本轮经营结束后可补开';
+        }
+        if (!game.challenge) {
+            return '暂无可用限时卷';
+        }
+    }
+
+    // 每款只存一份模型。旧档中已安放或已收起的那一件不能重复发放。
+    function inStock(item) {
+        return item.stock ?? (item.placed ? 0 : 1);
+    }
+    function copyItem(game, item, cost) {
+        const price = copyPrices[item?.kind];
+        if (!item || !Number.isSafeInteger(price) || price !== cost || inStock(item) > 0) {
+            return '请先安放仓库中的物品';
+        }
+        if (!Number.isSafeInteger(game.coins) || game.coins < price) {
+            return '金币不足';
+        }
+        game.coins -= price;
+        item.stock = 1;
+    }
+    function seaLight(game, item, takeBack) {
+        if (!['duck', 'float'].includes(item?.kind)) {
+            return '未获得这盏灯';
+        }
+        const island = current(game);
+        const lights = island.lights ?? [];
+        if (takeBack) {
+            const index = lights.lastIndexOf(item.date);
+            if (index < 0) {
+                return '这座岛没有这盏灯';
+            }
+            lights.splice(index, 1);
+            item.stock = inStock(item) + 1;
+        } else {
+            if (!inStock(item)) {
+                return '仓库里没有这款灯';
+            }
+            lights.push(item.date);
+            island.lights = lights;
+            item.stock = inStock(item) - 1;
+        }
+    }
     // 首列是开岛价，后三列分别为普通地、沿岸地和角地。
     const landPrices = [
         [0, 120, 300, 600],
@@ -103,6 +171,14 @@
     // 旧岛的 8 × 6 区域居中平移，已购的三档土地各换一块同价地，保留作物时间和原址记录。
     function migrate(game) {
         migratePlots(game);
+        if (game.light) {
+            const lamp = game.collection.find(entry => entry.date === game.light.date);
+            if (lamp) {
+                current(game).lights = [lamp.date];
+                lamp.stock = 0;
+            }
+            game.light = null;
+        }
         game.tileStock ??= {};
         for (const [id, island] of game.islands.entries()) {
             island.ground ??= id === 0 ? startingGround(island.cells) : {};
@@ -267,7 +343,7 @@
         const item = game.collection.find((entry) => entry.date === reward);
         if (reward) {
             const match = items.placement[item?.kind];
-            if (!match || match !== type || item.placed) {
+            if (!match || match !== type || (item.kind !== 'seed' && !inStock(item))) {
                 return '此处无法使用该物品';
             }
         }
@@ -297,7 +373,7 @@
         }
         const [, , , level, ingredient, count] = recipe;
         if (item) {
-            item.placed = true;
+            item.stock = inStock(item) - 1;
         } else {
             if (
                 game.level < level ||
@@ -424,7 +500,16 @@
             game.lastResult = null;
             return;
         }
-        if (!playing(game, now)) {
+        // 收藏可随时安放。种植、生产、换位和普通建造仍需经营时间。
+        const item = request.reward && game.collection.find(entry => entry.date === request.reward);
+        if (action === 'copy') {
+            return copyItem(game, item, request.cost);
+        }
+        if (action === 'light' || action === 'takeLight') {
+            return seaLight(game, item, action === 'takeLight');
+        }
+        const placingOwned = action === 'place' && item && item.kind !== 'seed';
+        if (!placingOwned && !playing(game, now)) {
             return '通过限时卷后可经营 5 分钟';
         }
         switch (action) {
@@ -447,14 +532,6 @@
                 return editTerrain(game, request);
             case 'move':
                 return relocate(game, request.from, index);
-            case 'light': {
-                const item = game.collection.find((entry) => entry.date === request.reward);
-                if (!['duck', 'float'].includes(item?.kind)) {
-                    return '未获得这盏灯';
-                }
-                game.light = item;
-                return;
-            }
         }
         if (!available(game, index)) {
             return '土地尚未解锁';
@@ -478,6 +555,10 @@
     }
     return {
         act,
+        archiveFee,
+        archiveBlock,
+        inStock,
+        copyPrices,
         restoreCost,
         terrainQuote,
         correctionPay,
