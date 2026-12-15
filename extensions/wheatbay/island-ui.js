@@ -43,6 +43,7 @@ function setFolded(value) {
 function syncVisibility() {
     sceneCovered = !element('atlas').hidden || element('showcase').open || element('album').open;
     scene?.sync();
+    preview.sync();
 }
 function notify(text) {
     clearTimeout(noticeTimer);
@@ -995,6 +996,7 @@ window.addEventListener('message', (event) => {
     }
     if (event.data?.wheatbay === 'focus') {
         farmForeground = event.data.foreground;
+        preview.sync();
         scene?.sync();
         return;
     }
@@ -1047,6 +1049,9 @@ window.addEventListener('message', (event) => {
         notify(game.message);
     }
     render();
+    if (Number.isInteger(game.placed)) {
+        scene.placed(game.placed);
+    }
 });
 let lastMinute = -1;
 let lastDay = PaperdeskTime.date();
@@ -1087,6 +1092,7 @@ function pulse() {
         return;
     }
     lastMinute = minute;
+    preview.sync();
     const time = islandTimeAt(now);
     if (clockChanged) {
         element('islandTime').outerHTML = clockFace(time);

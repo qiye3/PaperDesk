@@ -145,14 +145,11 @@ function driftingPetals(scene) {
 function drawFloat(item, scene) {
     const x = 1.55,
         z = nearWater(x, 1);
-    const lantern = placeCollectible(scene, item, x, 0.05, z, 1.58, 2);
-    scene.clock.push((seconds) => {
-        lantern.position.y = 0.055 + 0.044 * Math.sin(seconds * 1.52);
-        lantern.rotation.z = 0.065 * Math.sin(seconds * 1.25);
-        lantern.rotation.y = -0.38 + 0.15 * Math.cos(seconds * 0.52);
-    });
+    placeCollectible(scene, item, x, 0.05, z, 1.58, 2);
     scene.glow(x, 0.57, z + 0.51, 2.7);
-    scene.water.uniforms.lantern.value.set(x, z);
+    if (scene.night) {
+        scene.water.uniforms.lantern.value.set(x, z);
+    }
 }
 function drawBuilding(scene, cell, x, z) {
     const {pine, house, canopy, box, lamp, fence, windmill, shape, glow} = scene;
@@ -183,7 +180,7 @@ function drawBuilding(scene, cell, x, z) {
             fence(x, z, 0, 0.93);
             break;
         case 'mill':
-            windmill(x, z);
+            windmill(x, z, cell.due > Date.now());
             break;
         case 'coop':
             house(x, z, 0, '#668ba1', 0.52, false);
@@ -310,7 +307,7 @@ function landscape(state, scene) {
             if (cell.crop) {
                 scene.box(x, 0.47, z, 0.99, 0.08, 0.99, '#865634');
             }
-            placeCollectible(scene, prize, x, cell.crop ? 0.53 : 0.45, z, 0.92 * factor, 1.48 * factor);
+            placeCollectible(scene, prize, x, cell.crop ? 0.53 : 0.45, z, 0.92 * factor, 1.48 * factor, Number(number));
             if (cell.type === 'lamp') {
                 scene.glow(x, 1.18, z, 1.8);
                 scene.glow(x, 0.48, z, 2.2);
@@ -328,9 +325,84 @@ function landscape(state, scene) {
     drawResident(state, scene);
     scene.finish();
 }
+// 动画时钟跟随岛景。生产状态只在场景重建时读取，不用动效计时判断是否成熟。
+function animateCollectibles(state, scene) {
+    const {cells} = IslandFarm.current(state);
+    const {collectibles, cam, night} = scene;
+    const now = Date.now();
+    const growing = Object.keys(cells).map(Number).filter(index => cells[index].crop && cells[index].due > now);
+    const projected = new THREE.Vector3();
+    const start = islandSeconds;
+    let next = 0;
+    function working(index) {
+        const cell = cells[index];
+        if (cell?.type !== 'glass') {
+            return cell?.due > now;
+        }
+        const [x, z] = farmPoint(index);
+        return growing.some(crop => {
+            const [east, south] = farmPoint(crop);
+            return Math.abs(east - x) <= 1 && Math.abs(south - z) <= 1;
+        });
+    }
+    const actors = Array.from(collectibles, ([index, body]) => ({
+        index, body, working: working(index), motion: body.userData.motion,
+    }));
+    function draw(seconds) {
+        if (seconds < next) {
+            return;
+        }
+        const far = cameraState.scale < 2;
+        next = seconds + (far ? 1 / 12 : 1 / 30) - 0.001;
+        for (const actor of actors) {
+            projected.copy(actor.body.position).project(cam);
+            if (Math.abs(projected.x) > 1.2 || Math.abs(projected.y) > 1.35) {
+                continue;
+            }
+            actor.motion.update(seconds - start, night, actor.working);
+        }
+    }
+    function react(index, placed = false) {
+        if (!reducedMotion.matches) {
+            collectibles.get(index)?.userData.motion.trigger(islandSeconds - start, placed);
+            next = 0;
+        }
+    }
+    // 收起面板时没有地块按钮，仍可轻点模型。只在松开鼠标时做一次拾取。
+    function tap(event) {
+        const marker = event.target.closest('[data-op="cell"]');
+        if (marker) {
+            react(Number(marker.dataset.index));
+            return;
+        }
+        if (!actors.length || event.target !== scene.gl.domElement) {
+            return;
+        }
+        const bounds = event.target.getBoundingClientRect();
+        const ray = new THREE.Raycaster();
+        ray.setFromCamera({
+            x: 2 * (event.clientX - bounds.left) / bounds.width - 1,
+            y: 1 - 2 * (event.clientY - bounds.top) / bounds.height,
+        }, cam);
+        const hit = ray.intersectObjects([...collectibles.values()], true).find(entry => entry.object.isInstancedMesh);
+        if (hit) {
+            let body = hit.object;
+            while (body.parent !== scene.world) {
+                body = body.parent;
+            }
+            react(actors.find(actor => actor.body === body).index);
+        }
+    }
+    if (actors.length) {
+        scene.clock.push(draw);
+    }
+    return {tap, react};
+}
 function islandScene(state, scene) {
     const {view, world, cam, water, gl, clock} = scene;
+    scene.collectibles = new Map();
     landscape(state, scene);
+    const actors = animateCollectibles(state, scene);
     const reduced = reducedMotion.matches;
     // 只有转动的风车要实时更新阴影。静态岛景在日照变化或重建时重画一次。
     gl.shadowMap.autoUpdate = Object.values(IslandFarm.current(state).cells).some((cell) => cell.type === 'mill');
@@ -375,10 +447,11 @@ function islandScene(state, scene) {
         }
         frames.invalidate();
     }
-    const camera = islandCamera(scene, frames.invalidate);
+    const camera = islandCamera(scene, frames.invalidate, actors.tap);
     frames.start();
     return {
         sync: frames.sync,
+        placed: index => actors.react(index, true),
         month: PaperdeskTime.parts().month,
         setSun,
         zoom: camera.zoom,

@@ -421,7 +421,24 @@ function model(view, island = null) {
             }
         });
     }
-    function windmill(x, z) {
+    // 两轮齿距一致，传动比取齿数之比。磨面结束时两轮停止，风轮仍可随风转。
+    function millGear(x, y, z, teeth, tint) {
+        const gear = new T.Group();
+        gear.position.set(x, y, z);
+        world.add(gear);
+        const details = rigidParts(gear);
+        const radius = teeth * 0.014;
+        for (let tooth = 0; tooth < teeth; tooth++) {
+            const angle = tooth * 2 * pi / teeth;
+            details.add('box', 0, radius, 0, 0.04, 0.065, 0.041, tint, 0, new T.Matrix4().makeRotationZ(angle));
+        }
+        const face = new T.Matrix4().makeRotationX(pi / 2);
+        details.add('tube', 0, 0, 0, radius - 0.023, 0.037, radius - 0.023, tint, 0, face);
+        details.add('tube', 0, 0.023, 0, 0.042, 0.024, 0.042, wood, 0, face);
+        details.build();
+        return gear;
+    }
+    function windmill(x, z, working = false) {
         shape('pot', x, 1.49, z, 0.65, 2.1, 0.65, ivory);
         shape('cone', x, 2.84, z, 0.76, 0.85, 0.76, roof);
         box(x, 0.8, z + 0.61, 0.36, 0.72, 0.12, wood);
@@ -445,7 +462,17 @@ function model(view, island = null) {
         }
         blades.build();
         orb(x, 2.16, z + 0.8, 0.135, wood);
-        clock.push((t) => (rotor.rotation.z = 0.48 + t * 0.45));
+        if (!island) {
+            clock.push((t) => (rotor.rotation.z = 0.48 + t * 0.45));
+            return;
+        }
+        const shaft = millGear(x, 1.51, z + 0.62, 12, cedar);
+        const pinion = millGear(x + 0.28, 1.51, z + 0.62, 8, '#e6b457');
+        clock.push(seconds => {
+            rotor.rotation.z = 0.48 + seconds * 0.45 + 0.23 * Math.sin(seconds * 0.66);
+            shaft.rotation.z = working ? rotor.rotation.z : 0;
+            pinion.rotation.z = pi / 8 - shaft.rotation.z * 1.5;
+        });
     }
     const tintBlue = '#39798b';
     function sailboat(x, z, k, phase) {

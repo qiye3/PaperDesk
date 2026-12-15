@@ -2,7 +2,7 @@ const homeScale = 3.45;
 const defaultView = {scale: 1, east: 0, south: 0, yaw: 0.112, pitch: 0.76};
 const cameraState = {...defaultView, touring: false};
 
-function islandCamera({view, cam, gl}, invalidate) {
+function islandCamera({view, cam, gl}, invalidate, tap) {
     const canvas = gl.domElement;
     const markers = document.getElementById('markers');
     const pins = document.getElementById('pins');
@@ -170,6 +170,9 @@ function islandCamera({view, cam, gl}, invalidate) {
     }
     function endDrag(event) {
         if (event.pointerId === drag?.pointer) {
+            if (!drag.moved && event.type === 'pointerup' && event.button === 0) {
+                tap(event);
+            }
             drag = null;
         }
     }

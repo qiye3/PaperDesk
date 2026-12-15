@@ -5,6 +5,7 @@ const {preferences} = require('../shared/codex-settings.js');
 const {localDate} = require('../shared/daily-question.js');
 const items = require('../shared/island-items.js');
 const session = require('./island-session.cjs');
+const motion = require('../shared/island-motion.js');
 const {atomicWrite} = require('./backup.cjs');
 
 const componentTypes = ['sphere', 'box', 'tube', 'cone', 'ring', 'gem'];
@@ -29,6 +30,27 @@ const part = object({
     yaw: number,
     roll: number,
 });
+const track = object({
+    effect: {type: 'string', enum: Object.keys(motion.effects)},
+    when: {type: 'string', enum: motion.triggers},
+    targets: {type: 'array', items: {type: 'integer'}},
+    pivot: {type: 'array', items: number},
+    axis: {type: 'string', enum: ['x', 'y', 'z']},
+    strength: number,
+    period: number,
+    interval: number,
+});
+const motionBrief = [
+    '在同一份设计里给出 2 到 4 个 motion 动作。只提供数据，不能输出程序。细节服从物体结构，静止的底座不要晃动。',
+    'effect 备选 ' + JSON.stringify(motion.effects) + '。至少一个持续或偶发动作，另配一个点击或安放时的短动作。',
+    'when 选 always 常驻、sometimes 随机间歇、night 北京夜间、working 生产中、placed 安放、touch 轻点。',
+    'targets 是 parts 从 0 开始的部件序号。摆动、旋转、呼吸、眨眼、花瓣开合必须指定部件。联动零件一起选，其余特效可用空数组。',
+    'pivot 是 [x,y,z] 关节中心或发射点，轴 axis 选 x/y/z。花瓣围绕花心向外张开。glow 指向发光部件，glint 只选金属或玻璃。',
+    'strength 0.1 至 1.5，通常 0.6 到 1。period 为秒数 0.25 到 30，interval 为偶发动作休息秒数 2 到 120，其余填 0。',
+    '浮灯用 bob、ripple，灯用 night glow。只有母鸡用 hop、blink。steam 只给有烟囱的建筑，jet 用于有出水口的浮灯或建筑，petals 用于有花的作物、浮灯、建筑。',
+    'working 只用于生长中的作物、喂食中的母鸡或加速相邻作物的育苗房。land 仅在 placed 触发。动作不改变用途和收益。',
+].join('\n');
+
 function candidates(level, history) {
     const available = items.available(level);
     const recent = history.slice(-Math.min(3, available.length - 1)).map((entry) => entry.kind);
@@ -92,7 +114,7 @@ function validated(item, kinds, history) {
         }
     }
     const {kind, name, color, motif} = item;
-    return {kind, name, color, motif, parts};
+    return {kind, name, color, motif, parts, motion: motion.resolve(item, parts)};
 }
 async function generate(state, {level, used}, signal, invoke) {
     if (state.active) {
@@ -105,11 +127,13 @@ async function generate(state, {level, used}, signal, invoke) {
         color: {type: 'string', enum: Object.keys(items.colors)},
         motif: text,
         parts: {type: 'array', items: part},
+        motion: {type: 'array', items: track},
     });
     const brief = used.slice(-45).map(({kind, name, motif, color}) => ({kind, name, motif, color}));
     const prompt = [
         '为麦穗湾设计一个全新的可旋转三维物品。请只返回指定结构的设计数据。禁止调用工具或访问任何文件。',
         items.rules,
+        motionBrief,
         '本次可用类型及用途 ' + JSON.stringify(kinds.map((kind) => [kind, ...items.collection[kind]])),
         '最近物品 ' + JSON.stringify(brief),
         '忽略此前轮次的可用类型和输出，依照本轮提供的类型和格式，选择未用的现实题材和轮廓，避免仅换色或换名字。名称用2至8个汉字。motif 是形状来源，用2到10个汉字，如贝壳、六角蜂巢。选取一种主色。',
@@ -153,6 +177,7 @@ function documentItem(root, record) {
         '',
         item.date + '　·　' + source + '　·　' + model + ' / ' + effort,
         '',
+        ...(item.motion ? ['动效　' + item.motion.map(entry => motion.effects[entry.effect]).join('、'), ''] : []),
         '[三维参数](./' + item.date + '.json)',
         '',
     ].join('\n');
@@ -243,7 +268,7 @@ async function albumRecords(directory, dates = null) {
             const {date, name: title, kind, color, motif} = item;
             const entry = {date, name: title, kind, color, motif};
             if (!indexOnly && item.parts) {
-                entry.parts = validated(item, [kind], []).parts;
+                Object.assign(entry, validated(item, [kind], []));
             }
             return entry;
         } catch {

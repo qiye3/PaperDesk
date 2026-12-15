@@ -131,7 +131,7 @@
         function save(game) {
             localStorage.setItem(saveKey, JSON.stringify(game));
         }
-        function send(game, message = '') {
+        function send(game, message = '', placed) {
             const frame = document.getElementById('wheatbay');
             if (!frame || busy() || !enabled() || getState().active) {
                 return;
@@ -145,6 +145,7 @@
                 {
                     ...presentation(game, getState()),
                     message,
+                    placed,
                     generating,
                     draft,
                     foreground,
@@ -317,7 +318,9 @@
                 }
                 save(game);
             }
-            send(game, message);
+            // 一次性落地动作不写入存档，重新进入岛屿或切换昼夜时不会重复播放。
+            const placed = !message && ['place', 'move', 'restore'].includes(action) ? data.index : undefined;
+            send(game, message, placed);
         }
         window.addEventListener('message', (event) => {
             const frame = document.getElementById('wheatbay');

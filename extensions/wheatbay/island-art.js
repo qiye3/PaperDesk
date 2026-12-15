@@ -109,7 +109,7 @@ function localParts(item) {
     return parts;
 }
 
-function collectible(item) {
+function collectible(item, mode = 'island') {
     const T = THREE;
     const root = new T.Group();
     const make = {
@@ -121,17 +121,29 @@ function collectible(item) {
         gem: () => new T.DodecahedronGeometry(0.5, 0),
     };
     const pieces = item.parts || localParts(item);
+    const tracks = IslandMotion.resolve(item, pieces);
+    const metal = new Set(tracks.filter(track => track.effect === 'glint').flatMap(track => track.targets));
     const batches = new Map();
-    for (const part of pieces) {
-        if (!batches.has(part.shape)) {
-            batches.set(part.shape, []);
+    const slots = [];
+    const carrier = new T.Group();
+    const origin = new T.Group();
+    root.add(carrier);
+    carrier.add(origin);
+    pieces.forEach((part, index) => {
+        const key = part.shape + (metal.has(index) ? '-metal' : '');
+        if (!batches.has(key)) {
+            batches.set(key, []);
         }
-        batches.get(part.shape).push(part);
-    }
-    for (const [shape, list] of batches) {
-        const material = new T.MeshStandardMaterial({roughness: 0.63, metalness: 0.07});
+        batches.get(key).push(index);
+    });
+    for (const list of batches.values()) {
+        const shape = pieces[list[0]].shape;
+        const material = new T.MeshStandardMaterial(metal.has(list[0])
+            ? {roughness: 0.28, metalness: 0.56}
+            : {roughness: 0.63, metalness: 0.07});
         const mesh = new T.InstancedMesh(make[shape](), material, list.length);
-        list.forEach((part, index) => {
+        list.forEach((partIndex, index) => {
+            const part = pieces[partIndex];
             const pose = new T.Object3D();
             pose.position.set(part.x, part.y, part.z);
             pose.rotation.set(...[part.pitch, part.yaw, part.roll].map(T.MathUtils.degToRad));
@@ -139,33 +151,40 @@ function collectible(item) {
             pose.updateMatrix();
             mesh.setMatrixAt(index, pose.matrix);
             mesh.setColorAt(index, new T.Color(part.paint));
+            slots[partIndex] = {mesh, index, rest: pose.matrix, pose: new T.Matrix4()};
         });
         mesh.castShadow = true;
         mesh.receiveShadow = true;
-        root.add(mesh);
+        origin.add(mesh);
     }
     const bounds = new T.Box3().setFromObject(root);
     const span = bounds.getSize(new T.Vector3());
     const center = bounds.getCenter(new T.Vector3());
-    for (const child of root.children) {
-        child.position.set(-center.x, -bounds.min.y, -center.z);
-    }
+    origin.position.set(-center.x, -bounds.min.y, -center.z);
     root.userData.span = span;
+    if (mode !== 'thumbnail') {
+        root.userData.motion = itemEffects.attach({
+            root, carrier, origin, parts: pieces, slots,
+            span: Math.max(span.x, span.y, span.z), preview: mode === 'preview',
+        }, tracks);
+    }
     return root;
 }
-function placeCollectible(scene, item, x, y, z, width, maximum) {
+function placeCollectible(scene, item, x, y, z, width, maximum, index = null) {
     const body = collectible(item);
     const size = body.userData.span;
     body.scale.setScalar(Math.min(width / Math.max(size.x, size.z), maximum / size.y));
     body.position.set(x, y, z);
     body.rotation.y = -0.38;
     scene.world.add(body);
+    scene.collectibles.set(index, body);
     return body;
 }
 
 const preview = (() => {
     let renderer;
     let close;
+    let resume;
     const T = THREE;
     let starLayer;
     function createStarLayer() {
@@ -188,15 +207,17 @@ const preview = (() => {
     }
     function disposeModel(model) {
         model.traverse((child) => {
-            if (child.isInstancedMesh) {
+            if (child.isMesh) {
                 child.geometry.dispose();
                 child.material.dispose();
+            }
+            if (child.isInstancedMesh) {
                 child.dispose();
             }
         });
     }
-    function displayModel(world, item) {
-        const model = collectible(item);
+    function displayModel(world, item, mode) {
+        const model = collectible(item, mode);
         const pivot = new T.Group();
         pivot.add(model);
         model.position.y = -model.userData.span.y / 2;
@@ -222,7 +243,7 @@ const preview = (() => {
         const camera = new T.OrthographicCamera(-1.2, 1.2, 1, -1, 0.01, 100);
         camera.position.z = 8;
         slots.forEach((slot, i) => {
-            const pivot = displayModel(world, models[i]);
+            const pivot = displayModel(world, models[i], 'thumbnail');
             const size = pivot.children[0].userData.span;
             pivot.scale.setScalar(1.47 / Math.max(size.x, size.y, size.z));
             renderer.render(world, camera);
@@ -242,8 +263,8 @@ const preview = (() => {
         const world = studio();
         const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
         camera.position.set(0, 0, 8);
-        const pivot = displayModel(world, item);
-        const size = pivot.children[0].userData.span;
+        const pivot = displayModel(world, item, 'preview');
+        const {motion, span: size} = pivot.children[0].userData;
         const slot = element.querySelector('.turntable');
         const stars = (starLayer ??= createStarLayer());
         slot.append(stars);
@@ -298,6 +319,49 @@ const preview = (() => {
             },
             options,
         );
+        // 预览只驱动当前大图。拖拽与滚轮仍即时绘制，静止的等待间隔不重画。
+        let seconds = 0;
+        let previous = 0;
+        let frame = null;
+        let visible = true;
+        let night = islandTimeAt(Date.now()).phase === 'night';
+        function animate(now) {
+            frame = requestAnimationFrame(animate);
+            if (now - previous < 1000 / 30 - 1) {
+                return;
+            }
+            seconds += Math.min(0.1, (now - previous) / 1000);
+            previous = now;
+            if (motion.update(seconds, night, true)) {
+                renderer.render(world, camera);
+            }
+        }
+        resume = () => {
+            night = islandTimeAt(Date.now()).phase === 'night';
+            const paused = !visible || document.hidden || !farmForeground || reducedMotion.matches || !elementInFront();
+            if (paused) {
+                cancelAnimationFrame(frame);
+                frame = null;
+            } else if (frame === null) {
+                previous = performance.now();
+                frame = requestAnimationFrame(animate);
+            }
+        };
+        function elementInFront() {
+            return document.getElementById('atlas').hidden &&
+                (!document.getElementById('album').open || !!element.closest('dialog'));
+        }
+        const visibility = new IntersectionObserver(([entry]) => {
+            visible = entry.isIntersecting;
+            resume?.();
+        });
+        visibility.observe(slot);
+        document.addEventListener('visibilitychange', resume, options);
+        if (!reducedMotion.matches) {
+            motion.trigger(0, true);
+        }
+        motion.update(0, night, true);
+        resume();
         let start;
         canvas.onpointerdown = (event) => {
             canvas.setPointerCapture(event.pointerId);
@@ -313,6 +377,9 @@ const preview = (() => {
         };
         canvas.onpointerup = (event) => {
             if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 4) {
+                if (!reducedMotion.matches) {
+                    motion.trigger(seconds);
+                }
                 toggle();
             }
             start = null;
@@ -329,6 +396,9 @@ const preview = (() => {
         );
         paint();
         close = () => {
+            cancelAnimationFrame(frame);
+            resume = null;
+            visibility.disconnect();
             controls.abort();
             watch.disconnect();
             if (dialog.open) {
@@ -340,5 +410,5 @@ const preview = (() => {
             close = null;
         };
     }
-    return {mount, thumbnails};
+    return {mount, thumbnails, sync: () => resume?.()};
 })();
