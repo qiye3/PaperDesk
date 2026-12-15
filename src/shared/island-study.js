@@ -112,7 +112,10 @@
         for (const id of challenge.ids) {
             game.completed['q:' + id] = now;
         }
-        game.level = farm.stages.filter((value) => value <= game.xp).length;
+        if (challenge.promotion) {
+            game.level = challenge.promotion;
+            game.lastResult.promoted = challenge.promotion;
+        }
         if (challenge.destination === game.islands.length) {
             game.qualified = challenge.destination;
         }
@@ -136,7 +139,8 @@
             attempt.training?.islandId !== challenge.id ||
             attempt.training.kind !== 'rush' ||
             attempt.practice ||
-            attempt.minutes > challenge.minutes ||
+            !(attempt.minutes > 0 && attempt.minutes <= challenge.minutes) ||
+            (challenge.promotion && challenge.promotion !== farm.promotionDue(game)) ||
             game.used.includes(attempt.id)
         ) {
             return;
@@ -147,7 +151,10 @@
             return;
         }
         const scores = rows.map((row) => (row.help ? 0 : (row.score / row.total) * 50));
-        const passed = scores[0] + scores[1] >= 60 && scores[1] >= 30;
+        const total = scores[0] + scores[1];
+        const passed = challenge.promotion
+            ? total >= farm.promotionScore.total && scores.every((score) => score >= farm.promotionScore.each)
+            : total >= 60 && scores[1] >= 30;
         game.lastResult = {id: attempt.id, passed, scores};
         if (passed) {
             grant(game, attempt, now);
@@ -174,6 +181,10 @@
             }
             evaluate(game, attempt, groups, now);
         }
+        // 旧档以已获得的等级为下限。晋级卷只放行一个关口，余量可继续升到下一关前。
+        while ((game.level + 1) % 10 !== 0 && game.xp >= farm.requiredXp(game.level + 1)) {
+            game.level++;
+        }
     }
     const subjects = [
         null,
@@ -184,6 +195,7 @@
         const dailyId = daily.get(state, date)?.questionId;
         const history = daily.practiceHistory(state);
         const upcoming = game.islands.length;
+        const due = farm.promotionDue(game);
         const opening = game.qualified === null && game.level >= farm.islandLevels[upcoming];
         const eligible = state.questions.filter(
             (question) =>
@@ -223,11 +235,15 @@
         const hard = ranked.filter(({question}) => question.level >= 4 || question.minutes >= 30);
         const priority = (a, b) =>
             a.rank - b.rank || Number(b.matches) - Number(a.matches) || a.random - b.random;
-        const main = hard.sort(priority)[0];
+        // 晋级卷两题都要达到普通主问题的标准，且至少一道四级以上。
+        // 题库不足时仍可经营，普通挑战不能代替晋级。
+        const advanced = hard.filter((row) => row.question.level >= 4);
+        const promotion = due && hard.length >= 2 && advanced.length ? due : null;
+        const main = (promotion ? advanced : hard).sort(priority)[0];
         if (!main) {
             return null;
         }
-        const others = ranked.filter((row) => row.question.id !== main.question.id);
+        const others = (promotion ? hard : ranked).filter((row) => row.question.id !== main.question.id);
         others.sort(
             (a, b) =>
                 a.rank - b.rank ||
@@ -242,7 +258,8 @@
         return {
             ids: [first.id, main.question.id],
             minutes,
-            destination: opening ? upcoming : null,
+            promotion,
+            destination: opening && !promotion ? upcoming : null,
             id: crypto.randomUUID(),
         };
     }
@@ -286,7 +303,16 @@
             game.challenge = null;
             game.lastResult = null;
         }
-        game.challenge ??= choose(game, state, date);
+        if (!game.challenge) {
+            game.challenge = choose(game, state, date);
+        } else if (farm.promotionDue(game) && !game.challenge.promotion && !game.lastResult?.pending) {
+            // 普通考试可能在已有候选卷时触及关口。已交卷待评分的场次先结算。
+            const next = choose(game, state, date);
+            if (next?.promotion) {
+                game.challenge = next;
+                game.lastResult = null;
+            }
+        }
     }
     return {refresh, experience, choose, payable};
 });

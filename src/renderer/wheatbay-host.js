@@ -80,7 +80,9 @@
             until: game.until,
             lastResult: game.lastResult,
             offer,
-            challenge: challenge && {titles, minutes: challenge.minutes, destination: challenge.destination},
+            challenge: challenge && {
+                titles, minutes: challenge.minutes, destination: challenge.destination, promotion: challenge.promotion,
+            },
             claimed: game.collection.some((item) => item.date === offer.date),
             autoGrade: Boolean(state.settings.training?.rush?.autoGrade),
         };
@@ -222,12 +224,15 @@
                     send(game);
                     return;
                 }
-                const {xp, coins} = game;
+                const {xp, coins, level} = game;
                 IslandStudy.refresh(game, state, now);
                 save(game);
                 const rewards = [];
                 if (game.xp > xp) {
                     rewards.push('答题经验 +' + (game.xp - xp));
+                }
+                if (game.level > level) {
+                    rewards.push('升至 Lv.' + game.level);
                 }
                 if (game.coins > coins) {
                     rewards.push('订正金币 +' + (game.coins - coins));
@@ -256,6 +261,7 @@
                 action === 'start' &&
                 game.challenge &&
                 !game.pass &&
+                !game.lastResult?.pending &&
                 !IslandFarm.playing(game, now) &&
                 !generating
             ) {

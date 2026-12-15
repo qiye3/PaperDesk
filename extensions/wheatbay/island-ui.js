@@ -106,6 +106,20 @@ function expansion() {
         back()
     );
 }
+function challengeName(test) {
+    if (test?.promotion) {
+        return 'Lv.' + test.promotion + ' 晋级挑战';
+    }
+    return test?.destination ? '开岛挑战' : '限时挑战';
+}
+function levelHint() {
+    const next = game.level + 1;
+    const remaining = farm.requiredXp(next) - game.xp;
+    if (farm.promotionDue(game)) {
+        return game.xp + ' 经验 · 待通过 Lv.' + next + ' 晋级挑战';
+    }
+    return game.xp + ' 经验 · 距 Lv.' + next + ' 还差 ' + remaining + ' 经验';
+}
 function studyEntry() {
     if (game.pass) {
         return button('enter', '进入农场　·　5 分钟', 'primary');
@@ -117,7 +131,7 @@ function studyEntry() {
         return button('home', '正在制作今日物品', 'minor');
     }
     if (game.challenge) {
-        return button('exam', '参加限时挑战', 'primary');
+        return button('exam', '参加' + challengeName(game.challenge), 'primary');
     }
     return button('home', '查看今日物品', 'primary');
 }
@@ -128,6 +142,9 @@ function prize(item, illustrate = true, useOverride) {
 }
 function challenge() {
     const test = game.challenge;
+    const rule = test.promotion
+        ? `总分至少 ${farm.promotionScore.total} 分，每题至少 ${farm.promotionScore.each} 分。`
+        : '总分至少 60 分，主问题至少 30 分。';
     const list = test.titles
         .map((title, index) =>
             row(
@@ -138,12 +155,12 @@ function challenge() {
         .join('');
     return (
         heading(
-            test.destination ? '开岛挑战 · ' + farm.names[test.destination] : '限时挑战',
+            test.destination ? '开岛挑战 · ' + farm.names[test.destination] : challengeName(test),
             test.minutes + ' 分钟',
         ) +
         '<div class="paper">' +
         list +
-        '</div><p>两题各折合 50 分。总分至少 60 分，主问题至少 30 分。</p>' +
+        '</div><p>两题各折合 50 分。' + rule + '</p>' +
         `<label class="grade"><input type="checkbox" id="grade" ${game.autoGrade ? 'checked' : ''}>交卷后自动批改</label>
         <span class="sub">勾选后将试题、参考答案、正式作答、附件和计时记录交给 Codex，消耗额度。</span>` +
         button('start', '开始考试', 'primary') +
@@ -157,7 +174,7 @@ function invitation() {
     if (game.pass) {
         const reward = game.lastResult?.newItem ? prize(game.collection.at(-1)) : '<h2>经营 5 分钟</h2>';
         return (
-            heading('挑战通过', 'Lv.' + game.level) +
+            heading(game.lastResult?.promoted ? '晋级成功' : '挑战通过', 'Lv.' + game.level) +
             reward +
             button('enter', '进入农场　·　5 分钟', 'primary') +
             button('correct', '订正错题　+' + farm.correctionPay + ' 金币', 'plain')
@@ -166,29 +183,36 @@ function invitation() {
     const result = game.lastResult;
     if (result?.pending) {
         return (
-            heading('限时挑战') +
+            heading(challengeName(game.challenge)) +
             '<h2>等待评分</h2><p>两道题都完成评分后结算。</p>' +
             button('review', '查看评分', 'primary') +
             button('refresh', '刷新结果')
         );
     }
     let html = game.claimed
-        ? heading('限时挑战') + '<h2>再经营 5 分钟</h2>'
+        ? heading(challengeName(game.challenge)) + '<h2>再经营 5 分钟</h2>'
         : heading('今日物品', '完成限时卷获得') + prize(game.offer);
     if (result?.scores) {
         const [first, main] = result.scores;
-        html += row('上次成绩', `总分 ${+(first + main).toFixed(1)}　主问题 ${+main.toFixed(1)}`);
+        const details = game.challenge?.promotion
+            ? `第 1 题 ${+first.toFixed(1)}　主问题 ${+main.toFixed(1)}`
+            : `主问题 ${+main.toFixed(1)}`;
+        html += row('上次成绩', `总分 ${+(first + main).toFixed(1)}　${details}`);
+    }
+    const due = farm.promotionDue(game);
+    if (due && !game.challenge?.promotion) {
+        html += `<p>Lv.${due} 晋级还缺可用题。需一道四级以上题，另加一道四级以上或建议用时至少 30 分钟的三级题。</p>`;
     }
     if (!game.challenge) {
         return (
             html +
-            '<p>需要两道可用的三级以上题库题，其中至少一道建议用时达到 30 分钟或难度达到四级。</p>' +
+            (due ? '' : '<p>需要两道可用的三级以上题库题，其中至少一道建议用时达到 30 分钟或难度达到四级。</p>') +
             button('correct', '去订正')
         );
     }
     html += button(
         'exam',
-        `${game.challenge.destination ? '开岛挑战' : '限时挑战'}　·　${game.challenge.minutes} 分钟`,
+        `${challengeName(game.challenge)}　·　${game.challenge.minutes} 分钟`,
         'primary',
     );
     if (result) {
@@ -713,7 +737,7 @@ function render() {
     renderPanel();
     const actions =
         button('map', '群岛海图', '') +
-        `<b title="${game.xp} 经验">Lv.${game.level}</b>` +
+        `<b title="${levelHint()}">Lv.${game.level}</b>` +
         button('prices', money(game.coins), '', 'title="金币和物价"');
     const remaining = active()
         ? `<div class="pill sessionTime"><span>经营</span><b id="timer">${timer()}</b></div>`

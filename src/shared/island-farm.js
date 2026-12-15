@@ -14,7 +14,16 @@
         [480, 240, 600, 1200],
     ];
     const names = ['纸帆港', '风车湾', '潮汐岛'];
-    const stages = [0, 24, 60, 110, 180, 260, 360, 500, 660, 830, 1010, 1200];
+    // 升到二级需要 30 点，以后每一级比前一级多花 24 点。经验只累计，不扣除。
+    function requiredXp(level) {
+        const steps = level - 1;
+        return steps * (30 + 12 * (steps - 1));
+    }
+    function promotionDue(game) {
+        const next = game.level + 1;
+        return next % 10 === 0 && game.xp >= requiredXp(next) ? next : null;
+    }
+    const promotionScore = {total: 75, each: 30};
     const islandLevels = [1, 5, 9];
     // 各岛独立计价。建筑按用途收费，收起后再放按原有物件收费。
     const seedPrices = {carrot: 1, wheat: 2, bloom: 3, seed: 4};
@@ -484,7 +493,9 @@
         landPrices,
         positions,
         available,
-        stages,
+        requiredXp,
+        promotionDue,
+        promotionScore,
         seedPrices,
         costs,
         moveCost,
