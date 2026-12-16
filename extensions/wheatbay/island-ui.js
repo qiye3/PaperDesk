@@ -123,16 +123,16 @@ function levelHint() {
 }
 function studyEntry() {
     if (game.pass) {
-        return button('enter', '进入农场　·　5 分钟', 'primary');
+        return enterRound();
     }
     if (game.lastResult?.pending) {
-        return button('review', '查看评分', 'primary');
+        return button('review', '经营资格待评分　›', 'primary');
     }
     if (game.generating) {
         return button('home', '正在制作今日物品', 'minor');
     }
     if (game.challenge) {
-        return button('exam', '参加' + challengeName(game.challenge), 'primary');
+        return button('exam', '参加' + challengeName(game.challenge) + ' · 解锁经营', 'primary');
     }
     return button('home', '查看今日物品', 'primary');
 }
@@ -146,6 +146,13 @@ function challenge(returnButton = back(), archive = false) {
     const rule = test.promotion
         ? `总分至少 ${farm.promotionScore.total} 分，每题至少 ${farm.promotionScore.each} 分。`
         : '总分至少 60 分，主问题至少 30 分。';
+    const reward = archive || !game.claimed ? '两题都作答，交卷即入库。' : '今日物品已获得。';
+    let access = '经营 5 分钟';
+    if (test.promotion) {
+        access = '晋级和经营';
+    } else if (test.destination) {
+        access = '开岛资格和经营';
+    }
     const list = test.titles
         .map((title, index) =>
             row(
@@ -161,49 +168,79 @@ function challenge(returnButton = back(), archive = false) {
         ) +
         '<div class="paper">' +
         list +
-        '</div><p>两题各折合 50 分。' + rule + '</p>' +
+        '</div><p><b>' + reward + '</b> 限时，不可暂停。</p>' +
+        '<p>' + access + '　·　两题各折合 50 分。' + rule + '</p>' +
         `<label class="grade"><input type="checkbox" id="grade" ${game.autoGrade ? 'checked' : ''}>交卷后自动批改</label>
         <span class="sub">勾选后将试题、参考答案、正式作答、附件和计时记录交给 Codex，消耗额度。</span>` +
         (archive
-            ? `<p>本次只挑战所选款式。未通过不退金币。</p>
+            ? `<p>仅解锁所选往期款。开考后不退金币。</p>
                <button id="albumStartArchive" class="primary">支付 ${farm.archiveFee} 金币并开考</button>`
             : button('start', '开始考试', 'primary')) +
         returnButton
     );
 }
+function itemReceipt(receipt) {
+    if (!receipt) {
+        return '';
+    }
+    if (receipt.missing) {
+        return `<p>第 ${receipt.missing} 道原题未作答，未获得${esc(receipt.name)}。</p>`;
+    }
+    const status = receipt.newItem ? '已入库' : '已拥有';
+    return button('collection', esc(receipt.name) + ' · ' + status + '　›', 'minor',
+        `data-reward="${esc(receipt.date)}"`);
+}
+function scoreRow(result) {
+    if (!result?.label || !Number.isFinite(result.total)) {
+        return '';
+    }
+    const details = result.unmet?.length ? '<p>' + result.unmet.map(esc).join('<br>') + '</p>' : '';
+    const date = result.date ? result.date.slice(5) + ' · ' : '';
+    return '<div class="accessScore">' + row(esc(date + result.label), '<span>折合 ' + result.total + '/100</span>') + details + '</div>';
+}
+function enterRound() {
+    const count = game.rounds > 1 ? ' · 剩 ' + game.rounds + ' 次' : '';
+    return button('enter', '开始经营 · 5 分钟' + count, 'primary');
+}
+function ownedAction(item) {
+    const reward = 'data-reward="' + esc(item.date) + '"';
+    const type = items.placement[item.kind];
+    if (item.kind === 'seed') {
+        return button('plan', '选地播种 · 每格 ' + farm.seedPrices.seed + ' 金币', 'primary', reward + ' data-type="wheat"');
+    }
+    if (type && farm.inStock(item)) {
+        return button('plan', '选择空地安放', 'primary', reward + ' data-type="' + type + '"');
+    }
+    return button('collection', '查看收藏　›', 'minor', reward);
+}
 function invitation() {
-    if (game.generating && !game.pass) {
-        return heading('今日物品') + '<div class="designing"><i></i>正在制作模型</div>';
-    }
-    if (game.pass) {
-        const reward = game.lastResult?.newItem ? prize(game.collection.at(-1)) : '<h2>经营 5 分钟</h2>';
-        return (
-            heading(game.lastResult?.promoted ? '晋级成功' : '挑战通过', 'Lv.' + game.level) +
-            reward +
-            button('enter', '进入农场　·　5 分钟', 'primary') +
-            button('correct', '订正错题　+' + farm.correctionPay + ' 金币', 'plain')
-        );
-    }
     const result = game.lastResult;
-    if (result?.pending) {
-        return (
-            heading(result.archiveName ? '往期挑战 · ' + esc(result.archiveName) : challengeName(game.challenge)) +
-            '<h2>等待评分</h2><p>两道题都完成评分后结算。</p>' +
-            button('review', '查看评分', 'primary') +
-            button('refresh', '刷新结果')
-        );
+    const receipt = result?.receipt;
+    const pending = game.generating && game.offer?.date !== PaperdeskTime.date();
+    if (pending || !game.offer?.name) {
+        return heading('今日物品') + itemReceipt(receipt) +
+            '<div class="designing"><i></i>正在制作模型</div>' + (game.pass ? enterRound() : '');
     }
-    const offerLink = game.challenge ? button('exam', '通过限时卷获得　›', 'offerLink') : '';
-    let html = game.claimed
-        ? heading(challengeName(game.challenge)) + '<h2>再经营 5 分钟</h2>'
+    const owned = game.collection.find(item => item.date === game.offer.date);
+    const offerLink = game.challenge ? button('exam', '答完交卷即得　›', 'offerLink') : '';
+    let html = owned
+        ? heading('今日物品', '已入库') + prize(owned) + ownedAction(owned)
         : heading('今日物品' + offerLink) + prize(game.offer);
-    if (result?.scores) {
-        const [first, main] = result.scores;
-        const details = game.challenge?.promotion
-            ? `第 1 题 ${+first.toFixed(1)}　主问题 ${+main.toFixed(1)}`
-            : `主问题 ${+main.toFixed(1)}`;
-        const label = result.archiveName ? esc(result.archiveName) + ' · 未通过' : '上次成绩';
-        html += row(label, `总分 ${+(first + main).toFixed(1)}　${details}`);
+    if (!owned || receipt?.date !== owned.date) {
+        html += itemReceipt(receipt);
+    }
+    html += scoreRow(result);
+    if (game.pass) {
+        if (!result?.passed) {
+            html += row('此前获得', '<span>经营 ' + game.rounds + ' 次</span>');
+        }
+        html += enterRound();
+    }
+    if (result?.pending) {
+        html += row('经营资格待评分', button('review', '去评分　›', 'plain'));
+    }
+    if (game.pass && owned) {
+        return html + button('correct', '订正赚金币', 'plain');
     }
     const due = farm.promotionDue(game);
     if (due && !game.challenge?.promotion) {
@@ -216,15 +253,35 @@ function invitation() {
             button('correct', '去订正')
         );
     }
-    html += button(
-        'exam',
-        `${challengeName(game.challenge)}　·　${game.challenge.minutes} 分钟`,
-        'primary',
-    );
-    if (result) {
+    const regular = !game.challenge.promotion && !game.challenge.destination;
+    const label = owned && regular ? '挑战经营资格' : challengeName(game.challenge);
+    html += button('exam', label + '　·　' + game.challenge.minutes + ' 分钟', owned ? 'minor' : 'primary');
+    if (result && !result.pending) {
         html += button('review', '查看上次作答', 'plain');
     }
     return html;
+}
+let ledgerPage = 0;
+function wallet() {
+    const records = game.ledger || [];
+    const size = 6;
+    const count = Math.ceil(records.length / size);
+    const start = ledgerPage * size;
+    const rows = records.slice(start, start + size).map(entry => {
+        const time = PaperdeskTime.dateTime(new Date(entry.at).toISOString()).slice(5, 16);
+        const source = entry.island === undefined ? '' : ' · ' + farm.names[entry.island];
+        const amount = entry.amount > 0 ? '+' + entry.amount : '−' + Math.abs(entry.amount);
+        return `<div class="walletRow"><span>${esc(entry.label)}<small>${time}${source}</small></span>
+            <strong class="${entry.amount > 0 ? 'income' : ''}">${amount}</strong></div>`;
+    }).join('');
+    const pagination = count > 1 ? '<div class="flex">' +
+        button('ledgerPrev', '上一页', 'plain', ledgerPage === 0 ? 'disabled' : '') +
+        (ledgerPage + 1) + ' / ' + count +
+        button('ledgerNext', '下一页', 'plain', ledgerPage + 1 === count ? 'disabled' : '') + '</div>' : '';
+    return heading('金币明细', '北京时间') + '<h2>余额 ' + game.coins + ' 枚</h2>' +
+        (rows || '<p>还没有收支记录。</p>') + pagination +
+        '<p>答对的题也能订正。写下订正并标为完成，每道原题 +' + farm.correctionPay + ' 金币。</p>' +
+        button('correct', '去订正', 'primary') + button('prices', '查看物价') + back();
 }
 let priceTab = 'land';
 function prices() {
@@ -265,7 +322,7 @@ function prices() {
     return (
         heading('物价', '金币') +
         `<div class="strip">${tabs}</div><table class="rates"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table><p>${note}</p>` +
-        button('correct', '订正错题　+' + farm.correctionPay + ' 金币', 'primary') +
+        button('wallet', '金币明细　·　余额 ' + game.coins, 'primary') +
         back()
     );
 }
@@ -326,16 +383,44 @@ function harvestRow(id, count) {
 
 function inventory() {
     const list = Object.entries(game.stock).map(([id, count]) => harvestRow(id, count)).join('');
+    const stored = game.storage.map(record => {
+        const title = storedName(record);
+        return button('stored', esc(title) + '　·　' + farm.names[record.island] + '　›', 'minor',
+            `data-id="${esc(record.id)}"`);
+    }).join('');
     return (
         '<div class="inventoryTitle">' + heading('收成') +
         button('album', '每日图鉴　›', '') + '</div>' +
+        (game.collection.length ? button('collection', '我的收藏　·　' + game.collection.length + ' 款') : '') +
+        (stored ? heading('已收起', '原位放回免费') + stored : '') +
         '<div class="paper">' +
         list +
         '</div>' +
         button('terrainOpen', '地形块') +
-        (game.collection.length ? button('collection', '我的收藏') : '') +
         back()
     );
+}
+function storedName(record) {
+    const item = game.collection.find(entry => entry.date === record.object.reward);
+    return item?.name || items.objects[record.object.type][0];
+}
+function restoreCard() {
+    const stored = game.storage.find(record => record.id === choice.id);
+    const item = game.collection.find(entry => entry.date === stored.object.reward);
+    const preview = item ? prize(item) : description(items.objects[stored.object.type]);
+    let action = '<p>选择一块空地。放回原位免费。</p>';
+    if (selected !== null) {
+        const price = farm.restoreCost(stored, game.current, selected);
+        action = price ? row('搬迁费用', money(price)) : row('放回原位', '免费');
+        if (!active()) {
+            action += studyEntry();
+        } else if (game.coins < price) {
+            action += button('correct', '还差 ' + (price - game.coins) + ' 枚 · 去订正', 'primary');
+        } else {
+            action += button('restore', '确认安放', 'primary');
+        }
+    }
+    return heading('已收起', farm.names[stored.island]) + preview + action + button('inventory', '返回仓库', 'plain');
 }
 function areaCard() {
     const area = selected;
@@ -371,7 +456,7 @@ function choices() {
         options.push(button('terrainOpen', '编辑地形', ''));
     }
     for (const stored of selected === null || !active() || category === 'sow' ? [] : game.storage) {
-        const title = items.objects[stored.object.type][0];
+        const title = esc(storedName(stored));
         const price = farm.restoreCost(stored, game.current, selected);
         options.push(
             button(
@@ -452,10 +537,13 @@ function plan() {
     }
     if (selected === null) {
         html += '<p>点选岛上的空地。</p>';
+        if (crop && !active()) {
+            html += row('播种条件', '<span>需要经营时间</span>');
+        }
     } else if (!active() && (!item || crop)) {
         html += studyEntry();
         if (game.coins < cost) {
-            html += button('correct', '去订正赚金币', 'plain');
+            html += button('correct', '还差 ' + (cost - game.coins) + ' 枚 · 去订正', 'plain');
         }
     } else if (game.coins < cost) {
         html += button('correct', '金币不足，去订正', 'primary');
@@ -511,6 +599,8 @@ function content() {
             return challenge();
         case 'prices':
             return prices();
+        case 'wallet':
+            return wallet();
         case 'inventory':
             return inventory();
         case 'purchase': {
@@ -542,16 +632,8 @@ function content() {
             return detail();
         case 'plan':
             return plan();
-        case 'stored': {
-            const stored = game.storage.find((record) => record.id === choice.id);
-            const price = farm.restoreCost(stored, game.current, selected);
-            return (
-                description(items.objects[stored.object.type]) +
-                row('搬迁费用', money(price)) +
-                button('restore', '确认安放', 'primary') +
-                button('choices', '取消', 'plain')
-            );
-        }
+        case 'stored':
+            return restoreCard();
         case 'moving':
             return moving();
         default:
@@ -599,7 +681,8 @@ function markers() {
 }
 function addCellMarkers(pins) {
     const editing = screen === 'terrain';
-    const inspectOnly = (!active() && screen !== 'plan' && !editing) || surveying();
+    const choosing = screen === 'plan' || screen === 'stored';
+    const inspectOnly = (!active() && !choosing && !editing) || surveying();
     const ground = terrainEditor.preview().ground;
     const positions = inspectOnly ? Object.keys(here().cells).map(Number) : farm.positions;
     for (const index of positions) {
@@ -607,7 +690,7 @@ function addCellMarkers(pins) {
             continue;
         }
         const cell = here().cells[index];
-        if (cell && (screen === 'plan' || editing)) {
+        if (cell && (choosing || editing)) {
             continue;
         }
         if ((inspectOnly && !cell?.due) || (ground[index] && !editing)) {
@@ -749,7 +832,7 @@ function render() {
     const actions =
         button('map', '群岛海图', '') +
         `<b title="${levelHint()}">Lv.${game.level}</b>` +
-        button('prices', money(game.coins), '', 'title="金币和物价"');
+        button('wallet', money(game.coins), '', 'title="金币明细与物价"');
     const remaining = active()
         ? `<div class="pill sessionTime"><span>经营</span><b id="timer">${timer()}</b></div>`
         : '';
@@ -787,6 +870,10 @@ function mapOpen(index) {
         entry = condition + ' · ' + price + ' 金币';
         if (eligible && active()) {
             entry = button('purchase', '购买岛屿　·　' + price + ' 金币', 'primary');
+        } else if (game.challenge?.destination === index && !active() && !game.pass) {
+            entry = button('islandExam', '查看开岛卷　›', 'primary');
+        } else if (eligible && game.pass) {
+            entry = button('enterIsland', '开始经营　·　5 分钟', 'primary');
         }
     } else if (active()) {
         entry = button('visit', '进入' + farm.names[index], 'primary');
@@ -804,7 +891,7 @@ function closeMap() {
     syncVisibility();
 }
 function selectCell(index) {
-    if (screen === 'plan' && !here().cells[index]) {
+    if ((screen === 'plan' || screen === 'stored') && !here().cells[index]) {
         selected = index;
         return;
     }
@@ -825,8 +912,8 @@ function editingDraft() {
     if (screen === 'terrain') {
         return terrainEditor.draft();
     }
-    if (screen === 'plan' && selected !== null) {
-        return {index: selected, ...choice, island: game.current};
+    if ((screen === 'plan' || screen === 'stored') && selected !== null) {
+        return {...choice, index: selected, island: game.current};
     }
     return null;
 }
@@ -837,7 +924,7 @@ function handleButton(target) {
         case 'album':
             return dailyAlbum.open();
         case 'collection':
-            return dailyAlbum.open('yes');
+            return dailyAlbum.open('yes', reward);
         case 'fold':
             setFolded(true);
             break;
@@ -879,6 +966,14 @@ function handleButton(target) {
             priceTab = target.dataset.rate;
             screen = 'prices';
             break;
+        case 'wallet':
+            ledgerPage = 0;
+            screen = 'wallet';
+            break;
+        case 'ledgerPrev':
+        case 'ledgerNext':
+            ledgerPage += op === 'ledgerNext' ? 1 : -1;
+            break;
         case 'map':
             return mapOpen(game.current);
         case 'qualified':
@@ -896,6 +991,13 @@ function handleButton(target) {
             closeMap();
             screen = 'purchase';
             break;
+        case 'islandExam':
+            closeMap();
+            screen = 'exam';
+            break;
+        case 'enterIsland':
+            closeMap();
+            return send('enter');
         case 'buy':
             return send('buy', {index: selectedIsland});
         case 'area':
@@ -918,7 +1020,7 @@ function handleButton(target) {
             selectCell(index);
             break;
         case 'plan':
-            if (target.closest('#album')) {
+            if (target.closest('#album') || screen === 'home') {
                 element('album').close();
                 category = type === 'wheat' ? 'sow' : 'build';
                 selected = null;
@@ -929,10 +1031,19 @@ function handleButton(target) {
             choice = {type, reward};
             screen = op;
             break;
-        case 'stored':
+        case 'stored': {
+            const record = game.storage.find(entry => entry.id === target.dataset.id);
+            if (target.closest('#album')) {
+                element('album').close();
+            }
+            if (screen !== 'choices') {
+                const free = record.island === game.current && !here().cells[record.from] && !here().ground[record.from];
+                selected = free ? record.from : null;
+            }
             choice = {id: target.dataset.id};
             screen = 'stored';
             break;
+        }
         case 'restore':
             return send('restore', {id: choice.id, index: selected});
         case 'store':
@@ -942,7 +1053,7 @@ function handleButton(target) {
             screen = 'moving';
             break;
         case 'start':
-            return send('start', {autoGrade: element('grade').checked, draft: plannedCell});
+            return send('start', {autoGrade: element('grade').checked, draft: plannedCell, date: game.offer.date});
         case 'exam':
             plannedCell = editingDraft();
             if (element('album').open || (screen === 'home' && dailyPanel())) {
@@ -953,7 +1064,7 @@ function handleButton(target) {
         case 'original':
             return send('original', {index});
         case 'place':
-            return send('place', {index: selected, ...choice});
+            return send('place', {...choice, index: selected});
         case 'unlock':
         case 'produce':
             return send(op, {index: selected});
@@ -961,10 +1072,14 @@ function handleButton(target) {
             return send('move', {from: selected, index: destination});
         case 'enter':
             return send('enter', {draft: editingDraft()});
+        case 'review':
+        case 'correct':
+            if (element('album').open) {
+                element('album').close();
+            }
+            return send(op, {draft: editingDraft()});
         case 'refresh':
         case 'leave':
-        case 'correct':
-        case 'review':
             return send(op);
         default:
             screen = op;
@@ -1021,22 +1136,18 @@ window.addEventListener('message', (event) => {
     farmForeground = event.data.foreground ?? true;
     const newSession = !game || game.until !== event.data.until || game.pass !== event.data.pass;
     const newDay = game?.offer?.date !== event.data.offer?.date;
-    if (newSession || game.current !== event.data.current) {
+    if (!game || (!event.data.background && newSession) || game.current !== event.data.current) {
         const scale = farm.playing(event.data, Date.now()) ? homeScale : 1;
         Object.assign(cameraState, defaultView, {scale, touring: false});
     }
     const keepPlan =
-        game?.generating &&
-        !event.data.generating &&
+        game && (event.data.background || game.generating && !event.data.generating) &&
         game.current === event.data.current &&
-        ['choices', 'plan', 'expand', 'area', 'prices', 'inventory'].includes(screen);
-    const keepTerrain = screen === 'terrain' && !newSession && game.current === event.data.current;
+        ['choices', 'plan', 'expand', 'area', 'prices', 'wallet', 'stored', 'inventory'].includes(screen);
+    const keepTerrain = screen === 'terrain' && (!newSession || event.data.background) && game.current === event.data.current;
     game = event.data;
-    if (newSession || newDay) {
+    if ((newSession || newDay) && !element('album').open) {
         folded = dailyPanel() && Boolean(game.folded);
-        if (element('album').open) {
-            element('album').close();
-        }
     }
     if (keepTerrain) {
         terrainEditor.sync();
@@ -1044,7 +1155,7 @@ window.addEventListener('message', (event) => {
         screen = 'home';
         selected = destination = choice = null;
     }
-    const resume = game.draft && active() && game.draft.island === game.current;
+    const resume = game.draft && game.draft.island === game.current && !game.focusReward;
     if (resume && game.draft.terrain) {
         const quote = farm.terrainQuote(game, game.draft.changes);
         if (!quote.error) {
@@ -1056,9 +1167,15 @@ window.addEventListener('message', (event) => {
         !here().ground[game.draft.index] &&
         !here().cells[game.draft.index]
     ) {
-        screen = 'plan';
-        choice = {type: game.draft.type, reward: game.draft.reward};
-        selected = game.draft.index;
+        const {id, type, reward, index} = game.draft;
+        if (!id || game.storage.some(record => record.id === id)) {
+            screen = id ? 'stored' : 'plan';
+            choice = id ? {id} : {type, reward};
+            selected = index;
+            if (cameraState.scale === 1) {
+                scene?.zoom(homeScale);
+            }
+        }
     }
     if (game.message) {
         notify(game.message);
@@ -1067,6 +1184,9 @@ window.addEventListener('message', (event) => {
         dailyAlbum.receipt(game.copy);
     }
     render();
+    if (game.focusReward) {
+        dailyAlbum.open('yes', game.focusReward);
+    }
     if (Number.isInteger(game.placed)) {
         scene.placed(game.placed);
     }

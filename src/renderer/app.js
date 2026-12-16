@@ -2527,8 +2527,14 @@ PaperdeskWheatbay.connect({
             islandId: challenge.id, allowPause: false, elapsed: true, remind: true,
             defaultMode: db.settings.training?.rush?.defaultMode || 'electronic',
         };
-        const title = challenge.archive ? '麦穗湾 · 往期挑战 · ' + challenge.archive.name :
-            challenge.promotion ? '麦穗湾 · Lv.' + challenge.promotion + ' 晋级挑战' : '麦穗湾 · 限时挑战';
+        let title = '麦穗湾 · 限时挑战';
+        if (challenge.archive) {
+            title = '麦穗湾 · 往期挑战 · ' + challenge.archive.name;
+        } else if (challenge.promotion) {
+            title = '麦穗湾 · Lv.' + challenge.promotion + ' 晋级挑战';
+        } else if (challenge.destination) {
+            title = '麦穗湾 · ' + IslandFarm.names[challenge.destination] + '开岛挑战';
+        }
         beginExam(questions, title, challenge.minutes, false, false, null, false, '', training);
     },
 });
@@ -2562,7 +2568,7 @@ function historyPage() {
     return reviewView.pageHTML();
 }
 
-function settingsPage(){return header('设置','',btn('回收站','trash','trash'))+`<div class="contentpage">${recoveryHTML()}<div class="grid2"><div class="panel"><h3>外观与编辑</h3><label class="pilltoggle"><input type="checkbox" id="darkToggle" ${db.settings.dark?'checked':''}> 深色模式</label>${dailyView.settingsHTML()}${btn('自定义公式缩写','edit','editSnippets','small')}</div>${PaperdeskAI.settings(db, opts, ic)}${codeView.settingsHTML()}${PaperdeskWheatbay.settingsHTML()}<div class="panel"><h3>默认考试规则</h3><label class="pilltoggle"><input type="checkbox" id="strictToggle" ${db.settings.strict?'checked':''}> 严格考试（切屏记录、粘贴限制）</label><label class="field"><span>纸笔答案补交时间（分钟）</span><input type="number" min="1" max="30" id="uploadMinutes" value="${db.settings.uploadMinutes}"></label></div><div class="panel"><h3>本地数据</h3><p>${native?`数据目录：<span class="path">${esc(native.workspace())}</span>`:"浏览器预览使用本地存储。"}</p><div class="actions">${native?btn('完整 ZIP 备份','download','backupZIP','primary'):''}${btn('导出 JSON 备份','download','backup')}${btn('恢复备份','upload','restore')}${native?btn('打开数据目录','folder','reveal'):''}</div></div><div class="panel"><h3>关于 Paperdesk</h3><p>个人笔试与题库 · v4.16.2</p>${btn('重置为示例数据','history','resetDemo','danger small')}</div></div></div>`}
+function settingsPage(){return header('设置','',btn('回收站','trash','trash'))+`<div class="contentpage">${recoveryHTML()}<div class="grid2"><div class="panel"><h3>外观与编辑</h3><label class="pilltoggle"><input type="checkbox" id="darkToggle" ${db.settings.dark?'checked':''}> 深色模式</label>${dailyView.settingsHTML()}${btn('自定义公式缩写','edit','editSnippets','small')}</div>${PaperdeskAI.settings(db, opts, ic)}${codeView.settingsHTML()}${PaperdeskWheatbay.settingsHTML()}<div class="panel"><h3>默认考试规则</h3><label class="pilltoggle"><input type="checkbox" id="strictToggle" ${db.settings.strict?'checked':''}> 严格考试（切屏记录、粘贴限制）</label><label class="field"><span>纸笔答案补交时间（分钟）</span><input type="number" min="1" max="30" id="uploadMinutes" value="${db.settings.uploadMinutes}"></label></div><div class="panel"><h3>本地数据</h3><p>${native?`数据目录：<span class="path">${esc(native.workspace())}</span>`:"浏览器预览使用本地存储。"}</p><div class="actions">${native?btn('完整 ZIP 备份','download','backupZIP','primary'):''}${btn('导出 JSON 备份','download','backup')}${btn('恢复备份','upload','restore')}${native?btn('打开数据目录','folder','reveal'):''}</div></div><div class="panel"><h3>关于 Paperdesk</h3><p>个人笔试与题库 · v4.16.4</p>${btn('重置为示例数据','history','resetDemo','danger small')}</div></div></div>`}
 function render() {
     PaperdeskWheatbay.prepare();
     tutorView.detach();
@@ -3312,6 +3318,16 @@ async function pasteUploadImage(index) {
     await appendUploadFiles(index, [file], attemptId);
 }
 
+function islandSubmission() {
+    if (!exam.training?.islandId) {
+        return '';
+    }
+    const missing = IslandStudy.submission(exam);
+    if (!missing.length) {
+        return '<p>两道原题均已作答，完成提交后物品自动入库。</p>';
+    }
+    return '<p>第 ' + missing.join('、') + ' 道原题缺少正式答案或附件。空题交卷无法获得物品。</p>';
+}
 function renderUpload() {
     const previousPage = $('[data-upload-attempt]');
     const scrollPosition = previousPage?.dataset.uploadAttempt === exam.id
@@ -3328,7 +3344,7 @@ function renderUpload() {
             <span class="smallmuted">剩余时间</span><span class="timer" id="uploadTimer">${fmtTime((exam.uploadDeadline - examNow()) / 1000)}</span>
             ${themeToggleButton()}${btn('完成提交', 'check', 'finalize', 'primary')}
         </div>
-        <div class="contentpage" data-upload-attempt="${esc(exam.id)}">${recoveryHTML()}
+        <div class="contentpage" data-upload-attempt="${esc(exam.id)}">${recoveryHTML()}${islandSubmission()}
             <div class="savebar"><span id="savedText">${transport?.status === 'pending' ? '正在保存…' : transport?.status === 'error' ? '保存失败' : '已保存'}</span>
                 <button class="btn small" data-a="retrySave">重试保存</button><button class="btn small ${recovery ? '' : 'hidden'}" id="exportRecoveryExam" data-a="exportRecovery">导出恢复稿</button>
             </div>
@@ -3799,6 +3815,9 @@ document.addEventListener('click', async e => {
     const pageButton = e.target.closest('[data-page]');
     if (pageButton && !exam) {
         page = pageButton.dataset.page;
+        if (page === 'wheatbay') {
+            PaperdeskWheatbay.focusReward(pageButton.dataset.reward || '');
+        }
         if (page !== 'library') {
             batchMode = false;
             checkedQuestions.clear();
@@ -4028,7 +4047,7 @@ case 'jump':{draftView=false;let j=+v;if(j<0||j>=exam.questions.length||!section
         actionButton.disabled = false;
     }
     break;
-}if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();break;case 'endSection':openModal('结束本分区','<p>结束后本区答案将锁定，未用时间不会转移到下一区。确认继续？</p>',()=>{nextSection();return true},'结束本区');break;case 'submitExam':{let n=exam.questions.filter((_,i)=>!isAnswered(i)).length,m=exam.modes.filter(x=>x!=='electronic').length;openModal(exam.practice?'结束练习':'确认交卷',`<p>还有 ${n} 道题未作答，${m} 道题需补交纸笔附件。</p><p>提交后电子答案将锁定。${m?'接下来进入附件补交阶段。':''}</p>`,()=>{finishExam();return true},'确认提交');break}case 'attach': {
+}if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();break;case 'endSection':openModal('结束本分区','<p>结束后本区答案将锁定，未用时间不会转移到下一区。确认继续？</p>',()=>{nextSection();return true},'结束本区');break;case 'submitExam':{let n=exam.questions.filter((_,i)=>!isAnswered(i)).length,m=exam.modes.filter(x=>x!=='electronic').length;openModal(exam.practice?'结束练习':'确认交卷',`<p>还有 ${n} 道题未作答，${m} 道题需补交纸笔附件。</p>${islandSubmission()}<p>提交后电子答案将锁定。${m?'接下来进入附件补交阶段。':''}</p>`,()=>{finishExam();return true},'确认提交');break}case 'attach': {
     const attemptId = exam?.id;
     const files = await pickFile('image/*,.pdf', true);
     await appendUploadFiles(Number(v), files, attemptId);
@@ -4041,7 +4060,17 @@ case 'pasteAttach': {
 case 'moveAttach':{if(exam?.stage!=='upload'||(!native&&Date.now()>=exam.uploadDeadline))break;const arr=exam.attachments[+parts[0]],j=+parts[1],k=j+(+parts[2]);if(k>=0&&k<arr.length){[arr[j],arr[k]]=[arr[k],arr[j]];save();render()}break}
 case 'previewAttach':{const file=exam?.attachments?.[+parts[0]]?.[+parts[1]];if(file?.data?.startsWith('data:image/'))openModal(file.name,`<div class="image-preview"><img src="${esc(file.data)}" style="transform:rotate(${Number(file.rotation)||0}deg)" alt="${esc(file.name)}"></div>`,null,'',true);break}
 case 'rotateAttach':{if(exam?.stage!=='upload'||(!native&&Date.now()>=exam.uploadDeadline))break;const f=exam.attachments[+parts[0]][+parts[1]];f.rotation=((f.rotation||0)+90)%360;save();render();break}
-case 'removeAttach':if(!exam||exam.stage!=='upload'||(!native&&Date.now()>=exam.uploadDeadline))break;exam.attachments[+parts[0]].splice(+parts[1],1);save();render();break;case 'finalize':finalizeExam();break;case 'correctAttempt':reviewView.prepare(v, undefined, 'correction');page='history';historyId=v;render();break;case 'viewHistory':reviewView.prepare(v);page='history';historyId=v;render();break;case 'backHistory':historyId=null;render();break;case 'exportAttempt':exportAttempt(db.attempts.find(x=>x.id===v));break;case 'reveal':await native?.reveal();break;case 'exportZIP':{let at=db.attempts.find(x=>x.id===v);if(at&&await native.exportSubmission(PaperdeskCorrections.withAttempt(db, at),submissionMD(at)))toast('完整作答 ZIP 已保存');break}case 'collectQuestion': {
+case 'removeAttach':if(!exam||exam.stage!=='upload'||(!native&&Date.now()>=exam.uploadDeadline))break;exam.attachments[+parts[0]].splice(+parts[1],1);save();render();break;case 'finalize':
+    if (exam.training?.islandId && IslandStudy.submission(exam).length) {
+        openModal('仍有原题未作答', islandSubmission(), () => {
+            finalizeExam();
+            return true;
+        }, '仍然提交');
+    } else {
+        finalizeExam();
+    }
+    break;
+case 'correctAttempt':reviewView.prepare(v, undefined, 'correction');page='history';historyId=v;render();break;case 'viewHistory':reviewView.prepare(v);page='history';historyId=v;render();break;case 'backHistory':historyId=null;render();break;case 'exportAttempt':exportAttempt(db.attempts.find(x=>x.id===v));break;case 'reveal':await native?.reveal();break;case 'exportZIP':{let at=db.attempts.find(x=>x.id===v);if(at&&await native.exportSubmission(PaperdeskCorrections.withAttempt(db, at),submissionMD(at)))toast('完整作答 ZIP 已保存');break}case 'collectQuestion': {
     let added = false;
     if (mutateWorkspace(next => {
         const attempt = next.attempts.find(item => item.id === parts[0]);
@@ -4147,7 +4176,15 @@ native?.onWorkspaceState?.(({state, folderChange, gradingStatus}) => {
     if (folderChange && (folder === folderChange.from || folder.startsWith(folderChange.from + '/'))) {
         folder = folderChange.deleted ? folderChange.to : folderChange.to + folder.slice(folderChange.from.length);
     }
-    acceptState(state);
+    if (gradingStatus && page === 'wheatbay' && !exam && !modalSession && !state.snapshot?.active) {
+        // 批改只更新资格和余额，保留正在使用的图鉴、镜头与试铺。
+        db = hydrateWorkspace(state);
+        db.settings = {...defaults.settings, ...db.settings};
+        libraryIndex.clear();
+        PaperdeskWheatbay.refresh();
+    } else {
+        acceptState(state);
+    }
     if (gradingStatus) {
         const messages = {done: 'AI 批改完成', partial: 'AI 批改完成，部分题目待复核', failed: 'AI 批改失败，请在历史记录中查看'};
         toast(messages[gradingStatus]);

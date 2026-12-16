@@ -34,12 +34,13 @@ const dailyAlbum = (() => {
         query.value = '';
         month.value = kind.value = owned.value = '';
     }
-    function open(status = '') {
+    function open(status = '', date = '') {
         for (const item of game.collection) {
             claimed.set(item.date, item);
         }
         reset();
         owned.value = status;
+        query.value = date;
         ready = false;
         month.innerHTML = options('全部月份', []);
         kind.innerHTML = options('全部类别', []);
@@ -47,6 +48,10 @@ const dailyAlbum = (() => {
         field('Pages').hidden = true;
         dialog.showModal();
         syncVisibility();
+        // 复盘直达时先用本地收藏展示模型，不等待图鉴目录和缩略图。
+        if (date && claimed.has(date)) {
+            select(-1, claimed.get(date));
+        }
         send('album', {request: ++request});
     }
     function matches(item) {
@@ -91,9 +96,9 @@ const dailyAlbum = (() => {
     function archiveAction(item) {
         const fee = farm.archiveFee;
         const blocked = farm.archiveBlock(game, item, Date.now());
-        if (blocked === '金币不足') {
-            return `<div class="albumPrice">补开挑战 ${money(fee)}<small>还差 ${fee - game.coins} 枚</small>` +
-                button('correct', '去订正', 'minor') + '</div>';
+        if (blocked === '金币不足' && game.challenge && !game.challenge.archive) {
+            return `<div class="albumPrice"><small>补开 ${fee} 枚 · 还差 ${fee - game.coins} 枚</small>
+                <button id="albumArchive" class="minor">预览试卷</button></div>`;
         }
         if (blocked) {
             return row('往期挑战', blocked);
@@ -152,6 +157,11 @@ const dailyAlbum = (() => {
         if (item.kind === 'seed') {
             return button('plan', '选地播种　·　每格 ' + farm.seedPrices.seed + ' 金币', 'primary', attributes);
         }
+        const stored = game.storage.find(record => record.object.reward === item.date);
+        if (stored) {
+            return row('已收起 · ' + farm.names[stored.island],
+                button('stored', '重新安放', 'primary', `data-id="${esc(stored.id)}"`));
+        }
         const water = ['float', 'duck'].includes(item.kind);
         const afloat = (here().lights || []).filter(date => date === item.date).length;
         const stock = farm.inStock(unlocked);
@@ -166,11 +176,15 @@ const dailyAlbum = (() => {
                 : button('correct', '同款 ' + price + ' 枚 · 去订正', 'minor');
         }
         const takeBack = afloat ? '<button class="minor" id="albumTake">收回一盏</button>' : '';
-        const status = '库存 ' + stock + (afloat ? '　海上 ' + afloat : '');
+        const locations = game.islands.flatMap((island, index) => {
+            const count = water ? (island.lights || []).filter(date => date === item.date).length :
+                Object.values(island.cells).filter(cell => cell.reward === item.date).length;
+            return count ? [farm.names[index] + ' ×' + count] : [];
+        });
+        const status = ['库存 ' + stock, ...locations].join('　');
         return `<div class="albumPrice"><small>${status}</small>${takeBack}${action}</div>`;
     }
-    function select(index) {
-        const item = models[index];
+    function select(index, item = models[index]) {
         if (!item) {
             return;
         }
@@ -194,7 +208,7 @@ const dailyAlbum = (() => {
             dialog.showModal();
             syncVisibility();
             const item = game.offer;
-            const title = heading(esc(item.date) + '　·　' + kinds[item.kind], '通过后获得');
+            const title = heading(esc(item.date) + '　·　' + kinds[item.kind], '答完交卷即得');
             detail.innerHTML = modelCard(item) + title + prize(item, false);
             preview.mount(detail.querySelector('.modelCard'), item);
         }
@@ -206,13 +220,18 @@ const dailyAlbum = (() => {
         if (archive) {
             const item = models.find(entry => entry.date === selected);
             const challengeId = game.challenge.id;
-            field('StartArchive').onclick = () => {
-                field('StartArchive').disabled = true;
-                send('startArchive', {
-                    date: item.date, name: item.name, fee: farm.archiveFee,
-                    challengeId, autoGrade: element('grade').checked,
-                });
-            };
+            const start = field('StartArchive');
+            if (game.coins < farm.archiveFee) {
+                start.outerHTML = button('correct', '还差 ' + (farm.archiveFee - game.coins) + ' 枚 · 去订正', 'minor');
+            } else {
+                start.onclick = () => {
+                    start.disabled = true;
+                    send('startArchive', {
+                        date: item.date, name: item.name, fee: farm.archiveFee,
+                        challengeId, autoGrade: element('grade').checked,
+                    });
+                };
+            }
         }
         field('Back').onclick = returnFromExam;
         exam.querySelector('input').focus({preventScroll: true});
@@ -243,8 +262,11 @@ const dailyAlbum = (() => {
             month.innerHTML = options('全部月份', entries.map((item) => item.date.slice(0, 7)));
             kind.innerHTML = options('全部类别', entries.map((item) => kinds[item.kind]));
             if (message.failed && !entries.length) {
-                shelf.textContent = '无法读取图鉴';
+                shelf.innerHTML = '<div class="albumEmpty">无法读取图鉴<button class="minor">重试</button></div>';
                 return;
+            }
+            if (message.failed) {
+                notice.innerHTML = '仅显示本地收藏和今日物品 <button class="minor">重试</button>';
             }
             search();
             return;
@@ -289,9 +311,23 @@ const dailyAlbum = (() => {
         const button = event.target.closest('button');
         if (button?.dataset.slot !== undefined) {
             select(Number(button.dataset.slot));
+        } else if (button && !catalog.length) {
+            retry();
         } else if (button) {
             reset();
             search();
+        }
+    };
+    function retry() {
+        notice.textContent = '';
+        ready = false;
+        clearSelection();
+        shelf.textContent = '读取中…';
+        send('album', {request: ++request});
+    }
+    notice.onclick = event => {
+        if (event.target.closest('button')) {
+            retry();
         }
     };
     for (const input of [query, month, kind, owned]) {

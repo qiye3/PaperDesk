@@ -58,6 +58,8 @@ test('单次扣 50，跨日批改后只解锁所选款，重复刷新不发第�
     assert.deepEqual(game.collection, []);
     submit(state, game, null);
     assert.equal(game.lastResult.pending, true);
+    assert.deepEqual(game.collection, [item]);
+    assert.equal(game.pass, false);
     state.attempts[0].questionGrades.b.score = 8;
     const later = now + 2 * 86400000;
     study.refresh(game, state, later);
@@ -71,7 +73,7 @@ test('单次扣 50，跨日批改后只解锁所选款，重复刷新不发第�
     assert.equal(game.qualified, null);
 });
 
-test('主问题不达标，费用已花掉。普通考试和修改旧分数均不补发往期奖励', () => {
+test('主问题未达标也解锁往期款，修改旧分数不重复发奖，今日款另考', () => {
     const {game, state} = ready();
     study.startArchive(game, lamp, quote, now);
     submit(state, game, 5);
@@ -80,11 +82,77 @@ test('主问题不达标，费用已花掉。普通考试和修改旧分数均�
     assert.equal(game.challenge.archive, undefined);
     state.attempts[0].questionGrades.b.score = 10;
     study.refresh(game, state, now + 120000);
-    assert.equal(game.collection.length, 0);
+    assert.deepEqual(game.collection, [lamp]);
     assert.equal(game.pass, false);
     state.attempts.push({...state.attempts[0], id: 'ordinary', training: {kind: 'rush', islandId: game.challenge.id}});
     study.refresh(game, state, now + 180000);
-    assert.deepEqual(game.collection, [game.offer]);
+    assert.deepEqual(game.collection, [lamp, game.offer]);
+});
+
+test('两道原题都交卷就获开考时的款式，零分、待评、跨日、重启均不撤销或重发', () => {
+    const {state, game} = ready();
+    const original = {...game.offer};
+    game.challenge.reward = original;
+    const attempt = {
+        id: 'cross-day', stage: 'done', start: now, minutes: 30,
+        questions: [{id: 'a1', sourceQuestionId: 'a', score: 10}, {id: 'b', score: 10}],
+        answers: ['推导', ''], attachments: [[], [{name: '答题纸.pdf'}]],
+        training: {kind: 'rush', islandId: game.challenge.id},
+    };
+    state.attempts.push(attempt);
+    const tomorrow = now + 86400000;
+    game.offer = {...lamp, date: time.date(tomorrow)};
+    study.awardItem(game, attempt);
+    assert.deepEqual(game.collection, [original]);
+    const restored = JSON.parse(JSON.stringify(game));
+    study.refresh(restored, state, tomorrow);
+    assert.equal(restored.lastResult.pending, true);
+    attempt.questionGrades = {a1: {score: 0}, b: {score: 0}};
+    study.refresh(restored, state, tomorrow);
+    assert.equal(restored.lastResult.passed, false);
+    assert.equal(restored.pass, false);
+    assert.equal(restored.xp, 0);
+    assert.equal(restored.coins, 56);
+    assert.deepEqual(restored.collection, [original]);
+    assert.equal(restored.receipts[attempt.id].date, original.date);
+});
+
+test('补交未结束、空白、草稿、非本场和速练不发物品', () => {
+    const {game, state} = ready();
+    const attempt = {
+        id: 'incomplete', stage: 'upload', start: now, minutes: 30, questions: state.questions,
+        answers: ['答', '答'], training: {kind: 'rush', islandId: game.challenge.id},
+    };
+    study.awardItem(game, attempt);
+    attempt.stage = 'done';
+    study.awardItem(game, {...attempt, training: {kind: 'rush', islandId: 'other'}});
+    study.awardItem(game, {...attempt, training: {...attempt.training, kind: 'calc'}});
+    attempt.drafts = attempt.answers;
+    attempt.answers = ['已答', '  '];
+    study.awardItem(game, attempt);
+    assert.deepEqual(game.collection, []);
+    assert.equal(game.receipts[attempt.id].missing, 2);
+});
+
+test('旧版主问题 25 分的已交试卷，补回开考日定稿且保持原分和金币', () => {
+    const {state, game} = ready();
+    const item = {...game.offer, kind: 'seed', name: '紫芒穗麦'};
+    game.offer = {...item, date: time.date(now + 86400000), name: '新物品'};
+    game.coins = 6;
+    const attempt = {
+        id: 'legacy', stage: 'done', start: now, minutes: 30,
+        questions: state.questions, answers: ['答一', '答二'], training: {kind: 'rush', islandId: game.challenge.id},
+        questionGrades: {a: {score: 10}, b: {score: 5}},
+    };
+    state.attempts.push(attempt);
+    study.awardItem(game, attempt);
+    assert.equal(game.collection.length, 0);
+    study.awardItem(game, attempt, item);
+    study.refresh(game, state, now + 86400000);
+    assert.deepEqual(game.collection, [item]);
+    assert.deepEqual(game.lastResult.scores, [50, 25]);
+    assert.equal(game.pass, false);
+    assert.equal(game.coins, 6);
 });
 
 test('海灯可同时摆放、按件收回。旧版的海灯迁移后不额外赠送', () => {
@@ -207,6 +275,84 @@ test('小禾在池边坐下，在树下打盹。起身后再走，夜间问候�
     assert.match(context.residentLine(game, 1, false, true, []), /睡|夜|晚安/);
     game.lastResult = {newItem: true};
     const line = context.residentLine(game, 1, false, true, []);
-    assert.match(line, /过|拿下/);
+    assert.match(line, /新物品|写完/);
     assert.notEqual(context.residentLine(game, 1, false, true, [line]), line);
+});
+
+test('满分题与失分题订正各计一次，先去失分题，空白、重复编辑和计算速练不计', () => {
+    const {game, state} = ready();
+    const corrections = require('../src/shared/corrections.js');
+    submit(state, game, 10);
+    const [attempt] = state.attempts;
+    const stamp = new Date(now + 72000).toISOString();
+    const missed = corrections.source(state, attempt, attempt.questions[0]);
+    const correct = corrections.source(state, attempt, attempt.questions[1]);
+    assert.equal(study.correctionTarget(state, game).index, 0);
+    corrections.save(state, missed, '核对了步骤', true, stamp);
+    assert.match(study.correctionReward(game, state, missed, true), /已到账/);
+    assert.equal(study.correctionTarget(state, game).index, 1);
+    corrections.save(state, correct, '  ', true, stamp);
+    study.correctionReward(game, state, correct, true);
+    assert.equal(game.coins, 62);
+    corrections.save(state, correct, '还有一种解法', true, stamp);
+    assert.match(study.correctionReward(game, state, correct, true), /已到账/);
+    assert.equal(study.correctionTarget(state, game), undefined);
+    corrections.save(state, correct, '再补一行', true, stamp);
+    study.correctionReward(game, state, correct, true);
+    state.questions = [];
+    study.refresh(game, state, now + 90000);
+    assert.equal(game.coins, 68);
+    assert.deepEqual(game.ledger.map(row => row.amount), [6, 6]);
+    const calc = {...attempt, id: 'calc', training: {kind: 'calc'}};
+    state.attempts.push(calc);
+    const source = corrections.source(state, calc, calc.questions[1]);
+    corrections.save(state, source, '速练', true, stamp);
+    assert.equal(study.correctionReward(game, state, source, true), '');
+    assert.equal(game.coins, 68);
+});
+
+test('旧场待评分时可以再考，交错出分不丢经营次数，入场逐次使用', () => {
+    const {game, state} = ready();
+    submit(state, game, null);
+    const [first] = state.attempts;
+    assert.equal(game.lastResult.pending, true);
+    game.challenge = {...game.challenge, id: 'retry'};
+    const next = structuredClone(first);
+    next.id = 'second';
+    next.start += 60000;
+    next.training.islandId = game.challenge.id;
+    next.questionGrades.b.score = 10;
+    state.attempts.push(next);
+    study.refresh(game, state, now + 90000);
+    assert.equal(game.rounds, 1);
+    first.questionGrades.b.score = 9;
+    study.refresh(game, state, now + 92000);
+    study.refresh(game, state, now + 93000);
+    assert.equal(game.rounds, 2);
+    assert.equal(game.collection.length, 1);
+    farm.act(game, {action: 'enter'}, now + 94000);
+    assert.equal(game.rounds, 1);
+    assert.equal(game.pass, true);
+    farm.act(game, {action: 'enter'}, now + 95000);
+    assert.equal(game.rounds, 1);
+    farm.act(game, {action: 'enter'}, now + 395000);
+    assert.equal(game.pass, false);
+    assert.equal(game.rounds, 0);
+});
+
+test('往期缺失场次退费一次，开考和实际扣费均有明细，失败操作不记账', () => {
+    const {game, state} = ready();
+    study.startArchive(game, lamp, quote, now);
+    study.refresh(game, state, now + 1000);
+    study.refresh(game, state, now + 2000);
+    assert.equal(game.coins, 56);
+    assert.equal(game.challenge.archive, undefined);
+    assert.deepEqual(game.ledger.map(row => row.amount), [-50, 50]);
+    game.until = now + 30000;
+    const seed = {action: 'place', type: 'wheat', index: 490};
+    assert.equal(farm.act(game, seed, now), undefined);
+    assert.ok(farm.act(game, seed, now));
+    assert.equal(game.ledger.length, 3);
+    assert.match(game.ledger.at(-1).label, /小麦/);
+    assert.equal(game.ledger.at(-1).amount, -2);
 });

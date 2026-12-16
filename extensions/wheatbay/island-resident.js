@@ -174,7 +174,7 @@ const residentLines = {
     day: ['嗨，回来啦！', '看我的帽子！\n新别了片小叶子。', '午安，来树下坐一会儿？'],
     evening: ['晚上好，我把灯提来啦。', '回来啦，\n今晚的风真凉快。', '天黑啦，\n别忘了歇歇眼睛。'],
     late: ['还没睡呀？\n我也有点困了。', '夜深啦，\n剩下的明天再想也行。', '晚安，明天见！'],
-    pass: ['考过啦！\n新物品放进仓库啦。', '这张卷子拿下了！', '过关啦，击个掌！'],
+    pass: ['新物品入库啦！', '两题都写完啦，\n击个掌！', '快看仓库，\n新物品到了！'],
     retry: ['刚才哪一步最难？\n从那儿慢慢拆。', '差一点也没关系，\n先看看卡在哪儿。', '咱们歇一会儿，\n再想想那道题。'],
     wait: ['交卷啦！\n活动一下肩膀吧。', '卷子交好了，喝口水吧。'],
     rest: ['这儿凉快，一起坐坐？', '嘘，听见水声了吗？', '伸个懒腰，舒服多了。'],
@@ -189,12 +189,12 @@ const residentLines = {
 };
 function residentLine(state, hour, resting, greeting, recent) {
     let key = hour < 6 || hour >= 23 ? 'late' : hour < 11 ? 'morning' : hour < 18 ? 'day' : 'evening';
-    if (greeting && state.lastResult?.pending) {
+    if (greeting && state.lastResult?.newItem) {
+        key = 'pass';
+    } else if (greeting && state.lastResult?.pending) {
         key = 'wait';
     } else if (greeting && state.lastResult?.passed === false) {
         key = 'retry';
-    } else if (greeting && state.lastResult?.newItem) {
-        key = 'pass';
     } else if (!greeting && Math.random() < 0.78) {
         key = resting && Math.random() < 0.55 ? 'rest' : 'cheer';
     }

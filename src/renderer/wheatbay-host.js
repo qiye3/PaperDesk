@@ -12,6 +12,7 @@
     function settingsHTML() {
         return `<div class="panel"><h3>可选扩展</h3>
             <label class="pilltoggle"><input type="checkbox" id="wheatbayToggle" ${enabled() ? 'checked' : ''}>麦穗湾农场</label>
+            <p class="smallmuted">答题得经验，订正得金币。麦穗湾限时卷两题都作答，交卷就能获得物品。</p>
             <p class="smallmuted">启用后每天首次打开时，自动使用群岛物品模型设计一件物品，消耗 Codex 额度。只发送造型要求和近期款式。</p>
             ${enabled() ? '<button class="btn small" data-page="wheatbay">进入农场</button>' : ''}
         </div>`;
@@ -58,6 +59,19 @@
         return [...stamps];
     }
 
+    function ledgerRows(game, state) {
+        return game.ledger.map(entry => {
+            const {amount, at, label, island} = entry;
+            if (label) {
+                return {amount, at, label, island};
+            }
+            const question = state.questions.find(item => item.id === entry.key);
+            const attempt = state.attempts.find(item => item.id === entry.attemptId);
+            const part = attempt?.questions.find(item => item.id === entry.questionId);
+            const title = part?.title || question?.title || '已评分的作答';
+            return {amount, at, label: '订正 · ' + title};
+        }).reverse();
+    }
     function presentation(game, state) {
         const {offer, challenge} = game;
         const titles = challenge?.ids.map(
@@ -69,6 +83,7 @@
             level: game.level,
             xp: game.xp,
             coins: game.coins,
+            ledger: ledgerRows(game, state),
             current: game.current,
             qualified: game.qualified,
             storage: game.storage,
@@ -76,6 +91,7 @@
             stock: game.stock,
             collection: game.collection,
             pass: game.pass,
+            rounds: game.rounds ?? Number(game.pass),
             until: game.until,
             lastResult: game.lastResult,
             offer,
@@ -88,57 +104,77 @@
         };
     }
 
-    function correctionTarget(state, game) {
-        for (const attempt of state.attempts.slice().reverse()) {
-            if (attempt.stage !== 'done' || attempt.training?.kind === 'calc') {
-                continue;
-            }
-            const index = attempt.questions.findIndex((question, index) => {
-                const score = attempt.questionGrades?.[question.id]?.score;
-                if (
-                    !Number.isFinite(score) ||
-                    score >= question.score ||
-                    !(attempt.answers[index]?.trim() || attempt.attachments?.[index]?.length)
-                ) {
-                    return false;
-                }
-                const source = PaperdeskCorrections.source(state, attempt, question);
-                const id =
-                    source.libraryQuestionId ||
-                    state.questions.find(
-                        (question) =>
-                            question.paperOrigins?.length &&
-                            PaperdeskCorrections.matchesQuestion(source, question),
-                    )?.id ||
-                    JSON.stringify([source.paperKey, source.sourceQuestionId]);
-                const note = PaperdeskCorrections.get(state, attempt.id, question.id);
-                return (
-                    IslandStudy.payable(game, id, attempt) &&
-                    !game.previousNotes?.includes(source.id) &&
-                    !(note?.completed && note.content.trim())
-                );
-            });
-            if (index >= 0) {
-                return {id: attempt.id, index};
-            }
-        }
-    }
-
     function connect({getState, busy, toast, launch, openQuestion, review}) {
         let generating = false;
+        let focusReward = '';
+        let checkedExam = '';
+        let receipts = {};
         let foreground = document.hasFocus();
         const draftKey = 'paperdesk.wheatbay.plan';
         function save(game) {
             localStorage.setItem(saveKey, JSON.stringify(game));
+            receipts = game.receipts || {};
+        }
+        root.PaperdeskWheatbay.receipt = id => enabled() && receipts[id];
+        root.PaperdeskWheatbay.correctionReward = (metadata, settleNow = false) => {
+            if (!enabled() || getState().active || !metadata.attemptId) {
+                return '';
+            }
+            const game = JSON.parse(localStorage.getItem(saveKey));
+            if (!game) {
+                return '';
+            }
+            IslandFarm.migrate(game);
+            const before = game.coins;
+            const label = IslandStudy.correctionReward(game, getState(), metadata, settleNow);
+            if (game.coins > before) {
+                save(game);
+                toast('订正 +' + (game.coins - before) + ' 金币　余额 ' + game.coins);
+            }
+            return label;
+        };
+        root.PaperdeskWheatbay.focusReward = date => {
+            focusReward = date;
+        };
+        root.PaperdeskWheatbay.refresh = () => dispatch({action: 'refresh', background: true}, getState());
+
+        // 交卷后首屏就展示入库结果。按考试编号去重，普通页面渲染不重扫题库或读写存档。
+        async function collect(attempt) {
+            const game = JSON.parse(localStorage.getItem(saveKey));
+            receipts = game?.receipts || {};
+            if (!game || receipts[attempt.id] || !IslandStudy.matchesChallenge(game, attempt)) {
+                return;
+            }
+            IslandStudy.awardItem(game, attempt);
+            if (game.receipts?.[attempt.id]) {
+                save(game);
+                return;
+            }
+            // 升级前的普通挑战未锁款。跨日只读取开考日的原定稿。
+            const date = PaperdeskDaily.localDate(new Date(attempt.start));
+            const [item] = await root.paperdesk.islandAlbum([date]);
+            if (!item || getState().active || !enabled()) {
+                return;
+            }
+            const latest = JSON.parse(localStorage.getItem(saveKey));
+            IslandStudy.awardItem(latest, attempt, item);
+            if (latest.receipts?.[attempt.id]) {
+                save(latest);
+                if (latest.receipts[attempt.id].newItem) {
+                    toast(item.name + ' 已入库');
+                }
+                if (!busy()) {
+                    root.PaperdeskWheatbay.refresh();
+                }
+            }
         }
         function send(game, message = '', details = {}) {
             const frame = document.getElementById('wheatbay');
             if (!frame || busy() || !enabled() || getState().active) {
                 return;
             }
-            let draft = null;
-            if (IslandFarm.playing(game, Date.now()) && sessionStorage.getItem(draftKey)) {
-                draft = JSON.parse(sessionStorage.getItem(draftKey));
+            const draft = JSON.parse(sessionStorage.getItem(draftKey));
+            if (draft) {
                 sessionStorage.removeItem(draftKey);
             }
             frame.contentWindow.postMessage(
@@ -147,12 +183,14 @@
                     message,
                     ...details,
                     generating,
+                    focusReward,
                     draft,
                     foreground,
                     folded: localStorage.getItem(foldedKey) === PaperdeskDaily.localDate(),
                 },
                 '*',
             );
+            focusReward = '';
         }
         root.paperdesk?.onWindowFocus((focused) => {
             foreground = focused;
@@ -163,7 +201,18 @@
         });
         let requestedDay = '';
         async function prepare() {
-            if (!enabled() || !root.paperdesk?.designIslandItem || getState().active || generating) {
+            if (!enabled() || getState().active) {
+                return;
+            }
+            const attempt = getState().attempts.findLast(entry => entry.training?.islandId && entry.stage === 'done');
+            if (attempt && attempt.id !== checkedExam) {
+                checkedExam = attempt.id;
+                collect(attempt).catch(error => {
+                    checkedExam = '';
+                    toast('物品入库失败，' + error.message);
+                });
+            }
+            if (!root.paperdesk?.designIslandItem || generating) {
                 return;
             }
             const date = PaperdeskDaily.localDate();
@@ -198,7 +247,7 @@
             } finally {
                 generating = false;
                 if (!busy() && enabled() && !getState().active) {
-                    dispatch({action: 'refresh'}, getState());
+                    root.PaperdeskWheatbay.refresh();
                 }
             }
         }
@@ -303,9 +352,9 @@
                     rewards.push('升至 Lv.' + game.level);
                 }
                 if (game.coins > coins) {
-                    rewards.push('订正金币 +' + (game.coins - coins));
+                    rewards.push('金币 +' + (game.coins - coins));
                 }
-                send(game, rewards.join('　'));
+                send(game, rewards.join('　'), {background: Boolean(data.background)});
                 return;
             }
             if (action === 'album') {
@@ -315,16 +364,28 @@
                 return startArchive(data);
             }
             if (action === 'correct') {
-                const target = correctionTarget(state, game);
+                const target = IslandStudy.correctionTarget(state, game);
                 if (target) {
+                    if (data.draft) {
+                        sessionStorage.setItem(draftKey, JSON.stringify(data.draft));
+                    }
                     review(target.id, target.index, 'correction');
                 } else {
-                    toast('暂无待订正的失分题');
+                    toast('暂无可赚金币的已评分作答');
                 }
                 return;
             }
             if (action === 'review' && game.lastResult) {
-                review(game.lastResult.id, 0, 'grading');
+                const attempt = state.attempts.find(entry => entry.id === game.lastResult.id);
+                if (!attempt) {
+                    toast('找不到这场考试');
+                    return;
+                }
+                const index = attempt.questions.findIndex(part => !Number.isFinite(attempt.questionGrades?.[part.id]?.score));
+                if (data.draft) {
+                    sessionStorage.setItem(draftKey, JSON.stringify(data.draft));
+                }
+                review(attempt.id, Math.max(0, index), 'grading');
                 return;
             }
             if (action === 'original' && game.challenge?.ids[data.index]) {
@@ -335,8 +396,7 @@
                 action === 'start' &&
                 game.challenge &&
                 !game.challenge.archive &&
-                !game.pass &&
-                !game.lastResult?.pending &&
+                !(game.pass && game.collection.some(item => item.date === game.offer.date)) &&
                 !IslandFarm.playing(game, now) &&
                 !generating
             ) {
@@ -348,7 +408,22 @@
                     if (data.draft) {
                         sessionStorage.setItem(draftKey, JSON.stringify(data.draft));
                     }
-                    launch(questions, game.challenge, Boolean(data.autoGrade));
+                    if (data.date !== game.offer.date || game.offer.date !== PaperdeskDaily.localDate()) {
+                        dispatch({action: 'refresh'}, state);
+                        return;
+                    }
+                    // 重考沿用两道题，但使用新的考试标识，避免昨天的作答领取今天的物品。
+                    const previous = localStorage.getItem(saveKey);
+                    game.challenge = {...game.challenge, id: crypto.randomUUID(), reward: game.offer};
+                    game.lastResult = null;
+                    save(game);
+                    try {
+                        launch(questions, game.challenge, Boolean(data.autoGrade));
+                    } finally {
+                        if (getState().active?.training?.islandId !== game.challenge.id) {
+                            localStorage.setItem(saveKey, previous);
+                        }
+                    }
                     return;
                 }
                 IslandStudy.refresh(game, state, now);
@@ -356,6 +431,7 @@
                 send(game, '题库已更新，请核对题目');
                 return;
             }
+            const before = game.coins;
             const message = IslandFarm.act(game, data, now);
             if (!message) {
                 if (action === 'enter' && data.draft) {
@@ -369,7 +445,11 @@
             // 一次性落地动作不写入存档，重新进入岛屿或切换昼夜时不会重复播放。
             const placed = !message && ['place', 'move', 'restore'].includes(action) ? data.index : undefined;
             const copy = action === 'copy' ? {date: data.reward, error: message} : undefined;
-            send(game, message, {placed, copy});
+            let feedback = message;
+            if (!feedback && game.coins < before && action !== 'copy') {
+                feedback = game.ledger.at(-1).label + '　−' + (before - game.coins) + ' 金币';
+            }
+            send(game, feedback, {placed, copy});
         }
         window.addEventListener('message', (event) => {
             const frame = document.getElementById('wheatbay');

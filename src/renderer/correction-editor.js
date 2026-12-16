@@ -15,7 +15,9 @@ window.PaperdeskCorrectionEditor = {
             return `<div class="correction-editor" data-correction-id="${esc(metadata.id)}" data-editor-id="${editorId}">
                 <div class="correction-heading"><strong>我的订正</strong><button class="btn small ${completed ? 'on' : ''}" data-correction-action="complete" aria-pressed="${completed}">${completed ? '已完成订正' : '标为订正完成'}</button></div>
                 ${editorHTML(editorId, content, '写下订正过程、错因或总结…')}
-                <div class="correction-footer"><span class="correction-save-status smallmuted" role="status">${draft ? '有未保存的订正' : record ? '已保存' : ''}</span><button class="btn small ${draft ? '' : 'hidden'}" data-correction-action="retry">重试保存</button></div>
+                <div class="correction-footer"><span class="correction-save-status smallmuted" role="status">${draft ? '有未保存的订正' : record ? '已保存' : ''}</span>
+                    <span class="smallmuted" data-reward-status>${esc(PaperdeskWheatbay.correctionReward(metadata))}</span>
+                    <button class="btn small ${draft ? '' : 'hidden'}" data-correction-action="retry">重试保存</button></div>
             </div>`;
         }
 
@@ -35,6 +37,10 @@ window.PaperdeskCorrectionEditor = {
             if (accepted) {
                 session.dirty = false;
                 forgetRecoveryDraft(session.metadata.id);
+                if (session.completed) {
+                    session.root.querySelector('[data-reward-status]').textContent =
+                        PaperdeskWheatbay.correctionReward(session.metadata, true);
+                }
                 onSaved?.();
             }
             return accepted;

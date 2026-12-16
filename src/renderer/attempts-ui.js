@@ -4,6 +4,29 @@ window.PaperdeskAttemptsUI = {
         fmtTime, mins, openModal, setModalCleanup, toast, readFormDraft, persistFormDraft, forgetRecoveryDraft, correctionEditors, native, tagStrip, mistakeStrip}) {
         const grading = PaperdeskGrading;
         const corrections = PaperdeskCorrections;
+        function islandReceipt(attempt, detailed = false) {
+            if (!attempt.training?.islandId) {
+                return '';
+            }
+            const receipt = PaperdeskWheatbay.receipt(attempt.id);
+            if (!receipt) {
+                return '';
+            }
+            let qualification = '';
+            if (detailed) {
+                const result = IslandStudy.reviewAccess(getState(), attempt, receipt);
+                const terms = [result.label, ...(result.unmet || [])];
+                if (result.scores) {
+                    terms.splice(1, 0, '折合 ' + result.total + '/100');
+                }
+                qualification = '<span class="smallmuted">' + esc(terms.join(' · ')) + '</span>';
+            }
+            if (receipt.missing) {
+                return `<button class="btn small" data-page="wheatbay">第 ${receipt.missing} 道原题未作答 · 返回麦穗湾 ›</button>` + qualification;
+            }
+            const status = receipt.newItem ? '已入库' : '已拥有';
+            return qualification + `<button class="btn small on" data-page="wheatbay" data-reward="${esc(receipt.date)}">${esc(receipt.name)}${status} · 查看物品 ›</button>`;
+        }
         const outcomeIcons = {correct: 'check', partial: 'partial', incorrect: 'close', pending: 'clock'};
         const positions = new Map();
         const modes = new Map();
@@ -59,6 +82,11 @@ window.PaperdeskAttemptsUI = {
 
         function correctionProgress(attempt) {
             const {done, total} = correctionSummary(attempt, completedIds(getState()));
+            if (correctionFilter === 'all') {
+                const completed = completedIds(getState());
+                const count = attempt.questions.filter(part => completed.has(corrections.identity(attempt.id, part.id))).length;
+                return `已订正 ${count}/${attempt.questions.length}`;
+            }
             return `错题订正 ${done}/${total}`;
         }
 
@@ -80,12 +108,24 @@ window.PaperdeskAttemptsUI = {
             }
         }
 
+        function showCorrection(attempt, index) {
+            if (!PaperdeskWheatbay.enabled()) {
+                return;
+            }
+            const mistakes = mistakeIndices(attempt);
+            const fullScore = index !== undefined && !mistakes.includes(index);
+            correctionFilter = fullScore || !mistakes.length ? 'all' : 'mistakes';
+        }
         function prepare(id, questionIndex, mode = 'grading') {
             modes.set(id, mode);
             if (mode === 'correction' && questionIndex === undefined && historyStatus === 'pending') {
                 const state = getState();
                 const attempt = state.attempts.find(item => item.id === id);
                 questionIndex = correctionSummary(attempt, completedIds(state)).index;
+            }
+            if (mode === 'correction') {
+                const attempt = getState().attempts.find(item => item.id === id);
+                showCorrection(attempt, questionIndex);
             }
             if (questionIndex !== undefined) {
                 positions.set(id, questionIndex);
@@ -264,7 +304,7 @@ window.PaperdeskAttemptsUI = {
                 const progress = status ? `<span>${statuses[status]} · ${done}/${total} 题</span>` : '';
                 return `<div class="paperrow history-row"><div class="papericon">${ic(attempt.practice ? 'book' : 'paper')}</div>
                     <div class="papertext"><strong>${esc(attempt.title)}</strong><p>${esc(attempt.date)} · ${result.count} 题 · ${fmtTime(attempt.elapsed)}</p>
-                        <div class="paper-card-state">${progress}${PaperdeskAI.badge(attempt, esc)}</div></div>
+                        <div class="paper-card-state">${islandReceipt(attempt)}${progress}${PaperdeskAI.badge(attempt, esc)}</div></div>
                     <div class="paper-card-progress paper-progress ${result.complete ? 'graded' : 'submitted'}"><span>${label}</span>${score}</div>
                     <div class="actions">${btn('查看与批改', 'history', 'viewHistory:' + attempt.id, 'small')}${btn('订正', 'edit', 'correctAttempt:' + attempt.id, 'small')}${btn('导出', 'download', 'exportAttempt:' + attempt.id, 'small')}</div></div>`;
             }).join('');
@@ -375,6 +415,8 @@ window.PaperdeskAttemptsUI = {
             const actions = btn('返回记录', 'arrowleft', 'backHistory') + btn('导入批改', 'upload', 'importReport:' + attempt.id)
                 + (native && !attempt.practice ? btn('导入题解包', 'book', 'importSolution:' + attempt.id) : '')
                 + btn('导出作答', 'download', 'exportAttempt:' + attempt.id);
+            const returnToFarm = isCorrection && PaperdeskWheatbay.enabled()
+                ? '<button class="btn small" data-page="wheatbay">回麦穗湾</button>' : '';
             const retry = attempt.training?.kind === 'calc' ? btn('再来一轮', 'play', 'trainingStart:calc', 'small') : '';
             const chips = indices.map(number => {
                 const question = attempt.questions[number];
@@ -398,9 +440,10 @@ window.PaperdeskAttemptsUI = {
             } else if (isCorrection) {
                 body = '<div class="empty">当前没有错题或半对题，可切换为全部题目</div>';
             }
-            return header('作答复盘', PaperdeskTrainingUI.summary(attempt, result, fmtTime, esc), retry + actions) + `<section class="attempt-review">${recoveryHTML()}${PaperdeskAI.badge(attempt, esc, true)}
+            return header('作答复盘', PaperdeskTrainingUI.summary(attempt, result, fmtTime, esc), returnToFarm + retry + actions) + `<section class="attempt-review">${recoveryHTML()}${PaperdeskAI.badge(attempt, esc, true)}
                 <div class="review-summary">${modeControls}<strong id="reviewTotal">${gradeText(attempt)}</strong><span id="reviewProgress">${result.gradedCount}/${result.count} 题已批</span>${correctionControls}
                     <div class="review-outcome-counts" aria-label="判定统计">${['correct', 'partial', 'incorrect'].map(value => `<span class="review-outcome-count ${value}" data-review-count="${value}" aria-label="${grading.outcomeLabels[value]} ${result.outcomes[value]} 题" title="${grading.outcomeLabels[value]}">${ic(outcomeIcons[value])}${result.outcomes[value]}</span>`).join('')}</div>
+                    ${islandReceipt(attempt, true)}
                     <span class="smallmuted">${esc(attempt.date)} · ${fmtTime(attempt.elapsed)}</span>
                     ${result.legacy && !result.legacyOnly ? `<span class="smallmuted">原录入总分 ${result.legacy.score}/${result.legacy.total}</span>` : ''}
                     ${!attempt.practice ? '<button class="btn small on" data-diagnosis>考后诊断</button>' : ''}
@@ -508,6 +551,9 @@ window.PaperdeskAttemptsUI = {
             root.addEventListener('click', event => {
                 const mode = event.target.closest('[data-review-mode]')?.dataset.reviewMode;
                 if (mode && modes.get(attempt.id) !== mode && saveCurrent()) {
+                    if (mode === 'correction') {
+                        showCorrection(attempt, position(attempt));
+                    }
                     modes.set(attempt.id, mode);
                     render();
                 }

@@ -25,6 +25,7 @@
     }
     function outcomes(state, attempt, library) {
         const groups = new Map();
+        const islandExam = Boolean(attempt.training?.islandId);
         for (const [index, part] of attempt.questions.entries()) {
             const source = corrections.source(state, attempt, part);
             const original =
@@ -33,12 +34,14 @@
                     (question) =>
                         question.paperOrigins?.length && corrections.matchesQuestion(source, question),
                 );
-            if (!part.score || original?.deletedAt) {
+            if (!part.score || (original?.deletedAt && !islandExam)) {
                 continue;
             }
-            const key = original?.id || JSON.stringify([source.paperKey, source.sourceQuestionId]);
+            // 岛屿试卷直接抽自题库。原题移入回收站也不改变结算和订正去重所用的编号。
+            const origin = original?.id || JSON.stringify([source.paperKey, source.sourceQuestionId]);
+            const key = islandExam ? source.sourceQuestionId : origin;
             if (!groups.has(key)) {
-                groups.set(key, {key, original, score: 0, total: 0, complete: true, help: false, missed: []});
+                groups.set(key, {key, original, score: 0, total: 0, complete: true, help: false, answered: []});
             }
             const row = groups.get(key);
             const score = attempt.questionGrades?.[part.id]?.score;
@@ -49,9 +52,7 @@
                 row.complete = false;
             } else if (written) {
                 row.score += score;
-                if (score < part.score) {
-                    row.missed.push(part.id);
-                }
+                row.answered.push(part.id);
             }
         }
         return groups;
@@ -87,24 +88,97 @@
         }
         return !attempt.practice && attempt.minutes > 0 && attempt.start >= last.at + 30 * 86400000;
     }
+    function needsCorrection(state, game, attempt, questionId) {
+        const note = corrections.get(state, attempt.id, questionId);
+        if (note?.completed && note.content.trim()) {
+            return false;
+        }
+        return !game.previousNotes?.includes(note?.id);
+    }
+    function correctionTarget(state, game) {
+        const library = new Map(state.questions.map(question => [question.id, question]));
+        let fullScore;
+        for (const attempt of state.attempts.slice().reverse()) {
+            if (attempt.stage !== 'done' || attempt.training?.kind === 'calc') {
+                continue;
+            }
+            const groups = outcomes(state, attempt, library);
+            for (const row of groups.values()) {
+                if (!payable(game, row.key, attempt)) {
+                    continue;
+                }
+                const remaining = row.answered.filter(id => needsCorrection(state, game, attempt, id));
+                const missed = attempt.questions.findIndex(part =>
+                    remaining.includes(part.id) && attempt.questionGrades[part.id].score < part.score);
+                if (missed >= 0) {
+                    return {id: attempt.id, index: missed};
+                }
+                if (remaining.length && !fullScore) {
+                    fullScore = {id: attempt.id, index: attempt.questions.findIndex(part => part.id === remaining[0])};
+                }
+            }
+        }
+        return fullScore;
+    }
     function earnCoins(game, row, attempt, state) {
-        if (!row.missed.length || !payable(game, row.key, attempt)) {
+        if (!row.answered.length || !payable(game, row.key, attempt)) {
             return;
         }
-        for (const questionId of row.missed) {
+        for (const questionId of row.answered) {
             const note = corrections.get(state, attempt.id, questionId);
             if (
                 note?.completed &&
                 note.content.trim() &&
                 !game.previousNotes.includes(note.id) &&
+                !game.ledger.some(entry => entry.attemptId === attempt.id && entry.questionId === questionId) &&
                 Date.parse(note.updatedAt) >= Math.max(game.since, attempt.start)
             ) {
                 game.corrected = game.corrected.filter((entry) => entry.key !== row.key);
-                game.corrected.push({key: row.key, at: Date.parse(note.updatedAt)});
+                const credit = {key: row.key, at: Date.parse(note.updatedAt), attemptId: attempt.id, questionId};
+                game.corrected.push(credit);
+                game.ledger.push({...credit, amount: farm.correctionPay});
                 game.coins += farm.correctionPay;
                 return;
             }
         }
+    }
+    function correctionReward(game, state, metadata, settleNow) {
+        const attempt = state.attempts.find(entry => entry.id === metadata.attemptId);
+        if (!attempt || attempt.stage !== 'done' || attempt.training?.kind === 'calc') {
+            return '';
+        }
+        const note = corrections.get(state, attempt.id, metadata.questionId);
+        const paid = game.ledger.some(entry => {
+            if (entry.attemptId) {
+                return entry.attemptId === attempt.id && entry.questionId === metadata.questionId;
+            }
+            return entry.key === metadata.libraryQuestionId && entry.at === Date.parse(note?.updatedAt);
+        });
+        const receipt = '已到账 +' + farm.correctionPay + ' 金币';
+        if (paid) {
+            return receipt;
+        }
+        const library = new Map(state.questions.map(question => [question.id, question]));
+        const groups = outcomes(state, attempt, library);
+        const row = [...groups.values()].find(group => group.answered.includes(metadata.questionId));
+        if (!row) {
+            return '作答并评分后可赚订正金币';
+        }
+        prepareCorrections(game, state);
+        if (game.previousNotes.includes(metadata.id)) {
+            return '启用前的订正不重复计酬';
+        }
+        if (!payable(game, row.key, attempt)) {
+            return '本题已计酬，满 30 天后新限时卷可再计';
+        }
+        if (settleNow && note?.completed && note.content.trim()) {
+            const before = game.coins;
+            earnCoins(game, {...row, answered: [metadata.questionId]}, attempt, state);
+            if (game.coins > before) {
+                return receipt;
+            }
+        }
+        return '写下订正并标为完成 +' + farm.correctionPay + ' 金币';
     }
     function startArchive(game, item, quote, now) {
         const blocked = farm.archiveBlock(game, item, now);
@@ -119,62 +193,134 @@
         const {ids, minutes} = game.challenge;
         game.challenge = {ids, minutes, id: crypto.randomUUID(), archive: item};
         game.coins -= farm.archiveFee;
+        game.ledger.push({at: now, amount: -farm.archiveFee, label: '补开挑战 · ' + item.name});
         game.lastResult = null;
     }
-    function grant(game, attempt, now) {
-        const {challenge} = game;
+    function matchesChallenge(game, attempt) {
+        const challenge = game.challenge;
+        return challenge && attempt.stage === 'done' && attempt.start >= game.since &&
+            attempt.training?.islandId === challenge.id && attempt.training.kind === 'rush' &&
+            !attempt.practice && attempt.minutes > 0 && attempt.minutes <= challenge.minutes &&
+            !game.used.includes(attempt.id);
+    }
+
+    // 草稿、作答模式和标记都不能替代正式文本或附件。综合题按原题统计。
+    function submission(attempt, ids) {
+        const answered = new Set();
+        for (const [index, part] of attempt.questions.entries()) {
+            if (attempt.answers[index]?.trim() || attempt.attachments?.[index]?.length) {
+                answered.add(part.sourceQuestionId || part.id);
+            }
+        }
+        const originals = ids || [...new Set(attempt.questions.map(part => part.sourceQuestionId || part.id))];
+        return originals.flatMap((id, index) => answered.has(id) ? [] : [index + 1]);
+    }
+    function awardItem(game, attempt, offer = game.offer) {
+        if (!matchesChallenge(game, attempt) || game.receipts?.[attempt.id]) {
+            return;
+        }
+        const {ids, archive, reward, promotion, destination} = game.challenge;
+        const item = archive || reward || offer;
+        if (!item?.name || (!archive && !reward && item.date !== localDay(attempt.start))) {
+            return;
+        }
+        const missing = submission(attempt, ids);
+        const {date, name} = item;
+        const newItem = !missing.length && !game.collection.some(entry => entry.date === date);
+        if (newItem) {
+            game.collection.push({...item});
+        }
+        // 每次开考独立留存资格条件。下一场可以先开，上一场仍能按原条件结算。
+        game.receipts ??= {};
+        game.receipts[attempt.id] = {
+            date, name, newItem, missing: missing[0], challengeId: game.challenge.id,
+            ids, promotion, destination, archive: Boolean(archive), awaiting: true,
+        };
+    }
+    function grantAccess(game, attempt, challenge, now) {
         game.used.push(attempt.id);
         for (const id of challenge.ids) {
             game.completed['q:' + id] = now;
         }
-        if (challenge.promotion) {
+        if (challenge.promotion && challenge.promotion === farm.promotionDue(game)) {
             game.level = challenge.promotion;
             game.lastResult.promoted = challenge.promotion;
         }
         if (challenge.destination === game.islands.length) {
             game.qualified = challenge.destination;
         }
+        // 多场分先后出来时，每张达标卷都保留一轮，不让后一张覆盖前一张。
+        game.rounds = (game.rounds ?? Number(game.pass)) + 1;
         game.pass = true;
-        const reward = challenge.archive || {...game.offer, date: localDay(now)};
-        if (!game.collection.some(item => item.date === reward.date)) {
-            game.lastResult.newItem = true;
-            game.collection.push({...reward});
-        }
-        game.challenge = null;
     }
-    // 两道原题等权，小问先按原始分值合并。限时卷不改原卷成绩。
-    function evaluate(game, attempt, groups, now) {
-        const challenge = game.challenge;
-        if (
-            !challenge ||
-            attempt.training?.islandId !== challenge.id ||
-            attempt.training.kind !== 'rush' ||
-            attempt.practice ||
-            !(attempt.minutes > 0 && attempt.minutes <= challenge.minutes) ||
-            (challenge.promotion && challenge.promotion !== farm.promotionDue(game)) ||
-            game.used.includes(attempt.id)
-        ) {
-            return;
+    // 两道原题等权，小问先按原始分值合并。复盘和农场使用同一套达标判断。
+    function accessResult(challenge, groups) {
+        const rows = challenge.ids.map(id => groups.get(id));
+        if (rows.some(row => !row?.complete)) {
+            return {pending: true, label: '经营资格待评分'};
         }
-        const rows = challenge.ids.map((id) => groups.get(id));
-        if (rows.some((row) => !row?.complete)) {
-            game.lastResult = {id: attempt.id, pending: true, archiveName: challenge.archive?.name};
-            return;
-        }
-        const scores = rows.map((row) => (row.help ? 0 : (row.score / row.total) * 50));
+        const scores = rows.map(row => row.help ? 0 : (row.score / row.total) * 50);
         const total = scores[0] + scores[1];
-        const passed = challenge.promotion
-            ? total >= farm.promotionScore.total && scores.every((score) => score >= farm.promotionScore.each)
-            : total >= 60 && scores[1] >= 30;
-        game.lastResult = {id: attempt.id, passed, scores};
-        if (challenge.archive) {
-            game.lastResult.archiveName = challenge.archive.name;
+        const rule = challenge.promotion ? farm.promotionScore : {total: 60, each: 30};
+        const unmet = [];
+        // 临界分数向下显示，避免 29.975 被显示成已达标的 30。
+        const show = value => Math.floor(value * 100) / 100;
+        if (total < rule.total) {
+            unmet.push('总分 ' + show(total) + '，需 ' + rule.total + ' 分');
         }
-        if (passed) {
-            grant(game, attempt, now);
-        } else if (challenge.archive) {
-            // 一次费用只对应本场。再次补考必须重新确认，普通挑战不会发往期奖励。
+        if (challenge.promotion && scores[0] < rule.each) {
+            unmet.push('第 1 题 ' + show(scores[0]) + '/50，需 ' + rule.each + ' 分');
+        }
+        if (scores[1] < rule.each) {
+            unmet.push('主问题 ' + show(scores[1]) + '/50，需 ' + rule.each + ' 分');
+        }
+        let target = '经营';
+        if (challenge.promotion) {
+            target = 'Lv.' + challenge.promotion + ' 晋级';
+        } else if (challenge.destination) {
+            target = farm.names[challenge.destination] + '开岛';
+        }
+        const passed = unmet.length === 0;
+        const label = target + (passed ? '达标' : '未达标');
+        return {passed, scores, label, unmet, total: show(total)};
+    }
+    function reviewAccess(state, attempt, receipt) {
+        if (receipt.finalAccess) {
+            return receipt.finalAccess;
+        }
+        const groups = outcomes(state, attempt, new Map());
+        return accessResult(receipt, groups);
+    }
+    function evaluate(game, attempt, groups, now) {
+        const current = matchesChallenge(game, attempt);
+        if (!current && !game.receipts?.[attempt.id]?.awaiting) {
+            return;
+        }
+        if (current) {
+            awardItem(game, attempt);
+        }
+        const receipt = game.receipts?.[attempt.id];
+        const challenge = current ? game.challenge : receipt;
+        const result = accessResult(challenge, groups);
+        if (receipt) {
+            receipt.awaiting = Boolean(result.pending);
+            if (!result.pending && (result.passed || challenge.archive || !current)) {
+                receipt.finalAccess = result;
+            }
+        }
+        if (current || result.passed || game.lastResult?.id === attempt.id) {
+            game.lastResult = {
+                id: attempt.id, date: localDay(attempt.start), receipt, newItem: receipt?.newItem,
+                archiveName: challenge.archive ? receipt?.name : undefined,
+                ...result,
+            };
+        }
+        if (result.passed) {
+            grantAccess(game, attempt, challenge, now);
+        } else if (challenge.archive && !result.pending) {
             game.used.push(attempt.id);
+        }
+        if (current && (result.passed || challenge.archive)) {
             game.challenge = null;
         }
     }
@@ -300,16 +446,29 @@
         ];
         return {kind, date, name: color + names[kind], color};
     }
-    function refresh(game, state, now) {
+    function prepareCorrections(game, state) {
         game.previousNotes ??= (state.corrections || [])
             .filter((note) => note.completed && note.content.trim() && Date.parse(note.updatedAt) < game.since)
             .map((note) => note.id);
+    }
+    function refresh(game, state, now) {
+        prepareCorrections(game, state);
         const date = localDay(now);
+        settle(game, state, now);
         if (game.offer?.date !== date) {
             game.offer = newOffer(game, date);
         }
-        settle(game, state, now);
-        if (game.pass || farm.playing(game, now) || game.challenge?.archive) {
+        if (game.challenge?.archive) {
+            // 付费卷和存档分开恢复时，以交卷回执为准，避免遗失的场次永久挡住开考。
+            const {archive, id} = game.challenge;
+            const submitted = Object.values(game.receipts || {}).some(entry => entry.challengeId === id);
+            if (!submitted && !state.attempts.some(attempt => attempt.training?.islandId === id)) {
+                game.coins += farm.archiveFee;
+                game.ledger.push({at: now, amount: farm.archiveFee, label: '场次缺失退款 · ' + archive.name});
+            }
+            game.challenge = null;
+        }
+        if (farm.playing(game, now)) {
             return;
         }
         if (
@@ -319,18 +478,24 @@
             )
         ) {
             game.challenge = null;
-            game.lastResult = null;
         }
         if (!game.challenge) {
             game.challenge = choose(game, state, date);
-        } else if (farm.promotionDue(game) && !game.challenge.promotion && !game.lastResult?.pending) {
+        } else if (!game.lastResult?.pending && !game.challenge.promotion) {
             // 普通考试可能在已有候选卷时触及关口。已交卷待评分的场次先结算。
+            const opening = !game.challenge.destination && game.qualified === null &&
+                game.level >= farm.islandLevels[game.islands.length];
+            if (!opening && !farm.promotionDue(game)) {
+                return;
+            }
             const next = choose(game, state, date);
-            if (next?.promotion) {
+            if (next?.promotion || (next?.destination && !farm.promotionDue(game))) {
                 game.challenge = next;
-                game.lastResult = null;
             }
         }
     }
-    return {refresh, experience, choose, payable, startArchive};
+    return {
+        refresh, experience, choose, payable, startArchive, awardItem, matchesChallenge,
+        submission, reviewAccess, correctionReward, correctionTarget,
+    };
 });

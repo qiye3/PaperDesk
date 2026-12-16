@@ -27,7 +27,7 @@
         if (!Number.isSafeInteger(game.coins) || game.coins < archiveFee) {
             return '金币不足';
         }
-        if (game.lastResult?.pending || game.challenge?.archive) {
+        if (game.challenge?.archive) {
             return '上一场等待评分';
         }
         if (game.pass || playing(game, now)) {
@@ -171,6 +171,8 @@
     // 旧岛的 8 × 6 区域居中平移，已购的三档土地各换一块同价地，保留作物时间和原址记录。
     function migrate(game) {
         migratePlots(game);
+        // 旧档只记录每题最近一次计酬，无法根据余额反推消费明细。
+        game.ledger ??= game.corrected.map(entry => ({...entry, amount: correctionPay}));
         if (game.light) {
             const lamp = game.collection.find(entry => entry.date === game.light.date);
             if (lamp) {
@@ -209,6 +211,7 @@
             xp: 0,
             level: 1,
             coins: 0,
+            ledger: [],
             paid: [],
             corrected: [],
             qualified: null,
@@ -492,10 +495,51 @@
         game.coins -= price;
         game.tileStock[type] = (game.tileStock[type] || 0) + 1;
     }
+    function spendLabel(game, request) {
+        const {action, index, type, reward} = request;
+        const name = game.collection.find(item => item.date === reward)?.name;
+        switch (action) {
+            case 'copy':
+                return '添购 · ' + name;
+            case 'buy':
+                return '开岛 · ' + names[index];
+            case 'unlock':
+                return '扩地 · ' + parcels[index].label;
+            case 'terrain':
+                return '试铺结算 · 补买地形块';
+            case 'buyTile':
+                return '地形块 · ' + items.terrain[type][0];
+            case 'restore':
+            case 'move': {
+                const cell = current(game).cells[index];
+                const model = game.collection.find(item => item.date === cell.reward);
+                return '搬迁 · ' + (model?.name || items.objects[cell.type][0]);
+            }
+            case 'place':
+                if (items.crops[type]) {
+                    return '播种 · ' + (name || items.crops[type][0]);
+                }
+                return '建造 · ' + items.objects[type][0];
+        }
+    }
     function act(game, request, now) {
+        const before = game.coins;
+        const error = applyAction(game, request, now);
+        if (!error && game.coins < before) {
+            game.ledger.push({
+                at: now,
+                amount: game.coins - before,
+                label: spendLabel(game, request),
+                island: game.current,
+            });
+        }
+        return error;
+    }
+    function applyAction(game, request, now) {
         const {action, index} = request;
         if (action === 'enter' && game.pass && !playing(game, now)) {
-            game.pass = false;
+            game.rounds = (game.rounds ?? 1) - 1;
+            game.pass = game.rounds > 0;
             game.until = now + 300000;
             game.lastResult = null;
             return;

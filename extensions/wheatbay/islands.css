@@ -1215,6 +1215,44 @@ body:has(#panel[hidden]) #tools button:last-child {
     padding: 5px 11px;
     font-size: 13px;
 }
+.accessScore {
+    margin: 12px 0;
+    padding: 11px 14px;
+    border-radius: 12px;
+    background: #f4f1e5;
+}
+.accessScore .row {
+    padding: 0;
+    border: 0;
+    justify-content: space-between;
+}
+.accessScore p {
+    margin: 4px 0 0;
+    font-size: 13px;
+}
+.walletRow {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 14px;
+}
+.walletRow span {
+    overflow-wrap: anywhere;
+}
+.walletRow small {
+    display: block;
+    color: #637164;
+}
+.walletRow strong {
+    color: #985227;
+    font-variant-numeric: tabular-nums;
+}
+.walletRow .income {
+    color: var(--green);
+}
 .row.harvest {
     display: grid;
     grid-template-columns: 40px minmax(0, 1fr) auto;
