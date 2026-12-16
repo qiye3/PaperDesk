@@ -231,7 +231,23 @@ const tutorView = PaperdeskTutorUI.create({
 
 correctionEditors = PaperdeskCorrectionEditor.create({
     getState: () => db,
-    mutate: mutateWorkspace,
+    saveCorrection(metadata, content, completed) {
+        if (!native?.saveCorrection || freshWorkspace) {
+            return mutateWorkspace(next => PaperdeskCorrections.save(next, metadata, content, completed),
+                {draftKey: metadata.id, quiet: true});
+        }
+        try {
+            const updatedAt = native.saveCorrection(metadata, content, completed, db.mcpEpoch);
+            PaperdeskCorrections.save(db, metadata, content, completed, updatedAt);
+            if (db.formDrafts) {
+                delete db.formDrafts[metadata.id];
+            }
+            libraryIndex.clear();
+            return true;
+        } catch {
+            return false;
+        }
+    },
     esc, editorHTML, initEditor, readFormDraft, persistFormDraft, forgetRecoveryDraft,
     disposeEditor: id => editors.delete(id),
     onSaved: () => {
@@ -2546,7 +2562,7 @@ function historyPage() {
     return reviewView.pageHTML();
 }
 
-function settingsPage(){return header('设置','',btn('回收站','trash','trash'))+`<div class="contentpage">${recoveryHTML()}<div class="grid2"><div class="panel"><h3>外观与编辑</h3><label class="pilltoggle"><input type="checkbox" id="darkToggle" ${db.settings.dark?'checked':''}> 深色模式</label>${dailyView.settingsHTML()}${btn('自定义公式缩写','edit','editSnippets','small')}</div>${PaperdeskAI.settings(db, opts, ic)}${codeView.settingsHTML()}${PaperdeskWheatbay.settingsHTML()}<div class="panel"><h3>默认考试规则</h3><label class="pilltoggle"><input type="checkbox" id="strictToggle" ${db.settings.strict?'checked':''}> 严格考试（切屏记录、粘贴限制）</label><label class="field"><span>纸笔答案补交时间（分钟）</span><input type="number" min="1" max="30" id="uploadMinutes" value="${db.settings.uploadMinutes}"></label></div><div class="panel"><h3>本地数据</h3><p>${native?`数据目录：<span class="path">${esc(native.workspace())}</span>`:"浏览器预览使用本地存储。"}</p><div class="actions">${native?btn('完整 ZIP 备份','download','backupZIP','primary'):''}${btn('导出 JSON 备份','download','backup')}${btn('恢复备份','upload','restore')}${native?btn('打开数据目录','folder','reveal'):''}</div></div><div class="panel"><h3>关于 Paperdesk</h3><p>个人笔试与题库 · v4.16.1</p>${btn('重置为示例数据','history','resetDemo','danger small')}</div></div></div>`}
+function settingsPage(){return header('设置','',btn('回收站','trash','trash'))+`<div class="contentpage">${recoveryHTML()}<div class="grid2"><div class="panel"><h3>外观与编辑</h3><label class="pilltoggle"><input type="checkbox" id="darkToggle" ${db.settings.dark?'checked':''}> 深色模式</label>${dailyView.settingsHTML()}${btn('自定义公式缩写','edit','editSnippets','small')}</div>${PaperdeskAI.settings(db, opts, ic)}${codeView.settingsHTML()}${PaperdeskWheatbay.settingsHTML()}<div class="panel"><h3>默认考试规则</h3><label class="pilltoggle"><input type="checkbox" id="strictToggle" ${db.settings.strict?'checked':''}> 严格考试（切屏记录、粘贴限制）</label><label class="field"><span>纸笔答案补交时间（分钟）</span><input type="number" min="1" max="30" id="uploadMinutes" value="${db.settings.uploadMinutes}"></label></div><div class="panel"><h3>本地数据</h3><p>${native?`数据目录：<span class="path">${esc(native.workspace())}</span>`:"浏览器预览使用本地存储。"}</p><div class="actions">${native?btn('完整 ZIP 备份','download','backupZIP','primary'):''}${btn('导出 JSON 备份','download','backup')}${btn('恢复备份','upload','restore')}${native?btn('打开数据目录','folder','reveal'):''}</div></div><div class="panel"><h3>关于 Paperdesk</h3><p>个人笔试与题库 · v4.16.2</p>${btn('重置为示例数据','history','resetDemo','danger small')}</div></div></div>`}
 function render() {
     PaperdeskWheatbay.prepare();
     tutorView.detach();
@@ -3044,12 +3060,15 @@ function codeAnswerChanged(index, change, answerChanged) {
     if (!exam || exam.stage !== 'exam' || transitionBusy || PaperdeskTiming.isPaused(exam)) {
         return;
     }
+    const wasAnswered = isAnswered(index);
     change(exam.codeAnswers[index]);
     if (answerChanged) {
         exam.answers[index] = PaperdeskCoding.markdown(exam.codeAnswers[index]);
     }
     const accepted = save();
-    updateNav();
+    if (wasAnswered !== isAnswered(index)) {
+        updateNav();
+    }
     saveStatus(accepted ? transport?.status || 'saved' : 'error');
 }
 

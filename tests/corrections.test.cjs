@@ -119,3 +119,23 @@ test('订正图片随 SQLite 重启、备份和导出保留，题库导入可解
         fs.rmSync(directory, {recursive: true, force: true});
     }
 });
+
+test('单条订正原子消费草稿，拒绝过期、考试中和写入失败的更新', () => {
+    const state = fixture();
+    const attempt = state.attempts[0];
+    const metadata = corrections.source(state, attempt, attempt.questions[0]);
+    state.formDrafts = {[metadata.id]: {}, other: {}};
+    const store = {load: () => state, save(next, previous) {
+        assert.equal(next.attempts, previous.attempts);
+        assert.deepEqual(next.formDrafts, {other: {}});
+    }};
+    const service = require('../src/main/exam.cjs').createExamService(store);
+    const save = epoch => service.commitCorrection(metadata, '新内容', true, epoch);
+    assert.throws(() => save(1), /工作区已变化/);
+    save(0);
+    store.save = () => { throw Error('写入失败'); };
+    assert.throws(() => service.commitCorrection(metadata, '未写入', false, 0), /写入失败/);
+    assert.equal(service.get().corrections[0].content, '新内容');
+    service.get().active = {stage: 'exam'};
+    assert.throws(() => save(0), /工作区已变化/);
+});

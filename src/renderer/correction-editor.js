@@ -1,7 +1,6 @@
 /* 复盘和题库共用订正编辑器；输入只更新当前编辑器，延迟提交并保留失败恢复稿。 */
 window.PaperdeskCorrectionEditor = {
-    create({getState, mutate, esc, editorHTML, initEditor, disposeEditor, readFormDraft, persistFormDraft, forgetRecoveryDraft, onSaved}) {
-        const corrections = PaperdeskCorrections;
+    create({getState, saveCorrection, esc, editorHTML, initEditor, disposeEditor, readFormDraft, persistFormDraft, forgetRecoveryDraft, onSaved}) {
         const sources = new Map();
         const sessions = new Map();
         let serial = 0;
@@ -30,9 +29,7 @@ window.PaperdeskCorrectionEditor = {
                 editors: {correctionEditor: {value: session.content, mode: session.editor.mode}},
             };
             persistFormDraft(session.metadata.id, draft);
-            const accepted = mutate(next => {
-                corrections.save(next, session.metadata, session.content, session.completed);
-            }, {draftKey: session.metadata.id, quiet: true});
+            const accepted = saveCorrection(session.metadata, session.content, session.completed);
             session.root.querySelector('.correction-save-status').textContent = accepted ? '已保存' : '保存失败，订正已保留，可重试';
             session.root.querySelector('[data-correction-action="retry"]').classList.toggle('hidden', accepted);
             if (accepted) {

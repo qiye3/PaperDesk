@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('paperdesk',Object.freeze({load:()=>sync('pd:loa
  startExam: (active, settings, daily, epoch) => sync('pd:start-exam', active, settings, daily, epoch),
  preview: () => sync('pd:preview'),
  resolveField: token => sync('pd:resolve-field', token),
+ saveCorrection: (metadata, content, completed, epoch) => sync('pd:correction', metadata, content, completed, epoch),
  savePreferences: (settings, epoch, daily, variants) => sync('pd:preferences', settings, epoch, daily, variants),
  saveFormDraft: (key, draft) => sync('pd:save-form-draft', key, draft),
  deleteFormDraft: key => sync('pd:delete-form-draft', key),

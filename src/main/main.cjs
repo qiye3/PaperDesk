@@ -241,6 +241,7 @@ if(lock)app.whenReady().then(async()=>{
   variantJob?.abort();
   return true;
  });
+ sync('pd:correction', service.commitCorrection);
  sync('pd:preferences', service.commitPreferences);
  sync('pd:load',()=>{service.tick();return service.get()});sync('pd:save', (state, draftKey, folderChange) => {
   if (folderChange) {

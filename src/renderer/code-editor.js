@@ -1,5 +1,5 @@
 /* CodeMirror 按需加载；代码区保持独立的撤销栈和缩进规则。 */
-import {EditorState} from '@codemirror/state';
+import {EditorState, StateEffect} from '@codemirror/state';
 import {EditorView, Decoration, ViewPlugin, keymap, lineNumbers, drawSelection, highlightActiveLine, highlightActiveLineGutter} from '@codemirror/view';
 import {defaultKeymap, history, historyKeymap, indentWithTab, undo, redo} from '@codemirror/commands';
 import {bracketMatching, indentOnInput, indentUnit, syntaxHighlighting, HighlightStyle} from '@codemirror/language';
@@ -44,6 +44,7 @@ function pythonDecorations(view) {
         Decoration.mark({class: 'python-' + role}).range(from, to)));
 }
 
+const refreshColors = StateEffect.define();
 const pythonColors = ViewPlugin.fromClass(class {
     constructor(view) {
         this.decorations = pythonDecorations(view);
@@ -51,8 +52,23 @@ const pythonColors = ViewPlugin.fromClass(class {
 
     update(change) {
         if (change.docChanged) {
-            this.decorations = pythonDecorations(change.view);
+            // 连续输入时沿用现有颜色，停笔后再运行整篇 Prism 分析。
+            this.decorations = this.decorations.map(change.changes);
+            clearTimeout(this.timer);
+            const view = change.view;
+            this.timer = setTimeout(() => view.dispatch({effects: refreshColors.of(pythonDecorations(view))}), 160);
         }
+        for (const transaction of change.transactions) {
+            for (const effect of transaction.effects) {
+                if (effect.is(refreshColors)) {
+                    this.decorations = effect.value;
+                }
+            }
+        }
+    }
+
+    destroy() {
+        clearTimeout(this.timer);
     }
 }, {decorations: plugin => plugin.decorations});
 

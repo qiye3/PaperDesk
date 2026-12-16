@@ -8,6 +8,7 @@ window.PaperdeskAttemptsUI = {
         const positions = new Map();
         const modes = new Map();
         let historyKind = '';
+        let historyStatus = 'all';
         let correctionFilter = 'mistakes';
         let activeForm = null;
         let draftTimer;
@@ -45,10 +46,20 @@ window.PaperdeskAttemptsUI = {
             return record?.content ? '订正中' : '未订正';
         }
 
+        function completedIds(state) {
+            return new Set((state.corrections || []).filter(record => record.completed).map(record => record.id));
+        }
+
+        function correctionSummary(attempt, completed) {
+            const mistakes = mistakeIndices(attempt);
+            const remaining = mistakes.filter(index => !completed.has(corrections.identity(attempt.id, attempt.questions[index].id)));
+            const status = remaining.length ? 'pending' : mistakes.length ? 'done' : '';
+            return {attempt, status, index: remaining[0], done: mistakes.length - remaining.length, total: mistakes.length};
+        }
+
         function correctionProgress(attempt) {
-            const indices = mistakeIndices(attempt);
-            const done = indices.filter(index => corrections.get(getState(), attempt.id, attempt.questions[index].id)?.completed).length;
-            return `错题订正 ${done}/${indices.length}`;
+            const {done, total} = correctionSummary(attempt, completedIds(getState()));
+            return `错题订正 ${done}/${total}`;
         }
 
         function refreshCorrections() {
@@ -71,6 +82,11 @@ window.PaperdeskAttemptsUI = {
 
         function prepare(id, questionIndex, mode = 'grading') {
             modes.set(id, mode);
+            if (mode === 'correction' && questionIndex === undefined && historyStatus === 'pending') {
+                const state = getState();
+                const attempt = state.attempts.find(item => item.id === id);
+                questionIndex = correctionSummary(attempt, completedIds(state)).index;
+            }
             if (questionIndex !== undefined) {
                 positions.set(id, questionIndex);
             } else if (!positions.has(id)) {
@@ -181,7 +197,7 @@ window.PaperdeskAttemptsUI = {
 
         function pendingReviews() {
             const state = getState();
-            const completedCorrectionIds = new Set((state.corrections || []).filter(record => record.completed).map(record => record.id));
+            const completedCorrectionIds = completedIds(state);
             const queues = {grading: [], correction: []};
             const attempts = state.attempts.filter(attempt => !attempt.practice).sort((left, right) => right.start - left.start);
             for (const attempt of attempts) {
@@ -196,15 +212,9 @@ window.PaperdeskAttemptsUI = {
                         total: result.count,
                     });
                 }
-                const mistakes = mistakeIndices(attempt);
-                const unfinishedIndices = mistakes.filter(index => !completedCorrectionIds.has(corrections.identity(attempt.id, attempt.questions[index].id)));
-                if (unfinishedIndices.length) {
-                    queues.correction.push({
-                        attempt,
-                        index: unfinishedIndices[0],
-                        done: mistakes.length - unfinishedIndices.length,
-                        total: mistakes.length,
-                    });
+                const row = correctionSummary(attempt, completedCorrectionIds);
+                if (row.status === 'pending') {
+                    queues.correction.push(row);
                 }
             }
             return queues;
@@ -232,21 +242,38 @@ window.PaperdeskAttemptsUI = {
             const categories = {'': '全部', practice: '自由练习', calc: '计算速练', rush: '限时抢分', mock: '模拟考试'};
             const filters = Object.entries(categories).map(([kind, label]) =>
                 `<button class="btn small ${historyKind === kind ? 'on' : ''}" data-training-filter="${kind}">${label}</button>`).join('');
-            const attempts = getState().attempts.filter(attempt => {
+            const state = getState();
+            const completed = completedIds(state);
+            const attempts = state.attempts.filter(attempt => {
                 const kind = attempt.training?.kind || (attempt.practice ? 'practice' : 'mock');
                 return !historyKind || kind === historyKind;
-            });
-            const records = attempts.slice().sort((left, right) => right.start - left.start).map(attempt => {
+            }).sort((left, right) => right.start - left.start).map(attempt => correctionSummary(attempt, completed));
+            const counts = {all: attempts.length, pending: 0, done: 0};
+            for (const row of attempts) {
+                if (row.status) {
+                    counts[row.status]++;
+                }
+            }
+            const statuses = {all: '全部状态', pending: '待订正', done: '已订正'};
+            const controls = Object.entries(statuses).map(([key, label]) =>
+                `<button class="btn small ${historyStatus === key ? 'on' : ''}" aria-pressed="${historyStatus === key}" data-history-status="${key}">${label} ${counts[key]}</button>`).join('');
+            const records = attempts.filter(row => historyStatus === 'all' || row.status === historyStatus).map(({attempt, done, total, status}) => {
                 const result = grading.summary(attempt);
-                return `<div class="paperrow"><div class="papericon">${ic(attempt.practice ? 'book' : 'check')}</div>
-                    <div class="papertext"><strong>${esc(attempt.title)}</strong><p>${esc(attempt.date)} · ${attempt.questions.length} 题 · ${fmtTime(attempt.elapsed)}</p>
-                        <span class="smallmuted">${gradeText(attempt)} · ${result.gradedCount}/${result.count} 题已批</span>${PaperdeskAI.badge(attempt, esc)}</div>
-                    ${btn('查看与批改', 'history', 'viewHistory:' + attempt.id, 'small')}${btn('订正', 'edit', 'correctAttempt:' + attempt.id, 'small')}${btn('导出', 'download', 'exportAttempt:' + attempt.id, 'small')}</div>`;
+                const label = result.legacyOnly ? '原总分' : result.complete ? '已评分' : result.gradedCount ? `已批 ${result.gradedCount}/${result.count} · 当前得分` : '待批改';
+                const score = result.complete || result.gradedCount ? `<span class="paper-card-score">${result.score} / ${result.total}</span>` : '';
+                const progress = status ? `<span>${statuses[status]} · ${done}/${total} 题</span>` : '';
+                return `<div class="paperrow history-row"><div class="papericon">${ic(attempt.practice ? 'book' : 'paper')}</div>
+                    <div class="papertext"><strong>${esc(attempt.title)}</strong><p>${esc(attempt.date)} · ${result.count} 题 · ${fmtTime(attempt.elapsed)}</p>
+                        <div class="paper-card-state">${progress}${PaperdeskAI.badge(attempt, esc)}</div></div>
+                    <div class="paper-card-progress paper-progress ${result.complete ? 'graded' : 'submitted'}"><span>${label}</span>${score}</div>
+                    <div class="actions">${btn('查看与批改', 'history', 'viewHistory:' + attempt.id, 'small')}${btn('订正', 'edit', 'correctAttempt:' + attempt.id, 'small')}${btn('导出', 'download', 'exportAttempt:' + attempt.id, 'small')}</div></div>`;
             }).join('');
+            const empty = state.attempts.length ? '没有符合筛选条件的记录' : '还没有作答记录';
             return header('历史记录', '', btn('导出全部数据', 'download', 'backup')) + `<div class="contentpage">${recoveryHTML()}
-                <div class="actions training-filters">${filters}</div>
-                ${records || `<div class="panel empty">${ic('history')}<div>还没有作答记录</div>${btn('前往试卷', 'paper', 'goPapers', 'primary')}</div>`}</div>`;
+                <div class="actions training-filters">${filters}<div class="actions history-status" role="group" aria-label="订正状态">${controls}</div></div>
+                ${records || `<div class="panel empty">${ic('history')}<div>${empty}</div>${state.attempts.length ? '' : btn('前往试卷', 'paper', 'goPapers', 'primary')}</div>`}</div>`;
         }
+
 
         function attachmentsHTML(attempt, index) {
             return (attempt.attachments?.[index] || []).map((file, attachmentIndex) => {
@@ -438,6 +465,12 @@ window.PaperdeskAttemptsUI = {
         }
 
         function bind() {
+            for (const button of document.querySelectorAll('[data-history-status]')) {
+                button.onclick = () => {
+                    historyStatus = button.dataset.historyStatus;
+                    render();
+                };
+            }
             for (const button of document.querySelectorAll('[data-training-filter]')) {
                 button.onclick = () => {
                     historyKind = button.dataset.trainingFilter;

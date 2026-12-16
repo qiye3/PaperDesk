@@ -54,3 +54,19 @@ test('Python 包名、别名和函数调用采用不同颜色，片段间不共�
     assert.match(snippet, /token module">np/);
     assert.match(snippet, /token variable">lib/);
 });
+
+test('订正源码支持成对括号、跨行缩进和括号间换行', () => {
+    function edit(value, start, end, key, backward) {
+        const {from, to, text, anchor, head} = code.codeEdit(value, start, end, key, backward);
+        return [value.slice(0, from) + text + value.slice(to), anchor, head];
+    }
+    assert.deepEqual(edit('f', 1, 1, '('), ['f()', 2, 2]);
+    assert.deepEqual(edit('f()', 2, 2, ')'), ['f()', 3, 3]);
+    assert.deepEqual(edit('f()', 2, 2, 'Backspace'), ['f', 1, 1]);
+    assert.deepEqual(edit('x', 0, 1, '['), ['[x]', 1, 2]);
+    assert.deepEqual(edit('    {}', 5, 5, 'Enter'), ['    {\n        \n    }', 14, 14]);
+    assert.deepEqual(edit('if x:', 5, 5, 'Enter'), ['if x:\n    ', 10, 10]);
+    const indented = edit('a\nb\nc', 0, 4, 'Tab');
+    assert.deepEqual(indented, ['    a\n    b\nc', 4, 12]);
+    assert.deepEqual(edit(...indented, 'Tab', true), ['a\nb\nc', 0, 4]);
+});

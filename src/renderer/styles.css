@@ -97,7 +97,7 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
 .review-question-chip .icon, .review-outcome-count .icon {width: 14px; height: 14px}
 .review-grid {display: grid; grid-template-columns: minmax(0, 1fr) 310px; flex: 1; min-height: 0}
 .review-modes {display: flex; gap: 4px}
-.review-modes .on, .correction-heading .on {color: var(--accent); background: var(--accent-bg); border-color: var(--accent)}
+.training-filters .on, .review-modes .on, .correction-heading .on {color: var(--accent); background: var(--accent-bg); border-color: var(--accent)}
 .review-grid.correcting {grid-template-columns: minmax(0, var(--review-left, 50fr)) 7px minmax(0, var(--review-right, 50fr)); overflow: hidden}
 .review-grid.correcting .review-answer-pane {overflow: auto}
 .review-correction-pane {display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 18px; background: var(--panel)}
@@ -1945,6 +1945,9 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
 .quick-card p { color: var(--sub); margin: 8px 0 14px; }
 .quick-card.mock h3 { line-height: 28px; }
 .quick-card > button { width: 100%; justify-content: center; }
+.history-status { margin-left: auto; flex-wrap: wrap; }
+.history-row .papertext strong { overflow-wrap: anywhere; }
+.history-row .paper-card-score { color: inherit; }
 .training-filters { margin-bottom: 16px; flex-wrap: wrap; }
 .training-options { margin: 18px 0; }
 #trainingOptions .field { min-width: 0; }

@@ -203,8 +203,127 @@
         }
     }
 
+    const pairs = {'(': ')', '[': ']', '{': '}'};
+    const indent = '    ';
+
+    // 两种编辑模式共用相同的文本偏移，避免高亮 span 改变缩进和光标位置。
+    function codeEdit(value, start, end, key, backward = false) {
+        const left = value.slice(0, start);
+        const lineStart = left.lastIndexOf('\n') + 1;
+        const line = left.slice(lineStart);
+        const next = value[end];
+        const replace = (text, anchor = start + text.length, head = anchor) =>
+            ({from: start, to: end, text, anchor, head});
+
+        if (key === 'Tab') {
+            if (start === end && !backward) {
+                return replace(indent);
+            }
+            const limit = end > start && value[end - 1] === '\n' ? end - 1 : end;
+            const newline = value.indexOf('\n', limit);
+            const to = newline < 0 ? value.length : newline;
+            let delta = 0;
+            let first;
+            const lines = value.slice(lineStart, to).split('\n').map((row, index) => {
+                const updated = backward ? row.replace(/^(?:\t| {1,4})/, '') : indent + row;
+                delta += updated.length - row.length;
+                if (!index) {
+                    first = delta;
+                }
+                return updated;
+            });
+            const anchor = Math.max(lineStart, start + first);
+            return {from: lineStart, to, text: lines.join('\n'), anchor, head: Math.max(anchor, end + delta)};
+        }
+        if (key === 'Enter') {
+            const base = line.match(/^[ \t]*/)[0];
+            const prefix = line.trimEnd();
+            const opener = prefix.at(-1);
+            const nested = pairs[opener] || /:\s*(?:#.*)?$/.test(prefix);
+            const inside = '\n' + base + (nested ? indent : '');
+            const split = next && pairs[opener] === next;
+            return replace(inside + (split ? '\n' + base : ''), start + inside.length);
+        }
+        if (key === 'Backspace' && start === end && next && pairs[left.at(-1)] === next) {
+            return {from: start - 1, to: end + 1, text: '', anchor: start - 1, head: start - 1};
+        }
+        if (pairs[key] && (start !== end || !next || /[\s)\]},;:]/.test(next))) {
+            return replace(key + value.slice(start, end) + pairs[key], start + 1, end + 1);
+        }
+        if (start === end && key === next && ')]}'.includes(key)) {
+            return replace('', end + 1);
+        }
+        return null;
+    }
+
+    function bindCodeKeys(editor, target, selectedCode) {
+        target.addEventListener('keydown', event => {
+            const key = event.key;
+            if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey
+                || !['Tab', 'Enter', 'Backspace', '(', ')', '[', ']', '{', '}'].includes(key)) {
+                return;
+            }
+            const code = selectedCode?.();
+            let value, start, end;
+            if (target === editor.source) {
+                value = target.value;
+                start = target.selectionStart;
+                end = target.selectionEnd;
+                const fenced = (value.slice(0, start).match(/^[ \t]*\x60{3,}/gm) || []).length % 2;
+                if (!fenced && (!editor.root.closest('.correction-editor') || PaperdeskEditor.inMath(target))) {
+                    return;
+                }
+            } else {
+                if (!code || event.target.closest('[data-editor-ui]')) {
+                    return;
+                }
+                const range = window.getSelection().getRangeAt(0);
+                value = code.textContent;
+                start = capturePoint(code, range.startContainer, range.startOffset).textOffset;
+                end = capturePoint(code, range.endContainer, range.endOffset).textOffset;
+            }
+            const edit = codeEdit(value, start, end, key, event.shiftKey);
+            if (!edit) {
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            const {from, to, text, anchor, head} = edit;
+            const changed = value.slice(from, to) !== text;
+            if (code) {
+                const selection = window.getSelection();
+                function select(a, b) {
+                    const x = restorePoint(code, {textOffset: a});
+                    const y = restorePoint(code, {textOffset: b});
+                    selection.setBaseAndExtent(x.node, x.offset, y.node, y.offset);
+                }
+                if (changed) {
+                    select(from, to);
+                    const range = selection.getRangeAt(0);
+                    range.deleteContents();
+                    range.insertNode(document.createTextNode(text));
+                    updateCodeTail(code);
+                }
+                select(anchor, head);
+                editor.range = selection.getRangeAt(0).cloneRange();
+            } else {
+                if (changed) {
+                    target.setRangeText(text, from, to);
+                }
+                target.setSelectionRange(anchor, head);
+            }
+            if (changed) {
+                const inputType = key === 'Enter' ? 'insertLineBreak' : key === 'Backspace' ? 'deleteContentBackward' : 'insertText';
+                target.dispatchEvent(new InputEvent('input', {bubbles: true, inputType, data: text}));
+            }
+        });
+    }
+
+
     function bindEditor(editor) {
-        let frame;
+        bindCodeKeys(editor, editor.source);
+        bindCodeKeys(editor, editor.rich, selectedCode);
+        const timers = new WeakMap();
         function selectedCode() {
             const selection = window.getSelection();
             const anchor = selection?.anchorNode;
@@ -268,12 +387,13 @@
             if (!code) {
                 return;
             }
-            cancelAnimationFrame(frame);
-            frame = requestAnimationFrame(() => decorate(editor, code));
+            clearTimeout(timers.get(code));
+            timers.set(code, setTimeout(() => decorate(editor, code), 160));
         }
+        editor.rich.addEventListener('compositionstart', () => clearTimeout(timers.get(selectedCode())));
         editor.rich.addEventListener('input', schedule);
         editor.rich.addEventListener('compositionend', schedule);
     }
 
-    return {render, highlight, language, bindEditor, pythonRanges};
+    return {render, highlight, language, bindEditor, pythonRanges, codeEdit};
 });

@@ -1,5 +1,6 @@
 // Main-process authority for exam lifecycle. Inject clock in tests.
 const {validateState}=require('./storage.cjs');
+const Corrections = require('../shared/corrections.js');
 const Behavior = require('./behavior.cjs');
 const copy=structuredClone;
 const Sections=require('../shared/sections.js');
@@ -341,6 +342,18 @@ function createExamService(store,clock=Date.now,random=Math.random){
   version++;
   return true;
  }
+ function commitCorrection(metadata, content, completed, epoch) {
+  if (!state || state.active || (state.mcpEpoch || 0) !== (epoch || 0)) {
+   throw Error('工作区已变化，请刷新后再保存订正');
+  }
+  // 只复制将修改的记录，写入失败时原记录和草稿仍可恢复。
+  const corrections = (state.corrections || []).map(item => item.id === metadata.id ? {...item} : item);
+  const next = {...state, corrections, formDrafts: {...state.formDrafts}};
+  const record = Corrections.save(next, metadata, content, completed);
+  delete next.formDrafts[record.id];
+  persistExam(next);
+  return record.updatedAt;
+ }
  function commitForm(incoming, draftKey) {
   if (state?.active || incoming.active) {
    throw Error('考试期间不能保存题库或试卷表单');
@@ -394,6 +407,6 @@ function createExamService(store,clock=Date.now,random=Math.random){
   persist(next);
   return result;
  }
- return {get,appendTutor,startExam,commitPreferences,getVersion,commitExternal,commit,commitActive,setPaused,transition,transitionSection,tick,recordEvent,replaceFormDrafts,restoreWorkspace,commitForm,commitFolderChange};
+ return {get,appendTutor,startExam,commitCorrection,commitPreferences,getVersion,commitExternal,commit,commitActive,setPaused,transition,transitionSection,tick,recordEvent,replaceFormDrafts,restoreWorkspace,commitForm,commitFolderChange};
 }
 module.exports={createExamService};

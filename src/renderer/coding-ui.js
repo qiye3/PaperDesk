@@ -48,7 +48,7 @@ window.PaperdeskCodingUI = {
                 const matches = result.stdout.replace(/\r\n/g, '\n').trimEnd() === expected.replace(/\r\n/g, '\n').trimEnd();
                 comparison = `<span class="${matches ? 'code-match' : 'code-mismatch'}">${matches ? '与样例输出一致' : '与样例输出不同'}</span>`;
             }
-            return `<div class="code-run-summary"><strong>${label}</strong><span>${result.durationMs} ms</span>${comparison}${changed ? '<span>代码或输入已修改，请重新运行</span>' : ''}</div>
+            return `<div class="code-run-summary"><strong>${label}</strong><span>${result.durationMs} ms</span>${comparison}${changed ? '<span data-stale>代码或输入已修改，请重新运行</span>' : ''}</div>
                 ${result.stdout ? `<pre class="code-output">${esc(result.stdout)}</pre>` : '<div class="smallmuted">无标准输出</div>'}
                 ${result.stderr ? `<pre class="code-output code-error">${esc(result.stderr)}</pre>` : ''}
                 ${expected !== undefined ? `<details class="code-expected"><summary>样例预期输出</summary><pre class="code-output">${esc(expected)}</pre></details>` : ''}`;
@@ -158,8 +158,15 @@ window.PaperdeskCodingUI = {
                             onChange: value => {
                                 if (getAttempt()?.id === id && getAttempt().codeAnswers[index].language === language) {
                                     update(index, answer => { answer.sources[language] = value; }, true);
-                                    if (current() && entry().lastRun) {
-                                        refreshResult();
+                                    const result = entry().lastRun;
+                                    if (result) {
+                                        // 仅在结果变旧或撤销回原代码时更新，保留输出及滚动位置。
+                                        const target = visibleWorkspace(id, index);
+                                        const summary = target?.querySelector('.code-run-summary');
+                                        const changed = result.source !== value || result.language !== language || result.input !== entry().stdin;
+                                        if (summary && changed !== Boolean(summary.querySelector('[data-stale]'))) {
+                                            refreshResult(target);
+                                        }
                                     }
                                 }
                             },
