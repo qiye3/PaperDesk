@@ -170,16 +170,22 @@ function residentWalk(route, island, {root, body, head, eyes, arms, legs}) {
 
 // 一次只显示一句。换地形、切换昼夜重建场景时沿用上一次说话的时间。
 const residentLines = {
-    morning: ['早呀，昨晚睡得好吗？', '早！我刚从池塘边回来。', '早上好，今天先做哪一题？'],
-    day: ['嗨，回来啦！', '这边！我在帽子上别了片新叶子。', '午安，来树下坐一会儿？'],
-    evening: ['晚上好，我把灯提来啦。', '回来啦，今晚的风真凉快。', '天黑啦，别忘了歇歇眼睛。'],
-    late: ['还没睡呀？我也有点困了。', '夜深啦，剩下的明天再想也行。', '晚安，明天见！'],
-    pass: ['考过啦！新物品已经放进仓库了。', '这张卷子拿下了！', '过关啦，击个掌！'],
-    retry: ['刚才哪一步最难？从那儿慢慢拆。', '差一点也没关系，先看看卡在哪儿。', '咱们歇一会儿，再想想那道题。'],
-    wait: ['交卷啦！趁等分数，活动一下肩膀吧。', '卷子交好了，喝口水吧。'],
+    morning: ['早呀，昨晚睡得好吗？', '早！我刚从池塘边回来。', '早上好，\n今天先做哪一题？'],
+    day: ['嗨，回来啦！', '看我的帽子！\n新别了片小叶子。', '午安，来树下坐一会儿？'],
+    evening: ['晚上好，我把灯提来啦。', '回来啦，\n今晚的风真凉快。', '天黑啦，\n别忘了歇歇眼睛。'],
+    late: ['还没睡呀？\n我也有点困了。', '夜深啦，\n剩下的明天再想也行。', '晚安，明天见！'],
+    pass: ['考过啦！\n新物品放进仓库啦。', '这张卷子拿下了！', '过关啦，击个掌！'],
+    retry: ['刚才哪一步最难？\n从那儿慢慢拆。', '差一点也没关系，\n先看看卡在哪儿。', '咱们歇一会儿，\n再想想那道题。'],
+    wait: ['交卷啦！\n活动一下肩膀吧。', '卷子交好了，喝口水吧。'],
     rest: ['这儿凉快，一起坐坐？', '嘘，听见水声了吗？', '伸个懒腰，舒服多了。'],
-    cheer: ['卡住啦？先写下你知道的条件。', '先动笔算一行，我陪你。', '把最难的那一步圈出来试试？',
-        '不用一口气做完，先写第一步吧。', '想不出公式，试试画张小图？', '认真改完一道题，也很了不起。'],
+    cheer: [
+        '卡住啦？\n先写下已知条件吧。',
+        '先动笔算一行，我陪你。',
+        '试试圈出最难的那一步？',
+        '不用一口气做完，\n先写第一步吧。',
+        '想不出公式，\n试试画张小图？',
+        '认真改完一道题，\n也很了不起。',
+    ],
 };
 function residentLine(state, hour, resting, greeting, recent) {
     let key = hour < 6 || hour >= 23 ? 'late' : hour < 11 ? 'morning' : hour < 18 ? 'day' : 'evening';
@@ -198,7 +204,7 @@ function residentLine(state, hour, resting, greeting, recent) {
 }
 const recentGreetings = [];
 let nextGreeting = 0;
-function residentSpeech(scene, root, body) {
+function residentSpeech(scene, hat, body) {
     const bubble = document.getElementById('residentSpeech');
     const point = new THREE.Vector3();
     let hideTimer;
@@ -209,11 +215,11 @@ function residentSpeech(scene, root, body) {
         clearTimeout(hideTimer);
     }
     function project() {
-        point.copy(root.position);
-        point.y += 0.92 * (body.position.y + 1.15);
-        point.project(scene.cam);
+        // 俯视时头顶和帽檐会重叠，按帽檐在屏幕上的半径留出空间。
+        const pixels = innerHeight / (scene.cam.top - scene.cam.bottom);
+        point.setFromMatrixPosition(hat.matrixWorld).project(scene.cam);
         point.x = (point.x + 1) * innerWidth / 2;
-        point.y = (1 - point.y) * innerHeight / 2;
+        point.y = (1 - point.y) * innerHeight / 2 - 0.42 * pixels;
     }
     function show() {
         const line = residentLine(game, PaperdeskTime.parts().hour, body.position.y < 0.24,
@@ -239,7 +245,7 @@ function residentSpeech(scene, root, body) {
             return;
         }
         project();
-        if (point.x < 113 || point.x > innerWidth - 113 || point.y < 140 || point.y > innerHeight - 60) {
+        if (point.x < 84 || point.x > innerWidth - 84 || point.y < 130 || point.y > innerHeight - 60) {
             bubble.hidden = true;
             return;
         }
@@ -394,5 +400,5 @@ function drawResident(state, scene) {
             mesh.instanceMatrix.needsUpdate = true;
         }
     });
-    residentSpeech(scene, root, body);
+    residentSpeech(scene, hat, body);
 }
