@@ -64,9 +64,7 @@ const terrainEditor = (() => {
         const stock = Object.entries(items.terrain).map(tileButton).join('');
         const quote = farm.terrainQuote(game, changes);
         let action = '';
-        if (!active()) {
-            action = studyEntry();
-        } else if (count) {
+        if (count) {
             const {cost, needed} = quote;
             const title = cost ? '补买 ' + needed + ' 块并铺设　−' + cost : '确认修改　·　免费';
             action = game.coins < cost

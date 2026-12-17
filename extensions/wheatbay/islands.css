@@ -1018,20 +1018,6 @@ td:last-child {
 #islandTime.night span {
     color: #d0ddf0;
 }
-.sessionTime {
-    padding: 8px 13px;
-    line-height: 21px;
-    gap: 6px;
-}
-.sessionTime span {
-    color: #607364;
-    font-weight: 500;
-    font-size: 13px;
-}
-.sessionTime #timer {
-    padding: 4px 0;
-    min-width: 37px;
-}
 @media (max-width: 910px) {
     #islandTime {
         padding: 9px 11px;
@@ -1044,9 +1030,6 @@ td:last-child {
 @media (max-width: 739px) {
     #head {
         gap: 5px;
-    }
-    .sessionTime {
-        padding: 5px 9px;
     }
     #islandTime {
         padding: 8px 10px;
@@ -1063,9 +1046,6 @@ td:last-child {
         order: 5;
         position: absolute;
         top: 46px;
-    }
-    .sessionTime span {
-        display: none;
     }
     #islandTime {
         margin-left: auto;

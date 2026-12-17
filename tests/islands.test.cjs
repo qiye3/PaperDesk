@@ -31,40 +31,38 @@ function setup() {
     state.attempts.push(attempt);
     return {game, state, attempt};
 }
-function play() {
-    const game = farm.create(now);
-    game.pass = true;
-    farm.act(game, {action: 'enter'}, now);
-    return game;
-}
-test('两道原题限时计分，速练、跳过主问题和未评分不能开岛', () => {
-    const {game, state, attempt} = setup();
-    assert.equal(game.challenge.minutes, 30);
-    attempt.training.kind = 'calc';
-    study.refresh(game, state, now + 5000);
-    assert.equal(game.pass, false);
-    assert.equal(game.xp, 0);
-    attempt.training.kind = 'rush';
-    attempt.questionGrades.river.score = 10;
-    attempt.questionGrades.rain.score = 8;
-    study.refresh(game, state, now + 6000);
-    assert.deepEqual(game.lastResult.scores, [50, 20]);
-    assert.equal(game.pass, false);
-    assert.equal(game.coins, 0);
-    attempt.questionGrades.rain.score = null;
-    study.refresh(game, state, now + 7000);
-    assert.equal(game.lastResult.pending, true);
-    attempt.questionGrades.rain.score = 20;
-    attempt.answers[1] = '';
-    study.refresh(game, state, now + 8000);
-    assert.equal(game.pass, false);
+test('速练不能替代开岛卷，待评分不阻止换卷，主问题不足或空白不能开岛', () => {
+    for (const blank of [false, true]) {
+        const {game, state, attempt} = setup();
+        assert.equal(game.challenge.minutes, 30);
+        game.level = 5;
+        game.challenge.destination = 1;
+        attempt.training.kind = 'calc';
+        study.refresh(game, state, now + 5000);
+        assert.equal(game.qualified, null);
+        assert.equal(game.xp, 0);
+        attempt.training.kind = 'rush';
+        attempt.questionGrades.river.score = 10;
+        attempt.questionGrades.rain.score = null;
+        if (blank) {
+            attempt.answers[1] = '';
+        }
+        study.refresh(game, state, now + 6000);
+        assert.match(game.lastResult.label, /开岛待评分/);
+        assert.notEqual(game.challenge.id, attempt.training.islandId);
+        assert.equal(game.collection.length, blank ? 0 : 1);
+        attempt.questionGrades.rain.score = blank ? 20 : 10;
+        study.refresh(game, state, now + 7000);
+        assert.deepEqual(game.lastResult.scores, [50, blank ? 0 : 25]);
+        assert.equal(game.qualified, null);
+        assert.equal(game.coins, 0);
+    }
 });
 test('新题得经验，完成失分题订正另给金币，重复写入、读档和速练不能再领', () => {
     const {game, state, attempt} = setup();
     study.refresh(game, state, now + 2000);
     assert.equal(game.xp, 30);
     assert.equal(game.level, 2);
-    assert.equal(game.pass, true);
     assert.equal(game.collection.length, 1);
     assert.equal(game.coins, 0);
     const source = corrections.source(state, attempt, attempt.questions[0]);
@@ -81,10 +79,10 @@ test('新题得经验，完成失分题订正另给金币，重复写入、读�
     assert.equal(study.payable(game, 'river', {...later, practice: true}), false);
     assert.equal(study.payable(game, 'river', later), true);
     assert.equal(game.collection.length, 1);
-    assert.equal(farm.act(game, {action: 'enter'}, now + 7000), undefined);
+    const next = game.challenge.id;
     study.refresh(game, state, now + 308000);
-    assert.equal(game.pass, false);
-    assert.equal(game.challenge, null);
+    assert.equal(game.challenge.id, next);
+    assert.notEqual(next, attempt.training.islandId);
 });
 test('普通考试评分后自动升级，刷新补齐旧档等级，不重复计分或发放挑战奖励', () => {
     const {game, state, attempt} = setup();
@@ -98,7 +96,6 @@ test('普通考试评分后自动升级，刷新补齐旧档等级，不重复�
     study.refresh(game, state, now + 3000);
     assert.equal(game.xp, 30);
     assert.equal(game.level, 2);
-    assert.equal(game.pass, false);
     assert.equal(game.collection.length, 0);
     game.level = 1;
     study.refresh(game, state, now + 4000);
@@ -124,43 +121,38 @@ test('普通考试不能跨过整十级。晋级卷须独立完成、总分达�
     assert.equal(game.challenge.promotion, 10);
     assert.deepEqual(game.challenge.ids, ['rain', 'river']);
     assert.equal(game.challenge.destination, null);
-    assert.equal(game.pass, false);
-    const challenge = game.challenge;
     const exam = structuredClone(attempt);
     exam.id = 'promotion';
     exam.start += 2000;
-    exam.minutes = challenge.minutes;
-    exam.training = {kind: 'rush', islandId: challenge.id};
+    exam.minutes = game.challenge.minutes;
+    exam.training = {kind: 'rush', islandId: game.challenge.id};
     state.attempts.push(exam);
     const check = (first, main) => {
         exam.questionGrades.rain.score = first;
         exam.questionGrades.river.score = main;
-        study.refresh(game, state, now + 4000);
+        const trial = structuredClone(game);
+        study.refresh(trial, state, now + 4000);
+        return trial;
     };
-    check(null, 10);
-    assert.equal(game.lastResult.pending, true);
-    check(10, 10);
-    assert.equal(game.lastResult.passed, false);
-    check(20, 5);
-    assert.equal(game.lastResult.passed, false);
-    check(14, 7);
-    assert.equal(game.lastResult.passed, false);
+    assert.equal(check(null, 10).lastResult.pending, true);
+    assert.equal(check(10, 10).lastResult.passed, false);
+    assert.equal(check(20, 5).lastResult.passed, false);
+    assert.equal(check(14, 7).lastResult.passed, false);
     exam.tutoring = [[{kind: 'hint'}], []];
-    check(20, 10);
-    assert.equal(game.level, 9);
+    assert.equal(check(20, 10).level, 9);
     exam.tutoring = [];
     exam.practice = true;
-    check(20, 10);
-    assert.equal(game.level, 9);
+    assert.equal(check(20, 10).level, 9);
     exam.practice = false;
     exam.minutes++;
-    check(20, 10);
-    assert.equal(game.level, 9);
+    assert.equal(check(20, 10).level, 9);
     exam.minutes--;
     const bank = game.xp;
-    check(12, 9);
+    const challenge = game.challenge;
+    exam.questionGrades.rain.score = 12;
+    exam.questionGrades.river.score = 9;
+    study.refresh(game, state, now + 4000);
     assert.equal(game.level, 10);
-    assert.equal(game.pass, true);
     assert.equal(game.qualified, null);
     assert.equal(game.lastResult.promoted, 10);
     assert.equal(game.xp, bank);
@@ -169,17 +161,15 @@ test('普通考试不能跨过整十级。晋级卷须独立完成、总分达�
     study.refresh(game, state, now + 5000);
     assert.equal(game.level, 19);
     assert.equal(farm.promotionDue(game), 20);
-    farm.act(game, {action: 'enter'}, now + 5001);
     state.questions.push({id: 'new1', level: 4, minutes: 30, score: 10},
         {id: 'new2', level: 5, minutes: 30, score: 10});
     study.refresh(game, state, now + 306000);
     assert.equal(game.challenge.promotion, 20);
     assert.notEqual(game.challenge.id, challenge.id);
     assert.equal(game.level, 19);
-    assert.equal(game.pass, false);
 });
 
-test('难题不足不降级出晋级卷，已交的普通卷先评分，通过后仍需另考晋级卷', () => {
+test('难题不足不降级出晋级卷，普通卷交卷即换题，评分不替代晋级', () => {
     const {game, state, attempt} = setup();
     const id = game.challenge.id;
     attempt.questions = state.questions.slice();
@@ -192,15 +182,16 @@ test('难题不足不降级出晋级卷，已交的普通卷先评分，通过�
     attempt.questionGrades.rain.score = null;
     study.refresh(game, state, now + 2000);
     assert.equal(game.level, 9);
-    assert.equal(game.challenge.id, id);
+    assert.notEqual(game.challenge.id, id);
+    assert.equal(game.lastResult.pending, undefined);
     state.questions.push({id: 'hard', level: 4, minutes: 30, score: 10});
     study.refresh(game, state, now + 3000);
-    assert.equal(game.challenge.id, id);
-    assert.equal(game.lastResult.pending, true);
+    const next = game.challenge;
+    assert.equal(next.promotion, 10);
     attempt.questionGrades.rain.score = 20;
     study.refresh(game, state, now + 4000);
+    assert.equal(game.challenge.id, next.id);
     assert.equal(game.level, 9);
-    assert.equal(game.pass, true);
     assert.equal(game.qualified, null);
 });
 
@@ -214,7 +205,6 @@ test('开岛资格和金币分开，不能跳岛、重复开岛或继承其他�
     study.refresh(game, state, now + 2000);
     assert.equal(game.qualified, 1);
     assert.equal(game.islands.length, 1);
-    farm.act(game, {action: 'enter'}, now + 2001);
     const act = (action, index) => farm.act(game, {action, index}, now + 3000);
     game.coins = 359;
     assert.ok(act('buy', 2));
@@ -231,16 +221,14 @@ test('开岛资格和金币分开，不能跳岛、重复开岛或继承其他�
     assert.equal(act('unlock', 3), undefined);
     assert.equal(game.coins, 0);
     assert.equal(game.islands[0].owned.length, 1);
-    const deadline = game.until;
-    act('visit', 0);
-    assert.equal(game.until, deadline);
+    assert.equal(act('visit', 0), undefined);
     game.coins = 300;
     assert.equal(act('unlock', 1), undefined);
     assert.equal(game.islands[1].owned.length, 1);
-    assert.ok(farm.act(game, {action: 'visit', index: 1}, deadline));
+    assert.equal(farm.act(game, {action: 'visit', index: 1}, now + 86400000), undefined);
 });
 test('各岛独立解锁 16 块共 768 格，累计付费和每一步面积正确', () => {
-    const game = play();
+    const game = farm.create(now);
     assert.deepEqual(
         Object.values(game.islands[0].cells)
             .map((cell) => cell.type)
@@ -269,7 +257,7 @@ test('各岛独立解锁 16 块共 768 格，累计付费和每一步面积正�
     assert.equal(game.coins, 0);
 });
 test('旧岛田地和收起物品原址迁到中间，原价已购地保留，迁移可重复读取', () => {
-    const game = play();
+    const game = farm.create(now);
     game.islands = [{areas: 4, cells: {0: {type: 'tree'}, 47: {type: 'wheat', crop: true, due: now + 5000}}}];
     game.storage = [{from: 27}];
     farm.migrate(game);
@@ -281,19 +269,16 @@ test('旧岛田地和收起物品原址迁到中间，原价已购地保留，�
     assert.equal(game.coins, 0);
 });
 
-test('播种逐格付费，未解锁、余额不足、重复播种和到点不扣钱，成熟不返金币', () => {
-    const game = play();
+test('播种逐格付费，未解锁、余额不足和重复播种不扣钱，成熟不返金币', () => {
+    const game = farm.create(now);
     const plant = {action: 'place', type: 'wheat', index: 558};
     game.coins = 3;
     assert.ok(farm.act(game, {...plant, index: 0}, now));
     assert.equal(farm.act(game, plant, now), undefined);
     assert.ok(farm.act(game, plant, now));
     assert.ok(farm.act(game, {...plant, index: 559}, now));
-    assert.ok(farm.act(game, {...plant, index: 559, type: 'carrot'}, game.until));
     assert.equal(game.coins, 1);
-    game.pass = true;
     const later = now + 5 * 3600000;
-    farm.act(game, {action: 'enter'}, later);
     assert.equal(farm.act(game, {action: 'produce', index: 558}, later), undefined);
     assert.equal(game.stock.wheat, 1);
     assert.equal(game.coins, 1);
@@ -309,7 +294,7 @@ test('种植、温室和限定作物共用小时制，温室也不能短于一�
         ['seed', 240, 180],
     ]) {
         for (const sheltered of [false, true]) {
-            const game = play();
+            const game = farm.create(now);
             game.islands.push(farm.newIsland(), farm.newIsland());
             game.coins = 10;
             if (sheltered) {
@@ -334,7 +319,7 @@ test('磨面和产蛋按真实时间推进，提前领取不重复扣料，收�
         ['coop', false, 6, 'egg'],
         ['coop', true, 4, 'egg'],
     ]) {
-        const game = play();
+        const game = farm.create(now);
         game.islands[0].cells[558] = {type, reward};
         game.stock.wheat = 5;
         const produce = {action: 'produce', index: 558};
@@ -346,16 +331,13 @@ test('磨面和产蛋按真实时间推进，提前领取不重复扣料，收�
         assert.ok(farm.act(game, {action: 'store', index: 558}, now + 1500));
         assert.equal(game.stock.wheat, type === 'mill' ? 3 : 4);
         const restored = JSON.parse(JSON.stringify(game));
-        assert.ok(farm.act(restored, produce, due));
-        restored.pass = true;
-        farm.act(restored, {action: 'enter'}, due);
         assert.equal(farm.act(restored, produce, due), undefined);
         assert.equal(restored.stock[product], 1);
         assert.equal(restored.islands[0].cells[558].due, undefined);
     }
 });
 test('新建同时检查材料和金币，收起换位与直接搬迁同价', () => {
-    const game = play();
+    const game = farm.create(now);
     game.level = 3;
     game.coins = 16;
     const place = {action: 'place', type: 'lamp', index: 558};
@@ -528,7 +510,7 @@ test('岛上时钟、昼夜与每日题共用北京零点，睡眠后按经过�
 });
 
 test('初始水域可整片回收，旧存档不覆盖作物也不重复放置', () => {
-    const game = play();
+    const game = farm.create(now);
     const island = farm.current(game);
     const water = Object.keys(island.ground).filter((key) => island.ground[key] === 'water');
     assert.equal(water.length, 16);
@@ -542,7 +524,7 @@ test('初始水域可整片回收，旧存档不覆盖作物也不重复放置',
     assert.equal(farm.act(game, request, now), undefined);
     assert.equal(game.tileStock.water, 16);
 
-    const existing = play();
+    const existing = farm.create(now);
     delete existing.tileStock;
     const port = farm.current(existing);
     delete port.ground;
@@ -554,7 +536,7 @@ test('初始水域可整片回收，旧存档不覆盖作物也不重复放置',
 });
 
 test('地形用金币购买，先用库存，批量挪动只补净差额，地块跨岛共用', () => {
-    const game = play();
+    const game = farm.create(now);
     game.coins = 12;
     const buy = {action: 'buyTile', type: 'water'};
     assert.equal(farm.act(game, buy, now), undefined);
@@ -578,8 +560,8 @@ test('地形用金币购买，先用库存，批量挪动只补净差额，地�
     assert.equal(game.coins, 0);
 });
 
-test('地形不覆盖已有建筑，拒绝非法计价、锁地和经营结束后的提交', () => {
-    const game = play();
+test('地形不覆盖已有建筑，拒绝非法计价和锁地，可跨日确认', () => {
+    const game = farm.create(now);
     game.coins = 20;
     const request = {action: 'terrain', island: 0, changes: {558: 'water'}, cost: 6};
     const saved = structuredClone(game);
@@ -588,10 +570,8 @@ test('地形不覆盖已有建筑，拒绝非法计价、锁地和经营结束�
     }
     assert.ok(farm.act(game, {...request, island: 1}, now));
     assert.ok(farm.act(game, {...request, cost: 0}, now));
-    assert.ok(farm.act(game, request, game.until));
-    assert.ok(farm.act(game, {action: 'buyTile', type: 'water'}, game.until));
     assert.deepEqual(game, saved);
-    assert.equal(farm.act(game, request, now), undefined);
+    assert.equal(farm.act(game, request, now + 86400000), undefined);
     assert.ok(farm.act(game, {action: 'place', index: 558, type: 'wheat'}, now));
     assert.ok(farm.act(game, {action: 'move', from: 461, index: 558}, now));
     assert.equal(game.coins, 14);

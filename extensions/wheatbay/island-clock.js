@@ -1,4 +1,4 @@
-// 岛上日期和天色取自北京时间。成熟与经营截止时间始终比较绝对时间戳。
+// 岛上日期和天色取自北京时间。成熟时间始终比较绝对时间戳。
 function islandTimeAt(now) {
     const date = PaperdeskTime.parts(now);
     const {hour, minute} = date;

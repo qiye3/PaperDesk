@@ -13,8 +13,8 @@ window.PaperdeskAttemptsUI = {
                 return '';
             }
             let qualification = '';
-            if (detailed) {
-                const result = IslandStudy.reviewAccess(getState(), attempt, receipt);
+            const result = detailed && IslandStudy.reviewAccess(getState(), attempt, receipt);
+            if (result) {
                 const terms = [result.label, ...(result.unmet || [])];
                 if (result.scores) {
                     terms.splice(1, 0, '折合 ' + result.total + '/100');

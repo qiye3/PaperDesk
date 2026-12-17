@@ -1,4 +1,4 @@
-// 只有宿主能改动存档。切岛、收成、试摆确认都使用同一截止时间。
+// 只有宿主能改动存档。交易在确认时按当前库存和余额结算。
 (function (root, factory) {
     if (typeof module === 'object') {
         module.exports = factory(require('./island-items.js'), require('./beijing-time.js'));
@@ -29,9 +29,6 @@
         }
         if (game.challenge?.archive) {
             return '上一场等待评分';
-        }
-        if (game.pass || playing(game, now)) {
-            return '本轮经营结束后可补开';
         }
         if (!game.challenge) {
             return '暂无可用限时卷';
@@ -171,6 +168,15 @@
     // 旧岛的 8 × 6 区域居中平移，已购的三档土地各换一块同价地，保留作物时间和原址记录。
     function migrate(game) {
         migratePlots(game);
+        delete game.pass;
+        delete game.rounds;
+        delete game.until;
+        // 旧经营分数不再显示，保留最近一次交卷和入库记录。
+        const result = game.lastResult;
+        if (result?.label?.startsWith('经营') && !result.receipt?.promotion && !result.receipt?.destination) {
+            const {id, date, receipt, newItem} = result;
+            game.lastResult = {id, date, receipt, newItem};
+        }
         // 旧档只记录每题最近一次计酬，无法根据余额反推消费明细。
         game.ledger ??= game.corrected.map(entry => ({...entry, amount: correctionPay}));
         if (game.light) {
@@ -226,12 +232,9 @@
             collection: [],
             offer: null,
             challenge: null,
-            pass: false,
-            until: 0,
             light: null,
         };
     }
-    const playing = (game, now) => game.until > now;
     const current = (game) => game.islands[game.current];
     function available(game, index) {
         if (!Number.isInteger(index) || index < 0 || index >= positions.length) {
@@ -537,14 +540,6 @@
     }
     function applyAction(game, request, now) {
         const {action, index} = request;
-        if (action === 'enter' && game.pass && !playing(game, now)) {
-            game.rounds = (game.rounds ?? 1) - 1;
-            game.pass = game.rounds > 0;
-            game.until = now + 300000;
-            game.lastResult = null;
-            return;
-        }
-        // 收藏可随时安放。种植、生产、换位和普通建造仍需经营时间。
         const item = request.reward && game.collection.find(entry => entry.date === request.reward);
         if (action === 'copy') {
             return copyItem(game, item, request.cost);
@@ -552,14 +547,7 @@
         if (action === 'light' || action === 'takeLight') {
             return seaLight(game, item, action === 'takeLight');
         }
-        const placingOwned = action === 'place' && item && item.kind !== 'seed';
-        if (!placingOwned && !playing(game, now)) {
-            return '通过限时卷后可经营 5 分钟';
-        }
         switch (action) {
-            case 'leave':
-                game.until = 0;
-                return;
             case 'visit':
                 if (Number.isInteger(index) && game.islands[index]) {
                     game.current = index;
@@ -627,6 +615,5 @@
         names,
         islandLevels,
         current,
-        playing,
     };
 });

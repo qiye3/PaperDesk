@@ -90,9 +90,6 @@
             tileStock: game.tileStock,
             stock: game.stock,
             collection: game.collection,
-            pass: game.pass,
-            rounds: game.rounds ?? Number(game.pass),
-            until: game.until,
             lastResult: game.lastResult,
             offer,
             challenge: challenge && {
@@ -336,11 +333,6 @@
             const action = data.action;
             if (action === 'ready' || action === 'refresh') {
                 prepare();
-                if (generating && !game.pass && !IslandFarm.playing(game, now)) {
-                    game.offer ??= {date: PaperdeskDaily.localDate()};
-                    send(game);
-                    return;
-                }
                 const {xp, coins, level} = game;
                 IslandStudy.refresh(game, state, now);
                 save(game);
@@ -392,27 +384,22 @@
                 openQuestion(game.challenge.ids[data.index]);
                 return;
             }
-            if (
-                action === 'start' &&
-                game.challenge &&
-                !game.challenge.archive &&
-                !(game.pass && game.collection.some(item => item.date === game.offer.date)) &&
-                !IslandFarm.playing(game, now) &&
-                !generating
-            ) {
+            if (action === 'start') {
+                if (generating) {
+                    send(game, '今日物品准备中，请稍后再试');
+                    return;
+                }
+                if (!game.challenge || game.challenge.archive || data.challengeId !== game.challenge.id ||
+                    data.date !== game.offer.date || game.offer.date !== PaperdeskDaily.localDate()) {
+                    dispatch({action: 'refresh'}, state);
+                    return;
+                }
                 const questions = game.challenge.ids.map((id) =>
                     state.questions.find((question) => question.id === id && !question.deletedAt),
                 );
                 if (questions.every(Boolean)) {
                     sessionStorage.removeItem(draftKey);
-                    if (data.draft) {
-                        sessionStorage.setItem(draftKey, JSON.stringify(data.draft));
-                    }
-                    if (data.date !== game.offer.date || game.offer.date !== PaperdeskDaily.localDate()) {
-                        dispatch({action: 'refresh'}, state);
-                        return;
-                    }
-                    // 重考沿用两道题，但使用新的考试标识，避免昨天的作答领取今天的物品。
+                    // 开考时锁定款式和考试编号，跨日也按这份卷结算。
                     const previous = localStorage.getItem(saveKey);
                     game.challenge = {...game.challenge, id: crypto.randomUUID(), reward: game.offer};
                     game.lastResult = null;
@@ -434,12 +421,6 @@
             const before = game.coins;
             const message = IslandFarm.act(game, data, now);
             if (!message) {
-                if (action === 'enter' && data.draft) {
-                    sessionStorage.setItem(draftKey, JSON.stringify(data.draft));
-                }
-                if (action === 'leave') {
-                    IslandStudy.refresh(game, state, now);
-                }
                 save(game);
             }
             // 一次性落地动作不写入存档，重新进入岛屿或切换昼夜时不会重复播放。

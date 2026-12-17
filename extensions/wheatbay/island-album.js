@@ -147,7 +147,7 @@ const dailyAlbum = (() => {
             if (selected !== PaperdeskTime.date()) {
                 return archiveAction(item);
             }
-            if (selected === game.offer.date && game.challenge && dailyPanel() && !game.generating) {
+            if (selected === game.offer.date && game.challenge && !game.claimed && !game.generating) {
                 return button('exam', '查看限时卷　·　' + game.challenge.minutes + ' 分钟　›', 'primary');
             }
             return '';

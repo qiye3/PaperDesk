@@ -185,7 +185,8 @@
         if (blocked) {
             return blocked;
         }
-        if (quote.date !== item.date || quote.name !== item.name || quote.fee !== farm.archiveFee ||
+        if (game.challenge.date !== localDay(now) || quote.date !== item.date ||
+            quote.name !== item.name || quote.fee !== farm.archiveFee ||
             quote.challengeId !== game.challenge.id) {
             return '物品或试卷有变化，请重新确认';
         }
@@ -226,22 +227,19 @@
         }
         const missing = submission(attempt, ids);
         const {date, name} = item;
-        const newItem = !missing.length && !game.collection.some(entry => entry.date === date);
+        const owned = game.collection.some(entry => entry.date === date);
+        const newItem = !missing.length && !owned;
         if (newItem) {
             game.collection.push({...item});
         }
         // 每次开考独立留存资格条件。下一场可以先开，上一场仍能按原条件结算。
         game.receipts ??= {};
         game.receipts[attempt.id] = {
-            date, name, newItem, missing: missing[0], challengeId: game.challenge.id,
-            ids, promotion, destination, archive: Boolean(archive), awaiting: true,
+            date, name, newItem, missing: owned ? undefined : missing[0], challengeId: game.challenge.id,
+            ids, promotion, destination, archive: Boolean(archive), awaiting: Boolean(promotion || destination),
         };
     }
-    function grantAccess(game, attempt, challenge, now) {
-        game.used.push(attempt.id);
-        for (const id of challenge.ids) {
-            game.completed['q:' + id] = now;
-        }
+    function grantAccess(game, challenge) {
         if (challenge.promotion && challenge.promotion === farm.promotionDue(game)) {
             game.level = challenge.promotion;
             game.lastResult.promoted = challenge.promotion;
@@ -249,15 +247,18 @@
         if (challenge.destination === game.islands.length) {
             game.qualified = challenge.destination;
         }
-        // 多场分先后出来时，每张达标卷都保留一轮，不让后一张覆盖前一张。
-        game.rounds = (game.rounds ?? Number(game.pass)) + 1;
-        game.pass = true;
     }
-    // 两道原题等权，小问先按原始分值合并。复盘和农场使用同一套达标判断。
+    // 只有晋级和开岛卷需要判分。两道原题等权，小问先按原始分值合并。
     function accessResult(challenge, groups) {
+        if (!challenge.promotion && !challenge.destination) {
+            return null;
+        }
+        const target = challenge.promotion
+            ? 'Lv.' + challenge.promotion + ' 晋级'
+            : farm.names[challenge.destination] + '开岛';
         const rows = challenge.ids.map(id => groups.get(id));
         if (rows.some(row => !row?.complete)) {
-            return {pending: true, label: '经营资格待评分'};
+            return {pending: true, label: target + '待评分'};
         }
         const scores = rows.map(row => row.help ? 0 : (row.score / row.total) * 50);
         const total = scores[0] + scores[1];
@@ -274,24 +275,21 @@
         if (scores[1] < rule.each) {
             unmet.push('主问题 ' + show(scores[1]) + '/50，需 ' + rule.each + ' 分');
         }
-        let target = '经营';
-        if (challenge.promotion) {
-            target = 'Lv.' + challenge.promotion + ' 晋级';
-        } else if (challenge.destination) {
-            target = farm.names[challenge.destination] + '开岛';
-        }
         const passed = unmet.length === 0;
         const label = target + (passed ? '达标' : '未达标');
         return {passed, scores, label, unmet, total: show(total)};
     }
     function reviewAccess(state, attempt, receipt) {
+        if (!receipt.promotion && !receipt.destination) {
+            return null;
+        }
         if (receipt.finalAccess) {
             return receipt.finalAccess;
         }
         const groups = outcomes(state, attempt, new Map());
         return accessResult(receipt, groups);
     }
-    function evaluate(game, attempt, groups, now) {
+    function evaluate(game, attempt, groups) {
         const current = matchesChallenge(game, attempt);
         if (!current && !game.receipts?.[attempt.id]?.awaiting) {
             return;
@@ -301,30 +299,32 @@
         }
         const receipt = game.receipts?.[attempt.id];
         const challenge = current ? game.challenge : receipt;
+        // 交卷即换题。迟到的评分只按该场回执判定资格，不占用下一张卷。
+        if (current) {
+            game.used.push(attempt.id);
+            for (const id of challenge.ids) {
+                game.completed['q:' + id] = attempt.start;
+            }
+            game.challenge = null;
+        }
         const result = accessResult(challenge, groups);
         if (receipt) {
-            receipt.awaiting = Boolean(result.pending);
-            if (!result.pending && (result.passed || challenge.archive || !current)) {
+            receipt.awaiting = Boolean(result?.pending);
+            if (result && !result.pending) {
                 receipt.finalAccess = result;
             }
         }
-        if (current || result.passed || game.lastResult?.id === attempt.id) {
+        if (current || result?.passed || game.lastResult?.id === attempt.id) {
             game.lastResult = {
                 id: attempt.id, date: localDay(attempt.start), receipt, newItem: receipt?.newItem,
-                archiveName: challenge.archive ? receipt?.name : undefined,
                 ...result,
             };
         }
-        if (result.passed) {
-            grantAccess(game, attempt, challenge, now);
-        } else if (challenge.archive && !result.pending) {
-            game.used.push(attempt.id);
-        }
-        if (current && (result.passed || challenge.archive)) {
-            game.challenge = null;
+        if (result?.passed) {
+            grantAccess(game, challenge);
         }
     }
-    function settle(game, state, now) {
+    function settle(game, state) {
         const library = new Map(state.questions.map((question) => [question.id, question]));
         const attempts = state.attempts.filter(
             (attempt) => attempt.stage === 'done' && attempt.training?.kind !== 'calc',
@@ -343,7 +343,7 @@
                 earnExperience(game, row, attempt);
                 earnCoins(game, row, attempt, state);
             }
-            evaluate(game, attempt, groups, now);
+            evaluate(game, attempt, groups);
         }
         // 旧档以已获得的等级为下限。晋级卷只放行一个关口，余量可继续升到下一关前。
         while ((game.level + 1) % 10 !== 0 && game.xp >= farm.requiredXp(game.level + 1)) {
@@ -355,7 +355,9 @@
         /微积分|导数|极限|积分|线性代数|矩阵|线代|calculus|algebra/i,
         /概率|随机|统计|probab|stochastic/i,
     ];
-    function choose(game, state, date) {
+    function choose(game, state, date, previousIds = []) {
+        const avoid = new Set(previousIds);
+        const recent = daily.midnight(date) - 30 * 86400000;
         const dailyId = daily.get(state, date)?.questionId;
         const history = daily.practiceHistory(state);
         const upcoming = game.islands.length;
@@ -365,42 +367,39 @@
             (question) =>
                 !question.deletedAt &&
                 question.id !== dailyId &&
+                question.status !== '已掌握' &&
                 question.minutes > 0 &&
                 question.level >= 3 &&
                 (question.subquestions?.length
                     ? question.subquestions.every((part) => part.score > 0)
                     : question.score > 0),
         );
-        const ranked = eligible
-            .map((question) => {
-                const previous = daily.latestPractice(question, history);
-                const fresh = daily.isNew(question, previous);
-                const matches =
-                    opening &&
-                    subjects[upcoming].test(
-                        [question.folder, question.title, ...(question.tags || [])].join(' '),
-                    );
-                let rank = fresh ? 0 : 2;
-                if (previous?.wrong) {
-                    rank = 1;
-                }
-                if (Object.hasOwn(game.completed, 'q:' + question.id)) {
-                    rank = 3;
-                }
-                return {question, rank, matches, random: Math.random()};
-            })
-            .filter(
-                (row) =>
-                    row.question.status !== '已掌握' &&
-                    (row.rank !== 3 ||
-                        daily.midnight(date) >=
-                            game.completed['q:' + row.question.id] + 30 * 86400000),
-            );
+        const ranked = eligible.map((question) => {
+            const previous = daily.latestPractice(question, history);
+            const fresh = daily.isNew(question, previous);
+            const matches =
+                opening &&
+                subjects[upcoming].test(
+                    [question.folder, question.title, ...(question.tags || [])].join(' '),
+                );
+            let rank = fresh ? 0 : 2;
+            if (previous?.wrong) {
+                rank = 1;
+            }
+            // 北京零点优先轮换未开的卷。题库不足时宁可保留没做过的题，也不立刻重出上一卷。
+            const last = game.completed['q:' + question.id] || 0;
+            if (last > recent) {
+                rank = avoid.has(question.id) ? 5 : 4;
+            } else if (avoid.has(question.id)) {
+                rank = 3;
+            }
+            return {question, rank, last, matches, random: Math.random()};
+        });
         const hard = ranked.filter(({question}) => question.level >= 4 || question.minutes >= 30);
         const priority = (a, b) =>
-            a.rank - b.rank || Number(b.matches) - Number(a.matches) || a.random - b.random;
+            a.rank - b.rank || a.last - b.last || Number(b.matches) - Number(a.matches) || a.random - b.random;
         // 晋级卷两题都要达到普通主问题的标准，且至少一道四级以上。
-        // 题库不足时仍可经营，普通挑战不能代替晋级。
+        // 题库不足时可做普通挑战，普通挑战不能代替晋级。
         const advanced = hard.filter((row) => row.question.level >= 4);
         const promotion = due && hard.length >= 2 && advanced.length ? due : null;
         const main = (promotion ? advanced : hard).sort(priority)[0];
@@ -410,7 +409,7 @@
         const others = (promotion ? hard : ranked).filter((row) => row.question.id !== main.question.id);
         others.sort(
             (a, b) =>
-                a.rank - b.rank ||
+                a.rank - b.rank || a.last - b.last ||
                 Math.abs(a.question.minutes - 15) - Math.abs(b.question.minutes - 15) ||
                 a.random - b.random,
         );
@@ -420,6 +419,7 @@
         const first = others[0].question;
         const minutes = Math.max(15, Math.round((Number(main.question.minutes) + Number(first.minutes)) / 1.5));
         return {
+            date,
             ids: [first.id, main.question.id],
             minutes,
             promotion,
@@ -454,7 +454,8 @@
     function refresh(game, state, now) {
         prepareCorrections(game, state);
         const date = localDay(now);
-        settle(game, state, now);
+        const previous = game.challenge;
+        settle(game, state);
         if (game.offer?.date !== date) {
             game.offer = newOffer(game, date);
         }
@@ -468,28 +469,23 @@
             }
             game.challenge = null;
         }
-        if (farm.playing(game, now)) {
-            return;
-        }
-        if (
-            game.challenge &&
-            !game.challenge.ids.every((id) =>
-                state.questions.some((question) => question.id === id && !question.deletedAt),
-            )
+        const test = game.challenge;
+        const due = farm.promotionDue(game);
+        const upcoming = game.islands.length;
+        const opening = game.qualified === null && game.level >= farm.islandLevels[upcoming];
+        // 保留当天预览。跨日、交卷、取得资格或题目移除后才重选。
+        const dailyId = daily.get(state, date)?.questionId;
+        if (!test || test.date !== date || test.ids.includes(dailyId) ||
+            (test.promotion && test.promotion !== due) ||
+            (test.destination && (!opening || test.destination !== upcoming)) ||
+            !test.ids.every(id => state.questions.some(question =>
+                question.id === id && !question.deletedAt && question.status !== '已掌握'))
         ) {
-            game.challenge = null;
-        }
-        if (!game.challenge) {
-            game.challenge = choose(game, state, date);
-        } else if (!game.lastResult?.pending && !game.challenge.promotion) {
-            // 普通考试可能在已有候选卷时触及关口。已交卷待评分的场次先结算。
-            const opening = !game.challenge.destination && game.qualified === null &&
-                game.level >= farm.islandLevels[game.islands.length];
-            if (!opening && !farm.promotionDue(game)) {
-                return;
-            }
+            game.challenge = choose(game, state, date, previous?.ids);
+        } else if (!test.promotion && (due || (opening && !test.destination))) {
+            // 在普通考试获得经验后也可能到达晋级或开岛条件。
             const next = choose(game, state, date);
-            if (next?.promotion || (next?.destination && !farm.promotionDue(game))) {
+            if (next?.promotion || (next?.destination && !due)) {
                 game.challenge = next;
             }
         }

@@ -9,7 +9,6 @@ let folded = false;
 let selected = null;
 let destination = null;
 let choice = null;
-let plannedCell = null;
 let lastPaint = '';
 let selectedIsland = 0;
 let noticeTimer;
@@ -28,17 +27,11 @@ const heading = (title, note = '') =>
     `<div class="kicker">${title}${note ? '<em>' + note + '</em>' : ''}</div>`;
 const row = (title, detail) => `<div class="row"><b>${title}</b>${detail}</div>`;
 const back = () => button('home', '返回', 'plain');
-const active = () => farm.playing(game, Date.now());
 const here = () => farm.current(game);
 const send = (action, data = {}) => window.parent.postMessage({wheatbay: 'request', action, ...data}, '*');
-function dailyPanel() {
-    return !active() && !game.pass && !game.lastResult?.pending && !game.claimed;
-}
 function setFolded(value) {
     folded = value;
-    if (dailyPanel()) {
-        send('foldToday', {folded});
-    }
+    send('foldToday', {folded});
 }
 function syncVisibility() {
     sceneCovered = !element('atlas').hidden || element('showcase').open || element('album').open;
@@ -66,7 +59,7 @@ function toolBar() {
         ['build', '建造', 'M2 11L12 3L22 11M5 10V21H19V10M10 21V14H14V21'],
         ['expand', '扩地', 'M4 10V4H10M14 4H20V10M20 14V20H14M10 20H4V14M9 12H15M12 9V15'],
         ['inventory', '仓库', 'M3 7L12 2L21 7V18L12 22L3 18ZM3 7L12 12L21 7M12 12V22M8 5L16 10'],
-        panel.hidden && dailyPanel()
+        panel.hidden && !game.claimed
             ? ['home', '今日物品', 'M3 8H21V12H3ZM5 12V21H19V12M12 8V21M12 8Q4 8 6 4Q9 1 12 8Q15 1 18 4Q20 8 12 8']
             : ['home', '农场', 'M2 18Q7 13 12 18T22 18M2 22Q7 17 12 22T22 22M12 14V3L19 13H5L12 3'],
     ];
@@ -121,37 +114,19 @@ function levelHint() {
     }
     return game.xp + ' 经验 · 距 Lv.' + next + ' 还差 ' + remaining + ' 经验';
 }
-function studyEntry() {
-    if (game.pass) {
-        return enterRound();
-    }
-    if (game.lastResult?.pending) {
-        return button('review', '经营资格待评分　›', 'primary');
-    }
-    if (game.generating) {
-        return button('home', '正在制作今日物品', 'minor');
-    }
-    if (game.challenge) {
-        return button('exam', '参加' + challengeName(game.challenge) + ' · 解锁经营', 'primary');
-    }
-    return button('home', '查看今日物品', 'primary');
-}
-
 function prize(item, illustrate = true, useOverride) {
     const {name, what, use} = items.describe(item);
     return (illustrate ? modelCard(item) : '') + description([name, what, useOverride || use]);
 }
 function challenge(returnButton = back(), archive = false) {
     const test = archive ? {...game.challenge, promotion: null, destination: null} : game.challenge;
-    const rule = test.promotion
-        ? `总分至少 ${farm.promotionScore.total} 分，每题至少 ${farm.promotionScore.each} 分。`
-        : '总分至少 60 分，主问题至少 30 分。';
-    const reward = archive || !game.claimed ? '两题都作答，交卷即入库。' : '今日物品已获得。';
-    let access = '经营 5 分钟';
+    const reward = archive || !game.claimed ? '两题都作答，交卷即入库。' : '今日物品已入库。';
+    let rule = '';
     if (test.promotion) {
-        access = '晋级和经营';
+        const {total, each} = farm.promotionScore;
+        rule = '<p>晋级要求　·　两题各折合 50 分，总分至少 ' + total + ' 分，每题至少 ' + each + ' 分。</p>';
     } else if (test.destination) {
-        access = '开岛资格和经营';
+        rule = '<p>开岛要求　·　两题各折合 50 分，总分至少 60 分，主问题至少 30 分。</p>';
     }
     const list = test.titles
         .map((title, index) =>
@@ -169,13 +144,13 @@ function challenge(returnButton = back(), archive = false) {
         '<div class="paper">' +
         list +
         '</div><p><b>' + reward + '</b> 限时，不可暂停。</p>' +
-        '<p>' + access + '　·　两题各折合 50 分。' + rule + '</p>' +
+        rule +
         `<label class="grade"><input type="checkbox" id="grade" ${game.autoGrade ? 'checked' : ''}>交卷后自动批改</label>
         <span class="sub">勾选后将试题、参考答案、正式作答、附件和计时记录交给 Codex，消耗额度。</span>` +
         (archive
             ? `<p>仅解锁所选往期款。开考后不退金币。</p>
                <button id="albumStartArchive" class="primary">支付 ${farm.archiveFee} 金币并开考</button>`
-            : button('start', '开始考试', 'primary')) +
+            : button('start', '开始考试', 'primary', 'data-challenge="' + esc(test.id) + '"')) +
         returnButton
     );
 }
@@ -198,10 +173,6 @@ function scoreRow(result) {
     const date = result.date ? result.date.slice(5) + ' · ' : '';
     return '<div class="accessScore">' + row(esc(date + result.label), '<span>折合 ' + result.total + '/100</span>') + details + '</div>';
 }
-function enterRound() {
-    const count = game.rounds > 1 ? ' · 剩 ' + game.rounds + ' 次' : '';
-    return button('enter', '开始经营 · 5 分钟' + count, 'primary');
-}
 function ownedAction(item) {
     const reward = 'data-reward="' + esc(item.date) + '"';
     const type = items.placement[item.kind];
@@ -216,10 +187,9 @@ function ownedAction(item) {
 function invitation() {
     const result = game.lastResult;
     const receipt = result?.receipt;
-    const pending = game.generating && game.offer?.date !== PaperdeskTime.date();
-    if (pending || !game.offer?.name) {
+    if (game.generating || !game.offer?.name) {
         return heading('今日物品') + itemReceipt(receipt) +
-            '<div class="designing"><i></i>正在制作模型</div>' + (game.pass ? enterRound() : '');
+            '<div class="designing"><i></i>正在制作模型</div>';
     }
     const owned = game.collection.find(item => item.date === game.offer.date);
     const offerLink = game.challenge ? button('exam', '答完交卷即得　›', 'offerLink') : '';
@@ -230,17 +200,13 @@ function invitation() {
         html += itemReceipt(receipt);
     }
     html += scoreRow(result);
-    if (game.pass) {
-        if (!result?.passed) {
-            html += row('此前获得', '<span>经营 ' + game.rounds + ' 次</span>');
-        }
-        html += enterRound();
-    }
     if (result?.pending) {
-        html += row('经营资格待评分', button('review', '去评分　›', 'plain'));
+        html += row(esc(result.label), button('review', '去评分　›', 'plain'));
     }
-    if (game.pass && owned) {
-        return html + button('correct', '订正赚金币', 'plain');
+    if (game.qualified) {
+        const name = farm.names[game.qualified];
+        const price = farm.landPrices[game.qualified][0];
+        html += button('qualified', '购买' + name + '　·　' + price + ' 金币', 'primary');
     }
     const due = farm.promotionDue(game);
     if (due && !game.challenge?.promotion) {
@@ -254,8 +220,11 @@ function invitation() {
         );
     }
     const regular = !game.challenge.promotion && !game.challenge.destination;
-    const label = owned && regular ? '挑战经营资格' : challengeName(game.challenge);
+    const label = owned && regular ? '再练一卷' : challengeName(game.challenge);
     html += button('exam', label + '　·　' + game.challenge.minutes + ' 分钟', owned ? 'minor' : 'primary');
+    if (owned) {
+        html += button('correct', '订正赚金币', 'plain');
+    }
     if (result && !result.pending) {
         html += button('review', '查看上次作答', 'plain');
     }
@@ -327,22 +296,6 @@ function prices() {
     );
 }
 
-function farmHome() {
-    const name = farm.names[game.current];
-    return (
-        heading(name, 256 + here().owned.length * 48 + ' / 1024 格') +
-        (game.qualified
-            ? button(
-                  'qualified',
-                  '购买' + farm.names[game.qualified] + '　·　' + farm.landPrices[game.qualified][0] + ' 金币',
-                  'primary',
-              )
-            : '') +
-        button('inventory', '收成和收藏') +
-        button('prices', '查看物价') +
-        button('leave', '结束本轮', 'plain')
-    );
-}
 // 收成图标独立于三维场景，库存变化时只需更新数量。
 const harvestArt = {
     wheat: `<g transform="rotate(30 24 24)">
@@ -412,9 +365,7 @@ function restoreCard() {
     if (selected !== null) {
         const price = farm.restoreCost(stored, game.current, selected);
         action = price ? row('搬迁费用', money(price)) : row('放回原位', '免费');
-        if (!active()) {
-            action += studyEntry();
-        } else if (game.coins < price) {
+        if (game.coins < price) {
             action += button('correct', '还差 ' + (price - game.coins) + ' 枚 · 去订正', 'primary');
         } else {
             action += button('restore', '确认安放', 'primary');
@@ -433,10 +384,8 @@ function areaCard() {
         actions = '<p>请先解锁「' + left + '」或「' + right + '」。</p>';
     } else if (game.coins < cost) {
         actions = row('还差', money(cost - game.coins)) + button('correct', '去订正', 'primary');
-    } else if (active()) {
-        actions = button('unlock', '确认解锁　−' + cost, 'primary');
     } else {
-        actions = studyEntry();
+        actions = button('unlock', '确认解锁　−' + cost, 'primary');
     }
     return (
         heading(plot.label, ['', '平地', '岸地', '角地'][plot.tier]) +
@@ -455,7 +404,7 @@ function choices() {
     if (category !== 'sow') {
         options.push(button('terrainOpen', '编辑地形', ''));
     }
-    for (const stored of selected === null || !active() || category === 'sow' ? [] : game.storage) {
+    for (const stored of selected === null || category === 'sow' ? [] : game.storage) {
         const title = esc(storedName(stored));
         const price = farm.restoreCost(stored, game.current, selected);
         options.push(
@@ -537,14 +486,6 @@ function plan() {
     }
     if (selected === null) {
         html += '<p>点选岛上的空地。</p>';
-        if (crop && !active()) {
-            html += row('播种条件', '<span>需要经营时间</span>');
-        }
-    } else if (!active() && (!item || crop)) {
-        html += studyEntry();
-        if (game.coins < cost) {
-            html += button('correct', '还差 ' + (cost - game.coins) + ' 枚 · 去订正', 'plain');
-        }
     } else if (game.coins < cost) {
         html += button('correct', '金币不足，去订正', 'primary');
     } else {
@@ -567,9 +508,6 @@ function detail() {
 
     if (cell.due) {
         html += '<div id="production">' + productionStatus(cell, Date.now()) + '</div>';
-        if (!active()) {
-            return html + back();
-        }
     } else if (cell.type === 'mill' || cell.type === 'coop') {
         html += button('produce', cell.type === 'mill' ? '磨面　−2 小麦' : '喂鸡　−1 小麦', 'primary');
     } else if (cell.type === 'house') {
@@ -637,7 +575,7 @@ function content() {
         case 'moving':
             return moving();
         default:
-            return active() ? farmHome() : invitation();
+            return invitation();
     }
 }
 
@@ -682,9 +620,10 @@ function markers() {
 function addCellMarkers(pins) {
     const editing = screen === 'terrain';
     const choosing = screen === 'plan' || screen === 'stored';
-    const inspectOnly = (!active() && !choosing && !editing) || surveying();
+    const survey = surveying();
+    const showSpaces = choosing || editing || screen === 'choices' || screen === 'moving';
     const ground = terrainEditor.preview().ground;
-    const positions = inspectOnly ? Object.keys(here().cells).map(Number) : farm.positions;
+    const positions = showSpaces ? farm.positions : Object.keys(here().cells).map(Number);
     for (const index of positions) {
         if (!farm.available(game, index)) {
             continue;
@@ -693,7 +632,7 @@ function addCellMarkers(pins) {
         if (cell && (choosing || editing)) {
             continue;
         }
-        if ((inspectOnly && !cell?.due) || (ground[index] && !editing)) {
+        if ((survey && !cell?.due) || (ground[index] && !editing)) {
             continue;
         }
         const ready = cell?.due <= Date.now();
@@ -739,16 +678,13 @@ function clockFace(time) {
 }
 function productionStatus(cell, now) {
     const labels = {
-        crop: ['成熟时间', '已成熟', '收获'],
-        mill: ['磨面完成', '面粉已磨好', '收面粉'],
-        coop: ['产蛋时间', '鸡蛋已产出', '收鸡蛋'],
+        crop: ['成熟时间', '收获'],
+        mill: ['磨面完成', '收面粉'],
+        coop: ['产蛋时间', '收鸡蛋'],
     };
-    const [finishLabel, readyLabel, claim] = labels[cell.crop ? 'crop' : cell.type];
+    const [finishLabel, claim] = labels[cell.crop ? 'crop' : cell.type];
     if (now >= cell.due) {
-        if (active()) {
-            return button('produce', claim, 'primary');
-        }
-        return row(readyLabel, '可收取') + studyEntry();
+        return button('produce', claim, 'primary');
     }
     const finish = islandTimeAt(cell.due);
     const clock = finish.day === islandTimeAt(now).day ? finish.clock : finish.date + ' ' + finish.clock;
@@ -775,10 +711,6 @@ function paint(now = Date.now()) {
         scene.size();
     }
     scene.setSun(time.hour);
-}
-function timer() {
-    const left = Math.max(0, Math.ceil((game.until - Date.now()) / 1000));
-    return Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
 }
 function viewControls() {
     const needle = `<svg viewBox="0 0 24 24" aria-hidden="true">
@@ -814,7 +746,7 @@ function renderPanel() {
     if (!panel.hidden && screen === 'home') {
         const chevron = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
             stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M9 5L16 12L9 19"/></svg>`;
-        const label = dailyPanel() ? '收起今日物品' : '收起面板';
+        const label = '收起今日物品';
         panel.querySelector('.kicker').insertAdjacentHTML(
             'beforeend',
             button('fold', chevron, 'fold', `title="${label} (Esc)" aria-label="${label}"`),
@@ -833,12 +765,9 @@ function render() {
         button('map', '群岛海图', '') +
         `<b title="${levelHint()}">Lv.${game.level}</b>` +
         button('wallet', money(game.coins), '', 'title="金币明细与物价"');
-    const remaining = active()
-        ? `<div class="pill sessionTime"><span>经营</span><b id="timer">${timer()}</b></div>`
-        : '';
     const time = islandTimeAt(Date.now());
     element('head').innerHTML =
-        `<div class="pill">${actions}</div>${viewControls()}${clockFace(time)}${remaining}`;
+        `<div class="pill">${actions}</div>${viewControls()}${clockFace(time)}`;
     element('sceneName').innerHTML = `<small>麦穗湾</small><strong>${farm.names[game.current]}</strong>`;
     markers();
     paint();
@@ -868,17 +797,13 @@ function mapOpen(index) {
         const eligible = game.qualified === index;
         const condition = eligible ? '已通过开岛卷' : 'Lv.' + farm.islandLevels[index] + ' · 开岛卷';
         entry = condition + ' · ' + price + ' 金币';
-        if (eligible && active()) {
+        if (eligible) {
             entry = button('purchase', '购买岛屿　·　' + price + ' 金币', 'primary');
-        } else if (game.challenge?.destination === index && !active() && !game.pass) {
+        } else if (game.challenge?.destination === index && !game.generating) {
             entry = button('islandExam', '查看开岛卷　›', 'primary');
-        } else if (eligible && game.pass) {
-            entry = button('enterIsland', '开始经营　·　5 分钟', 'primary');
         }
-    } else if (active()) {
-        entry = button('visit', '进入' + farm.names[index], 'primary');
     } else {
-        entry = '已开放';
+        entry = button('visit', '进入' + farm.names[index], 'primary');
     }
     chart.innerHTML = `<div class="spread"><h2>群岛海图</h2>${button('close', '关闭　×', '')}</div>
         <div class="chart">${chartImage(index)}${labels}</div>
@@ -995,9 +920,6 @@ function handleButton(target) {
             closeMap();
             screen = 'exam';
             break;
-        case 'enterIsland':
-            closeMap();
-            return send('enter');
         case 'buy':
             return send('buy', {index: selectedIsland});
         case 'area':
@@ -1053,10 +975,13 @@ function handleButton(target) {
             screen = 'moving';
             break;
         case 'start':
-            return send('start', {autoGrade: element('grade').checked, draft: plannedCell, date: game.offer.date});
+            return send('start', {
+                autoGrade: element('grade').checked,
+                date: game.offer.date,
+                challengeId: target.dataset.challenge,
+            });
         case 'exam':
-            plannedCell = editingDraft();
-            if (element('album').open || (screen === 'home' && dailyPanel())) {
+            if (element('album').open || (screen === 'home' && !game.claimed)) {
                 return dailyAlbum.showExam();
             }
             screen = 'exam';
@@ -1070,8 +995,6 @@ function handleButton(target) {
             return send(op, {index: selected});
         case 'move':
             return send('move', {from: selected, index: destination});
-        case 'enter':
-            return send('enter', {draft: editingDraft()});
         case 'review':
         case 'correct':
             if (element('album').open) {
@@ -1079,7 +1002,6 @@ function handleButton(target) {
             }
             return send(op, {draft: editingDraft()});
         case 'refresh':
-        case 'leave':
             return send(op);
         default:
             screen = op;
@@ -1134,20 +1056,22 @@ window.addEventListener('message', (event) => {
         return;
     }
     farmForeground = event.data.foreground ?? true;
-    const newSession = !game || game.until !== event.data.until || game.pass !== event.data.pass;
     const newDay = game?.offer?.date !== event.data.offer?.date;
-    if (!game || (!event.data.background && newSession) || game.current !== event.data.current) {
-        const scale = farm.playing(event.data, Date.now()) ? homeScale : 1;
-        Object.assign(cameraState, defaultView, {scale, touring: false});
+    if (!game || game.current !== event.data.current) {
+        Object.assign(cameraState, defaultView, {touring: false});
+    }
+    if (element('album').open && game.challenge?.id !== event.data.challenge?.id) {
+        element('album').close();
+        notify('试卷已更新，请重新查看');
     }
     const keepPlan =
         game && (event.data.background || game.generating && !event.data.generating) &&
         game.current === event.data.current &&
         ['choices', 'plan', 'expand', 'area', 'prices', 'wallet', 'stored', 'inventory'].includes(screen);
-    const keepTerrain = screen === 'terrain' && (!newSession || event.data.background) && game.current === event.data.current;
+    const keepTerrain = screen === 'terrain' && game.current === event.data.current;
     game = event.data;
-    if ((newSession || newDay) && !element('album').open) {
-        folded = dailyPanel() && Boolean(game.folded);
+    if (newDay) {
+        folded = Boolean(game.folded);
     }
     if (keepTerrain) {
         terrainEditor.sync();
@@ -1200,21 +1124,11 @@ function pulse() {
         return;
     }
     const now = Date.now();
-    const counter = element('timer');
-    if (counter && !active()) {
-        closeMap();
-        counter.remove();
-        send('refresh');
-        return;
-    }
     const second = Math.floor(now / 1000);
     if (lastSecond === second) {
         return;
     }
     lastSecond = second;
-    if (counter) {
-        counter.textContent = timer();
-    }
     const status = element('production');
     if (status) {
         const cell = here().cells[selected];
@@ -1236,10 +1150,7 @@ function pulse() {
         element('islandTime').outerHTML = clockFace(time);
         if (lastDay !== time.day) {
             lastDay = time.day;
-            if (!active()) {
-                send('refresh');
-                return;
-            }
+            send('refresh', {background: true});
         }
     }
     // 详情和地图独立刷新，避免时钟跳分钟时关闭弹窗、打断选址或重置模型视角。

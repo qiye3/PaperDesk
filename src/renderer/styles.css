@@ -2268,3 +2268,9 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
 .zy-review-row .zy-links { margin: 6px 0; }
 .zy-review-row .btn { white-space: normal; overflow-wrap: anywhere; height: auto; }
 .zy-priority { font-size: 12px; color: var(--accent); font-weight: 600; }
+
+/* 从订正页返回后，到账提示避开农场工具栏。 */
+#app:has(#wheatbay) ~ #toast {
+    bottom: 88px;
+    pointer-events: none;
+}
