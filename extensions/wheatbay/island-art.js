@@ -10,6 +10,29 @@ function localParts(item) {
     function add(shape, paint, x, y, z, width, height, depth, roll = 0, pitch = 0, yaw = 0) {
         parts.push({shape, paint, x, y, z, width, height, depth, pitch, yaw, roll});
     }
+    if (item.kind === 'pine' || item.kind === 'tree') {
+        add('tube', wood, 0, 0.35, 0, 0.16, 0.7, 0.16);
+        if (item.kind === 'pine') {
+            add('cone', '#22674f', 0, 0.69, 0, 1.04, 0.88, 1.04);
+            add('cone', '#328863', 0, 1.02, 0, 0.85, 0.81, 0.85);
+            add('cone', '#69ad70', 0, 1.31, 0, 0.61, 0.68, 0.61);
+        } else {
+            add('sphere', '#488450', -0.19, 0.76, -0.12, 0.95, 0.81, 0.85);
+            add('sphere', '#7dad4f', 0.24, 0.82, 0.12, 0.82, 0.82, 0.83);
+            add('sphere', '#9bc85c', -0.04, 1.15, 0, 0.89, 0.79, 0.92);
+        }
+        return parts;
+    }
+    if (item.kind === 'beacon') {
+        for (let i = 0; i < 5; i++) {
+            const width = 0.72 - i * 0.07;
+            add('tube', i % 2 ? '#cf4938' : cream, 0, 0.13 + i * 0.25, 0, width, 0.26, width);
+        }
+        add('tube', ink, 0, 1.29, 0, 0.64, 0.09, 0.64);
+        add('tube', brass, 0, 1.46, 0, 0.4, 0.28, 0.4);
+        add('cone', '#cf4938', 0, 1.71, 0, 0.65, 0.25, 0.65);
+        return parts;
+    }
     if (item.kind === 'duck') {
         add('tube', wood, 0, 0.08, 0, 1.25, 0.14, 1.15);
         add('tube', brass, 0, 0.165, 0, 1.22, 0.05, 1.14);
@@ -97,14 +120,22 @@ function localParts(item) {
             }
         }
     } else {
-        add('box', '#87c9d1', 0, 0.35, 0, 0.98, 0.67, 0.82);
+        const mill = item.kind === 'mill';
+        const timber = mill || item.kind === 'coop';
+        add('box', timber ? '#e9ac6c' : '#87c9d1', 0, 0.35, 0, 0.98, 0.67, 0.82);
         for (const side of [-1, 1]) {
-            add('box', color, side * 0.265, 0.81, 0, 0.665, 0.09, 1, -side * 30);
+            add('box', timber ? '#bd5139' : color, side * 0.265, 0.81, 0, 0.665, 0.09, 1, -side * 30);
             for (const z of [-0.42, 0.42]) {
                 add('box', wood, side * 0.47, 0.35, z, 0.053, 0.7, 0.054);
             }
         }
         add('box', wood, 0, 0.265, 0.438, 0.37, 0.53, 0.045);
+        if (mill) {
+            for (const angle of [-45, 45]) {
+                add('box', cream, 0, 0.71, 0.56, 0.12, 1.42, 0.06, angle);
+            }
+            add('sphere', wood, 0, 0.71, 0.61, 0.22, 0.22, 0.18);
+        }
     }
     return parts;
 }

@@ -178,6 +178,7 @@ test('难题不足不降级出晋级卷，普通卷交卷即换题，评分不�
     study.refresh(game, state, now + 1000);
     assert.equal(game.challenge.id, id);
     assert.equal(game.challenge.promotion, null);
+    assert.match(study.promotionGap(state, game.offer.date), /主问题/);
     state.attempts.push(attempt);
     attempt.questionGrades.rain.score = null;
     study.refresh(game, state, now + 2000);
@@ -188,6 +189,7 @@ test('难题不足不降级出晋级卷，普通卷交卷即换题，评分不�
     study.refresh(game, state, now + 3000);
     const next = game.challenge;
     assert.equal(next.promotion, 10);
+    assert.equal(study.promotionGap(state, game.offer.date), '');
     attempt.questionGrades.rain.score = 20;
     study.refresh(game, state, now + 4000);
     assert.equal(game.challenge.id, next.id);
@@ -331,7 +333,10 @@ test('磨面和产蛋按真实时间推进，提前领取不重复扣料，收�
         assert.ok(farm.act(game, {action: 'store', index: 558}, now + 1500));
         assert.equal(game.stock.wheat, type === 'mill' ? 3 : 4);
         const restored = JSON.parse(JSON.stringify(game));
-        assert.equal(farm.act(restored, produce, due), undefined);
+        const claim = {...produce, expectedDue: due};
+        assert.equal(farm.act(restored, claim, due), undefined);
+        assert.ok(farm.act(restored, claim, due + 1));
+        assert.equal(restored.stock.wheat, game.stock.wheat);
         assert.equal(restored.stock[product], 1);
         assert.equal(restored.islands[0].cells[558].due, undefined);
     }
@@ -660,4 +665,32 @@ test('图鉴检索覆盖所有日期，模型按页读取，跳过损坏和未�
     assert.deepEqual(page[0].parts, sampleLamp().parts);
     await assert.rejects(designer.albumRecords(directory, dates));
     assert.equal(fs.readFileSync(path.join(directory, dates[0] + '.json'), 'utf8'), record(dates[0]));
+});
+
+test('连续播种整批结算，失败或重复确认不改变余额和地块', () => {
+    const game = farm.create(now);
+    const island = farm.current(game);
+    const indices = farm.positions.filter(i => farm.available(game, i) && !island.cells[i] && !island.ground[i]).slice(0, 3);
+    const order = {action: 'sow', island: 0, type: 'wheat', indices};
+    game.coins = 5;
+    const before = structuredClone(game);
+    for (const changes of [{}, {island: 1}, {type: 'lamp'}, {reward: 'missing'},
+        {indices: [indices[0], indices[0]]}, {indices: [indices[0], -1]}]) {
+        assert.ok(farm.act(game, {...order, ...changes}, now));
+        assert.deepEqual(game, before);
+    }
+    game.collection.push({kind: 'seed', date: '2026-12-01', name: '紫芒穗麦'});
+    order.reward = '2026-12-01';
+    game.coins = 12;
+    assert.equal(farm.act(game, order, now), undefined);
+    assert.equal(game.coins, 0);
+    assert.equal(game.ledger.at(-1).label, '播种 · 紫芒穗麦 ×3');
+    assert.equal(game.ledger.at(-1).amount, -12);
+    for (const index of indices) {
+        assert.equal(island.cells[index].reward, order.reward);
+        assert.equal(island.cells[index].due, now + 240 * 60000);
+    }
+    const after = structuredClone(game);
+    assert.ok(farm.act(game, order, now));
+    assert.deepEqual(game, after);
 });

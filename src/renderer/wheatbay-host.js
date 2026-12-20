@@ -60,17 +60,19 @@
     }
 
     function ledgerRows(game, state) {
-        return game.ledger.map(entry => {
+        const attempts = new Map(state.attempts.map(attempt => [attempt.id, attempt]));
+        const titles = new Map(state.questions.map(question => [question.id, question.title]));
+        return game.ledger.map((entry, index) => {
             const {amount, at, label, island} = entry;
             if (label) {
                 return {amount, at, label, island};
             }
-            const question = state.questions.find(item => item.id === entry.key);
-            const attempt = state.attempts.find(item => item.id === entry.attemptId);
+            const attempt = attempts.get(entry.attemptId);
             const part = attempt?.questions.find(item => item.id === entry.questionId);
-            const title = part?.title || question?.title || '已评分的作答';
-            return {amount, at, label: '订正 · ' + title};
-        }).reverse();
+            const title = part?.title || titles.get(entry.key) || '已评分的作答';
+            const link = part && attempt.stage === 'done' ? index : undefined;
+            return {amount, at, label: '订正 · ' + title, link};
+        }).reverse().sort((a, b) => b.at - a.at);
     }
     function presentation(game, state) {
         const {offer, challenge} = game;
@@ -83,7 +85,7 @@
             level: game.level,
             xp: game.xp,
             coins: game.coins,
-            ledger: ledgerRows(game, state),
+            ledgerSize: game.ledger.length,
             current: game.current,
             qualified: game.qualified,
             storage: game.storage,
@@ -96,19 +98,52 @@
                 id: challenge.id, titles, minutes: challenge.minutes,
                 destination: challenge.destination, promotion: challenge.promotion,
             },
+            gap: challenge ? '' : IslandStudy.challengeGap(state, PaperdeskDaily.localDate()),
             claimed: game.collection.some((item) => item.date === offer.date),
             autoGrade: Boolean(state.settings.training?.rush?.autoGrade),
         };
     }
 
-    function connect({getState, busy, toast, launch, openQuestion, review}) {
+    function connect({getState, busy, toast, launch, openQuestion, openLibrary, review, refreshReceipt}) {
         let generating = false;
         let focusReward = '';
+        let focusView = '';
+        let earning = '';
+        let lastReview;
         let checkedExam = '';
         let receipts = {};
         let foreground = document.hasFocus();
         const draftKey = 'paperdesk.wheatbay.plan';
+        // 经营草稿跟随当前窗口和岛屿。复盘跳转只指定要打开的窗口，不消耗经营草稿。
+        const workKey = island => draftKey + '.island.' + island;
+        root.PaperdeskWheatbay.returnLabel = id => {
+            const draft = JSON.parse(sessionStorage.getItem(draftKey));
+            if (draft?.attemptId !== id) return '';
+            return draft.indices && IslandFarm.seedPrices[draft.type] ? '回岛继续播种' : '返回麦穗湾';
+        };
+        root.PaperdeskWheatbay.sowingGoal = attempt => {
+            const draft = JSON.parse(sessionStorage.getItem(draftKey));
+            if (draft?.attemptId !== attempt.id || !draft.indices?.length || !enabled()) return;
+            const game = JSON.parse(localStorage.getItem(saveKey));
+            if (!game || game.current !== draft.island) return;
+            const price = IslandFarm.seedPrices[draft.reward ? 'seed' : draft.type];
+            const missing = draft.indices.length * price - game.coins;
+            if (!price) return;
+            if (missing <= 0) return {ready: true};
+            const state = getState();
+            const next = IslandStudy.correctionTarget({...state, attempts: [attempt]}, game) ||
+                IslandStudy.correctionTarget(state, game);
+            return {missing, next};
+        };
+        root.PaperdeskWheatbay.continueEarning = attempt => {
+            const next = root.PaperdeskWheatbay.sowingGoal(attempt)?.next;
+            if (!next) return;
+            const draft = JSON.parse(sessionStorage.getItem(draftKey));
+            sessionStorage.setItem(draftKey, JSON.stringify({...draft, attemptId: next.id}));
+            review(next.id, next.index, next.grading ? 'earn' : 'correction');
+        };
         function save(game) {
+            lastReview = undefined;
             localStorage.setItem(saveKey, JSON.stringify(game));
             receipts = game.receipts || {};
         }
@@ -128,9 +163,40 @@
                 save(game);
                 toast('订正 +' + (game.coins - before) + ' 金币　余额 ' + game.coins);
             }
-            return label;
+            return document.getElementById('reviewRewards') && label.startsWith('已到账') ? '' : label;
         };
-        root.PaperdeskWheatbay.focusReward = date => {
+        // 切题和展开详情不重算整份存档。只有已保存的评分变化才需要重新核算。
+        root.PaperdeskWheatbay.examRewards = attempt => {
+            const state = getState();
+            if (!enabled() || state.active || attempt.stage !== 'done' || attempt.training?.kind === 'calc') return;
+            const scores = attempt.questions.map(part => attempt.questionGrades?.[part.id]?.score);
+            const grades = JSON.stringify(scores);
+            if (lastReview?.attempt === attempt && lastReview.grades === grades) return lastReview.result;
+            const saved = localStorage.getItem(saveKey);
+            if (!saved) return;
+            const game = JSON.parse(saved);
+            IslandFarm.migrate(game);
+            // 旧版跨日试卷可能正在读取原定稿，先保留挑战，等物品归档后再结算。
+            const loadingItem = IslandStudy.matchesChallenge(game, attempt) && !game.receipts?.[attempt.id] &&
+                !game.challenge.reward && !game.challenge.archive &&
+                game.offer?.date !== PaperdeskDaily.localDate(new Date(attempt.start));
+            if (!loadingItem && attempt.start >= game.since && scores.some(Number.isFinite)) {
+                IslandStudy.settle(game, state);
+                if (JSON.stringify(game) !== saved) save(game);
+            }
+            const result = IslandStudy.examRewards(game, attempt);
+            result.eligible = attempt.start >= game.since;
+            lastReview = {attempt, grades, result};
+            return result;
+        };
+        root.PaperdeskWheatbay.pendingItem = id => {
+            const game = JSON.parse(localStorage.getItem(saveKey));
+            if (!id || game?.challenge?.id !== id) return;
+            const item = game.challenge.archive || game.challenge.reward || game.offer;
+            if (item && !game.collection.some(entry => entry.date === item.date)) return item.name;
+        };
+        root.PaperdeskWheatbay.focusReward = (date, view = '') => {
+            focusView = view;
             focusReward = date;
         };
         root.PaperdeskWheatbay.refresh = () => dispatch({action: 'refresh', background: true}, getState());
@@ -157,9 +223,7 @@
             IslandStudy.awardItem(latest, attempt, item);
             if (latest.receipts?.[attempt.id]) {
                 save(latest);
-                if (latest.receipts[attempt.id].newItem) {
-                    toast(item.name + ' 已入库');
-                }
+                refreshReceipt?.(attempt.id);
                 if (!busy()) {
                     root.PaperdeskWheatbay.refresh();
                 }
@@ -170,24 +234,24 @@
             if (!frame || busy() || !enabled() || getState().active) {
                 return;
             }
-            const draft = JSON.parse(sessionStorage.getItem(draftKey));
-            if (draft) {
-                sessionStorage.removeItem(draftKey);
-            }
+            const intent = JSON.parse(sessionStorage.getItem(draftKey));
+            const work = details.initial && JSON.parse(sessionStorage.getItem(workKey(game.current)));
+            const draft = work || intent;
+            if (intent) sessionStorage.removeItem(draftKey);
             frame.contentWindow.postMessage(
                 {
                     ...presentation(game, getState()),
                     message,
                     ...details,
                     generating,
-                    focusReward,
+                    focusReward, focusView, earning,
                     draft,
                     foreground,
                     folded: localStorage.getItem(foldedKey) === PaperdeskDaily.localDate(),
                 },
                 '*',
             );
-            focusReward = '';
+            focusReward = focusView = '';
         }
         root.paperdesk?.onWindowFocus((focused) => {
             foreground = focused;
@@ -274,13 +338,16 @@
                 }, '*');
             }
         }
+        // 往期定稿读取期间可能返回图鉴或重新选款。仅最近一次仍打开的请求能开考。
+        let archiveRequest;
         async function startArchive(quote) {
+            archiveRequest = quote;
             const frame = document.getElementById('wheatbay');
-            const current = () => frame?.isConnected && frame === document.getElementById('wheatbay') &&
+            const current = () => archiveRequest === quote && frame?.isConnected && frame === document.getElementById('wheatbay') &&
                 enabled() && !busy() && !getState().active;
             const report = error => {
                 if (current()) {
-                    frame.contentWindow.postMessage({wheatbay: 'archiveError', error}, '*');
+                    frame.contentWindow.postMessage({wheatbay: 'archiveError', request: quote.request, error}, '*');
                 }
             };
             try {
@@ -316,9 +383,18 @@
                 }
             } catch {
                 report('无法开启往期挑战，请重新打开图鉴');
+            } finally {
+                if (archiveRequest === quote) archiveRequest = null;
             }
         }
         function dispatch(data, state) {
+            if (data.action === 'rememberWork') {
+                if (!Number.isInteger(data.island) || data.island < 0 || data.island >= IslandFarm.names.length) return;
+                const key = workKey(data.island);
+                if (data.draft) sessionStorage.setItem(key, JSON.stringify(data.draft));
+                else sessionStorage.removeItem(key);
+                return;
+            }
             if (data.action === 'foldToday') {
                 if (data.folded) {
                     localStorage.setItem(foldedKey, PaperdeskDaily.localDate());
@@ -335,6 +411,8 @@
                 prepare();
                 const {xp, coins, level} = game;
                 IslandStudy.refresh(game, state, now);
+                const target = IslandStudy.correctionTarget(state, game);
+                earning = target ? (target.grading ? 'grade' : 'correct') : 'challenge';
                 save(game);
                 const rewards = [];
                 if (game.xp > xp) {
@@ -346,11 +424,43 @@
                 if (game.coins > coins) {
                     rewards.push('金币 +' + (game.coins - coins));
                 }
-                send(game, rewards.join('　'), {background: Boolean(data.background)});
+                send(game, rewards.join('　'), {initial: action === 'ready', background: Boolean(data.background)});
                 return;
+            }
+            if (action === 'promotionGap') {
+                const due = IslandFarm.promotionDue(game);
+                if (due && !game.challenge?.promotion) {
+                    const gap = IslandStudy.promotionGap(state, PaperdeskDaily.localDate());
+                    document.getElementById('wheatbay').contentWindow.postMessage({wheatbay: 'promotionGap', due, gap}, '*');
+                }
+                return;
+            }
+            if (action === 'library') {
+                if (data.draft) sessionStorage.setItem(draftKey, JSON.stringify(data.draft));
+                return openLibrary(Boolean(data.add));
+            }
+            if (action === 'ledger') {
+                const frame = document.getElementById('wheatbay');
+                frame.contentWindow.postMessage({
+                    wheatbay: 'ledger', request: data.request, entries: ledgerRows(game, state),
+                }, '*');
+                return;
+            }
+            if (action === 'ledgerReview') {
+                const entry = Number.isInteger(data.index) && game.ledger[data.index];
+                if (!entry || entry.at !== data.at || !entry.attemptId || entry.amount <= 0) return;
+                const attempt = state.attempts.find(item => item.id === entry.attemptId && item.stage === 'done');
+                const index = attempt?.questions.findIndex(part => part.id === entry.questionId);
+                if (!attempt || index < 0) return toast('找不到这次订正的作答');
+                if (data.draft) sessionStorage.setItem(draftKey, JSON.stringify(data.draft));
+                return review(attempt.id, index, 'correction');
             }
             if (action === 'album') {
                 return showAlbum(game, data);
+            }
+            if (action === 'cancelArchive') {
+                if (archiveRequest?.request === data.request) archiveRequest = null;
+                return;
             }
             if (action === 'startArchive') {
                 return startArchive(data);
@@ -359,11 +469,11 @@
                 const target = IslandStudy.correctionTarget(state, game);
                 if (target) {
                     if (data.draft) {
-                        sessionStorage.setItem(draftKey, JSON.stringify(data.draft));
+                        sessionStorage.setItem(draftKey, JSON.stringify({...data.draft, attemptId: target.id}));
                     }
-                    review(target.id, target.index, 'correction');
+                    review(target.id, target.index, target.grading ? 'earn' : 'correction');
                 } else {
-                    toast('暂无可赚金币的已评分作答');
+                    dispatch({action: 'refresh', background: true}, state);
                 }
                 return;
             }
@@ -398,7 +508,8 @@
                     state.questions.find((question) => question.id === id && !question.deletedAt),
                 );
                 if (questions.every(Boolean)) {
-                    sessionStorage.removeItem(draftKey);
+                    if (data.draft) sessionStorage.setItem(draftKey, JSON.stringify(data.draft));
+                    else sessionStorage.removeItem(draftKey);
                     // 开考时锁定款式和考试编号，跨日也按这份卷结算。
                     const previous = localStorage.getItem(saveKey);
                     game.challenge = {...game.challenge, id: crypto.randomUUID(), reward: game.offer};
@@ -406,6 +517,10 @@
                     save(game);
                     try {
                         launch(questions, game.challenge, Boolean(data.autoGrade));
+                        const active = getState().active;
+                        if (active?.training?.islandId === game.challenge.id && data.draft) {
+                            sessionStorage.setItem(draftKey, JSON.stringify({...data.draft, attemptId: active.id}));
+                        }
                     } finally {
                         if (getState().active?.training?.islandId !== game.challenge.id) {
                             localStorage.setItem(saveKey, previous);
@@ -421,16 +536,29 @@
             const before = game.coins;
             const message = IslandFarm.act(game, data, now);
             if (!message) {
+                if (['sow', 'buildLine', 'terrain', 'place', 'restore', 'unlock'].includes(action)) {
+                    sessionStorage.removeItem(workKey(game.current));
+                }
                 save(game);
             }
             // 一次性落地动作不写入存档，重新进入岛屿或切换昼夜时不会重复播放。
             const placed = !message && ['place', 'move', 'restore'].includes(action) ? data.index : undefined;
             const copy = action === 'copy' ? {date: data.reward, error: message} : undefined;
             let feedback = message;
+            if (!message && (action === 'light' || action === 'takeLight' || action === 'copy' && data.place)) {
+                const count = IslandFarm.current(game).lights.filter(date => date === data.reward).length;
+                feedback = (action === 'takeLight' ? '已收回一盏' : '已放到海上') + ' · 本岛同款 ' + count + ' 盏';
+            }
             if (!feedback && game.coins < before && action !== 'copy') {
                 feedback = game.ledger.at(-1).label + '　−' + (before - game.coins) + ' 金币';
             }
-            send(game, feedback, {placed, copy});
+            const sowing = ['sow', 'buildLine'].includes(action) ? {error: message} : undefined;
+            if (!message && action === 'buildLine') {
+                feedback = '已铺设 ' + data.indices.length + ' 格' + (data.type === 'path' ? '石板路' : '木栅栏');
+            }
+            const produced = action === 'produce' ? data.index : undefined;
+            const harvested = action === 'harvestCrops' && !message;
+            send(game, feedback, {placed, copy, sowing, produced, harvested});
         }
         window.addEventListener('message', (event) => {
             const frame = document.getElementById('wheatbay');

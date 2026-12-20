@@ -196,22 +196,21 @@ test('同款独立计件。无须考试即可搬迁、播种、生产和跨日�
     assert.equal(game.stock.egg, 1);
 });
 
-test('宿主从定稿读取物品，启动失败退还金币，重复提交只开一卷', async () => {
-    const {game, state} = ready();
+function connectFarm(game, state, handlers) {
     let save = JSON.stringify(game);
-    let starts = 0;
-    let accepted = false;
     const replies = [];
     const frame = {isConnected: true, contentWindow: {postMessage: data => replies.push(data)}};
     let receive;
     const context = vm.createContext({
         IslandFarm: farm, IslandStudy: study, Date: {now: () => now},
+        PaperdeskDaily: {localDate: value => time.date(value ?? now)},
+        crypto: {randomUUID: () => 'locked'},
         paperdesk: {onWindowFocus() {}, islandAlbum: async () => [lamp]},
         localStorage: {
             getItem: key => key.endsWith('enabledSince') ? '1' : save,
             setItem(key, text) { save = text; },
         },
-        sessionStorage: {removeItem() {}},
+        sessionStorage: {getItem: () => null, removeItem() {}},
         setInterval() {},
         document: {hasFocus: () => true, getElementById: () => frame},
         addEventListener: (type, handler) => { receive = handler; },
@@ -220,6 +219,87 @@ test('宿主从定稿读取物品，启动失败退还金币，重复提交只�
     vm.runInContext(fs.readFileSync(require.resolve('../src/renderer/wheatbay-host.js'), 'utf8'), context);
     context.PaperdeskWheatbay.connect({
         getState: () => state, busy: () => false, toast: assert.fail,
+        ...handlers,
+    });
+    function request(data) {
+        receive({source: frame.contentWindow, data: {wheatbay: 'request', ...data}});
+    }
+    return {request, replies, saved: () => JSON.parse(save), host: context.PaperdeskWheatbay};
+}
+
+test('复盘按场累计评分经验，与订正金币分开，重新打开或重复保存不重复计酬', () => {
+    const {game, state} = ready();
+    game.challenge.reward = game.offer;
+    const attempt = {
+        id: 'graded', stage: 'done', minutes: 30, start: now,
+        questions: state.questions, answers: ['步骤一', '步骤二'],
+        training: {kind: 'rush', islandId: game.challenge.id},
+        questionGrades: {a: {score: 9}, b: {score: null}},
+    };
+    state.attempts.push(attempt);
+    const {host, saved} = connectFarm(game, state, {toast() {}});
+    const first = host.examRewards(attempt);
+    assert.equal(first.receipt.newItem, true);
+    assert.equal(first.xp, 12);
+    assert.equal(first.coins, 0);
+    attempt.questionGrades.b.score = 10;
+    const graded = host.examRewards(attempt);
+    assert.equal(graded.xp, 44);
+    assert.equal(graded.level, 2);
+    const corrections = require('../src/shared/corrections.js');
+    const metadata = corrections.source(state, attempt, attempt.questions[1]);
+    corrections.save(state, metadata, '另一种方法', true, new Date(now + 2000).toISOString());
+    host.correctionReward(metadata, true);
+    host.correctionReward(metadata, true);
+    assert.equal(host.examRewards(attempt).coins, 6);
+    const reloaded = connectFarm(saved(), state, {});
+    assert.equal(reloaded.host.examRewards(attempt).xp, 44);
+    assert.equal(reloaded.saved().xp, 44);
+    assert.equal(reloaded.saved().coins, 62);
+    assert.equal(reloaded.host.examRewards({...attempt, training: {kind: 'calc'}}), undefined);
+    state.active = {stage: 'exam'};
+    assert.equal(reloaded.host.examRewards(attempt), undefined);
+});
+
+test('旧档无法归属的经验和其他考试的订正都不算到本场', () => {
+    const {game, state} = ready();
+    submit(state, game, 10);
+    delete game.examRewards;
+    game.ledger.push({attemptId: 'previous', questionId: 'a', amount: 6, at: now});
+    const {host, saved} = connectFarm(game, state, {});
+    const row = host.examRewards(state.attempts[0]);
+    assert.equal(row.xp, 0);
+    assert.equal(row.coins, 0);
+    assert.equal(saved().xp, game.xp);
+});
+
+test('账本按时间显示，订正收入只打开对应考试里的那一小问', () => {
+    const {game, state} = ready();
+    state.attempts.push({id: 'exam', stage: 'done', questions: [{id: 'x', title: '同名题'}, {id: 'y', title: '同名题'}]});
+    game.ledger = [
+        {at: now, amount: -2, label: '播种 · 小麦', island: 0},
+        {at: now - 1, amount: 6, attemptId: 'exam', questionId: 'y'},
+    ];
+    const jumps = [];
+    const {request, replies} = connectFarm(game, state, {review: (...args) => jumps.push(args)});
+    request({action: 'ledger', request: 42});
+    const {entries} = replies[0];
+    assert.equal(replies[0].request, 42);
+    assert.equal(entries[0].link, undefined);
+    assert.equal(entries[1].label, '订正 · 同名题');
+    const action = {action: 'ledgerReview', index: entries[1].link, at: entries[1].at};
+    request({...action, at: now});
+    request(action);
+    state.active = {stage: 'exam'};
+    request(action);
+    assert.deepEqual(jumps, [['exam', 1, 'correction']]);
+});
+
+test('宿主从定稿读取物品，启动失败退还金币，重复提交只开一卷', async () => {
+    const {game, state} = ready();
+    let starts = 0;
+    let accepted = false;
+    const {request, replies, saved} = connectFarm(game, state, {
         launch(questions, challenge) {
             starts++;
             if (accepted) {
@@ -228,22 +308,20 @@ test('宿主从定稿读取物品，启动失败退还金币，重复提交只�
         },
     });
     function start() {
-        receive({source: frame.contentWindow, data: {
-            wheatbay: 'request', action: 'startArchive', ...quote, color: '金黄', parts: ['假模型'],
-        }});
+        request({action: 'startArchive', ...quote, color: '金黄', parts: ['假模型']});
     }
     const tick = () => new Promise(resolve => setImmediate(resolve));
     start();
     await tick();
     assert.equal(replies.at(-1).wheatbay, 'archiveError');
-    assert.deepEqual(JSON.parse(save), game);
+    assert.deepEqual(saved(), game);
     accepted = true;
     start();
     start();
     await tick();
     assert.equal(starts, 2);
-    assert.equal(JSON.parse(save).coins, 6);
-    assert.deepEqual(JSON.parse(save).challenge.archive, lamp);
+    assert.equal(saved().coins, 6);
+    assert.deepEqual(saved().challenge.archive, lamp);
 });
 
 test('小禾在池边坐下，在树下打盹。起身后再走，夜间问候和考试反馈随状态变化', () => {
@@ -400,4 +478,159 @@ test('往期缺失场次退费一次，开考和实际扣费均有明细，失�
     assert.equal(game.ledger.length, 3);
     assert.match(game.ledger.at(-1).label, /小麦/);
     assert.equal(game.ledger.at(-1).amount, -2);
+});
+
+test('每日卷从预览到回岛，未评分即获得锁定物品，跳转仅生效一次', async () => {
+    const {game, state} = ready();
+    const {date, name} = game.offer;
+    const {host, request, replies, saved} = connectFarm(game, state, {
+        launch(questions, challenge) {
+            state.active = {
+                id: 'today-exam', stage: 'exam', start: now, minutes: challenge.minutes, questions,
+                training: {kind: 'rush', islandId: challenge.id}, answers: ['步骤', ''], attachments: [[], [{}]],
+            };
+        },
+    });
+    request({action: 'start', challengeId: game.challenge.id, date});
+    assert.equal(host.pendingItem(state.active.training.islandId), name);
+    assert.equal(host.pendingItem('wrong'), undefined);
+    const attempt = {...state.active, stage: 'done'};
+    state.active = null;
+    state.attempts.push(attempt);
+    await host.prepare();
+    const {receipt} = host.examRewards(attempt);
+    assert.equal(receipt.newItem, true);
+    assert.equal(receipt.date, date);
+    assert.equal(host.pendingItem(attempt.training.islandId), undefined);
+    host.focusReward(receipt.date);
+    request({action: 'ready'});
+    assert.equal(replies[0].focusReward, date);
+    request({action: 'refresh'});
+    assert.equal(replies[1].focusReward, '');
+    assert.equal(saved().collection.length, 1);
+    assert.equal(saved().coins, game.coins);
+});
+
+test('补开核对期间取消不扣费，旧请求和迟到的取消都不会影响重新开考', async () => {
+    const {game, state} = ready();
+    let starts = 0;
+    const {request, replies, saved} = connectFarm(game, state, {
+        launch(questions, challenge, autoGrade) {
+            starts++;
+            assert.equal(autoGrade, true);
+            state.active = {training: {islandId: challenge.id}};
+        },
+    });
+    const start = {action: 'startArchive', ...quote};
+    const cancel = {action: 'cancelArchive', request: 1};
+    request({...start, request: 1});
+    request(cancel);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(starts, 0);
+    assert.deepEqual(saved(), game);
+    request({...start, request: 2});
+    request({...start, request: 3, autoGrade: true});
+    request(cancel);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(starts, 1);
+    assert.equal(saved().coins, 6);
+    assert.deepEqual(replies, []);
+});
+
+test('同款建筑收回后须先用库存，再次安放后才可添购一次', () => {
+    const {game} = ready();
+    const item = {...lamp, kind: 'fence', name: '木围栏'};
+    game.collection.push(item);
+    const index = 490;
+    const copy = {action: 'copy', reward: item.date, cost: 2};
+    assert.equal(farm.act(game, {action: 'place', type: item.kind, index, reward: item.date}, now), undefined);
+    assert.equal(farm.act(game, {action: 'store', index}, now), undefined);
+    const balance = game.coins;
+    assert.ok(farm.act(game, copy, now));
+    assert.equal(game.coins, balance);
+    assert.equal(farm.act(game, {action: 'restore', index, id: game.storage[0].id}, now), undefined);
+    assert.equal(farm.act(game, copy, now), undefined);
+    assert.ok(farm.act(game, copy, now));
+    assert.equal(game.coins, balance - 2);
+    assert.equal(farm.inStock(item), 1);
+});
+
+test('金币入口优先订正，待评分只定位有正式作答的题，跳过速练和草稿', () => {
+    const {game, state} = ready();
+    const attempt = {
+        id: 'pending', stage: 'done', start: now, minutes: 30, questions: state.questions,
+        answers: ['', ''], drafts: ['草稿', ''], attachments: [[], []], training: {kind: 'rush'},
+    };
+    state.attempts.push(attempt);
+    assert.equal(study.correctionTarget(state, game), undefined);
+    attempt.attachments[1].push({name: '作答'});
+    assert.deepEqual(study.correctionTarget(state, game), {id: 'pending', index: 1, grading: true});
+    const jumps = [];
+    const {request} = connectFarm(game, state, {review: (...args) => jumps.push(args)});
+    request({action: 'correct'});
+    assert.deepEqual(jumps, [['pending', 1, 'earn']]);
+    state.attempts.unshift({...attempt, id: 'full', questionGrades: {b: {score: 10}}});
+    assert.deepEqual(study.correctionTarget(state, game), {id: 'full', index: 1});
+    state.attempts.shift();
+    attempt.training.kind = 'calc';
+    assert.equal(study.correctionTarget(state, game), undefined);
+});
+
+test('石板路和木栅栏批量铺设先核对全部地块和材料，失败不扣库存', () => {
+    for (const [type, ingredient, cost] of [['path', 'wheat', 1], ['fence', 'carrot', 2]]) {
+        const {game} = ready();
+        const build = {action: 'buildLine', island: 0, type, indices: [490, 491]};
+        game.stock[ingredient] = cost;
+        assert.ok(farm.act(game, build, now));
+        assert.equal(game.stock[ingredient], cost);
+        assert.equal(farm.current(game).cells[490], undefined);
+        game.stock[ingredient] = 2 * cost;
+        assert.ok(farm.act(game, {...build, indices: [490, 490]}, now));
+        assert.ok(farm.act(game, {...build, reward: lamp.date}, now));
+        assert.equal(game.stock[ingredient], 2 * cost);
+        assert.equal(farm.act(game, build, now), undefined);
+        assert.equal(game.stock[ingredient], 0);
+        assert.equal(farm.current(game).cells[491].type, type);
+    }
+});
+
+test('批收仅收本岛成熟作物，限定麦按两份入库，重复请求不增产', () => {
+    const {game} = ready();
+    const {cells} = farm.current(game);
+    cells[490] = {type: 'wheat', crop: true, due: now, color: '金黄'};
+    cells[491] = {type: 'carrot', crop: true, due: now - 1};
+    cells[492] = {type: 'wheat', crop: true, due: now + 1};
+    cells[493] = {type: 'coop', due: now};
+    const batch = {action: 'harvestCrops', island: 0};
+    assert.ok(farm.act(game, {...batch, island: 1}, now));
+    assert.equal(farm.act(game, batch, now), undefined);
+    assert.ok(farm.act(game, batch, now));
+    assert.equal(game.stock.wheat, 2);
+    assert.equal(game.stock.carrot, 1);
+    assert.ok(cells[492] && cells[493]);
+});
+
+test('题库缺口区分普通题与主问题，长时三级题可以补足主问题', () => {
+    const {state} = ready();
+    const gap = () => study.challengeGap(state, lamp.date);
+    const main = state.questions.pop();
+    assert.match(gap(), /L4/);
+    state.questions.push({...main, level: 3});
+    assert.equal(gap(), '');
+    state.questions.shift();
+    assert.match(gap(), /还缺 1 道 L3/);
+    state.questions.length = 0;
+    assert.match(gap(), /还缺 2/);
+});
+
+test('购买并安放浮灯只在原岛结算，仓库不留待安放副本', () => {
+    const {game} = ready();
+    game.collection.push({...lamp, stock: 0});
+    const buy = {action: 'copy', reward: lamp.date, cost: 3, place: true, island: 0};
+    assert.ok(farm.act(game, {...buy, island: 1}, now));
+    assert.equal(game.coins, 56);
+    assert.equal(farm.act(game, buy, now), undefined);
+    assert.equal(game.coins, 53);
+    assert.equal(farm.inStock(game.collection[0]), 0);
+    assert.deepEqual(farm.current(game).lights, [lamp.date]);
 });

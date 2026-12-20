@@ -2244,13 +2244,22 @@ function applyFilter(filter) {
 function folderLabel(){return ({all:'全部题目',fav:'我的收藏',unpracticed:'尚未练习',redo:'值得重做'})[folder]||folder.split('/').at(-1)}
 
 const opts=(a,current)=>a.map(([v,l])=>`<option value="${esc(v)}" ${String(v)===String(current)?'selected':''}>${esc(l)}</option>`).join('');
+let islandQuestionGoal = false;
+function islandGoalHTML() {
+    if (!islandQuestionGoal || !PaperdeskWheatbay.enabled()) return '';
+    const gap = IslandStudy.challengeGap(db, PaperdeskDaily.localDate());
+    const action = gap ? btn('添加题目', 'plus', 'newQuestion', 'small') :
+        '<button class="btn small on" data-page="wheatbay" data-farm-view="challenge">返回挑战</button>';
+    return `<div class="islandGoal">${ic('sprout')}麦穗湾限时卷　${esc(gap || '题目已齐')}${action}
+        <button class="ib" aria-label="关闭挑战目标" data-a="dismissIslandGoal">${ic('close')}</button></div>`;
+}
 function libraryPage() {
     const actions = (native ? btn('导出题库', 'download', 'exportBank') : '')
         + btn(batchMode ? '退出批量' : '批量管理', 'grid', 'toggleBatch')
         + btn('导入题目', 'upload', 'importQuestions')
         + btn('快速录题', null, 'quickQuestion')
         + btn('新建题目', 'plus', 'newQuestion', 'primary');
-    return `<div class="pagehead library-toolbar"><h1>题库</h1><div class="actions">${actions}</div></div>
+    return `<div class="pagehead library-toolbar"><h1>题库</h1><div class="actions">${actions}</div></div>${islandGoalHTML()}
         <div class="library">
             <section class="listpane" id="questionListPane" style="width:${listWidth}px">
                 <div class="listtop list-summary"><h2>${esc(folderLabel())}<span class="smallmuted" id="listCount"></span></h2></div>
@@ -2514,11 +2523,21 @@ PaperdeskWheatbay.connect({
     busy: () => Boolean(exam || transitionBusy || modalSession || page !== 'wheatbay'),
     toast,
     openQuestion: openQuestionInLibrary,
+    openLibrary(add) {
+        islandQuestionGoal = add;
+        page = 'library';
+        showLibraryResults();
+        render();
+        if (add) questionModal();
+    },
     review(id, index, mode) {
         reviewView.prepare(id, index, mode);
         page = 'history';
         historyId = id;
         render();
+    },
+    refreshReceipt(id) {
+        if (page === 'history' && historyId === id) reviewView.refreshRewards();
     },
     launch(questions, challenge, autoGrade) {
         const training = {
@@ -2568,7 +2587,7 @@ function historyPage() {
     return reviewView.pageHTML();
 }
 
-function settingsPage(){return header('设置','',btn('回收站','trash','trash'))+`<div class="contentpage">${recoveryHTML()}<div class="grid2"><div class="panel"><h3>外观与编辑</h3><label class="pilltoggle"><input type="checkbox" id="darkToggle" ${db.settings.dark?'checked':''}> 深色模式</label>${dailyView.settingsHTML()}${btn('自定义公式缩写','edit','editSnippets','small')}</div>${PaperdeskAI.settings(db, opts, ic)}${codeView.settingsHTML()}${PaperdeskWheatbay.settingsHTML()}<div class="panel"><h3>默认考试规则</h3><label class="pilltoggle"><input type="checkbox" id="strictToggle" ${db.settings.strict?'checked':''}> 严格考试（切屏记录、粘贴限制）</label><label class="field"><span>纸笔答案补交时间（分钟）</span><input type="number" min="1" max="30" id="uploadMinutes" value="${db.settings.uploadMinutes}"></label></div><div class="panel"><h3>本地数据</h3><p>${native?`数据目录：<span class="path">${esc(native.workspace())}</span>`:"浏览器预览使用本地存储。"}</p><div class="actions">${native?btn('完整 ZIP 备份','download','backupZIP','primary'):''}${btn('导出 JSON 备份','download','backup')}${btn('恢复备份','upload','restore')}${native?btn('打开数据目录','folder','reveal'):''}</div></div><div class="panel"><h3>关于 Paperdesk</h3><p>个人笔试与题库 · v4.16.5</p>${btn('重置为示例数据','history','resetDemo','danger small')}</div></div></div>`}
+function settingsPage(){return header('设置','',btn('回收站','trash','trash'))+`<div class="contentpage">${recoveryHTML()}<div class="grid2"><div class="panel"><h3>外观与编辑</h3><label class="pilltoggle"><input type="checkbox" id="darkToggle" ${db.settings.dark?'checked':''}> 深色模式</label>${dailyView.settingsHTML()}${btn('自定义公式缩写','edit','editSnippets','small')}</div>${PaperdeskAI.settings(db, opts, ic)}${codeView.settingsHTML()}${PaperdeskWheatbay.settingsHTML()}<div class="panel"><h3>默认考试规则</h3><label class="pilltoggle"><input type="checkbox" id="strictToggle" ${db.settings.strict?'checked':''}> 严格考试（切屏记录、粘贴限制）</label><label class="field"><span>纸笔答案补交时间（分钟）</span><input type="number" min="1" max="30" id="uploadMinutes" value="${db.settings.uploadMinutes}"></label></div><div class="panel"><h3>本地数据</h3><p>${native?`数据目录：<span class="path">${esc(native.workspace())}</span>`:"浏览器预览使用本地存储。"}</p><div class="actions">${native?btn('完整 ZIP 备份','download','backupZIP','primary'):''}${btn('导出 JSON 备份','download','backup')}${btn('恢复备份','upload','restore')}${native?btn('打开数据目录','folder','reveal'):''}</div></div><div class="panel"><h3>关于 Paperdesk</h3><p>个人笔试与题库 · v4.16.23</p>${btn('重置为示例数据','history','resetDemo','danger small')}</div></div></div>`}
 function render() {
     PaperdeskWheatbay.prepare();
     tutorView.detach();
@@ -2728,7 +2747,7 @@ function questionModal(q=null){
         temp.subquestions = formDraft.state.subquestions;
         temp.coding = formDraft.state.coding;
     }
-    let body=`<div class="grid2"><label class="field"><span>题目标题</span><input id="newTitle" placeholder="为题目命名" value="${esc(temp.title)}"></label><div class="field"><span>所属目录</span>${folderPickerHTML('newFolder',temp.folder)}</div></div><div class="grid3"><label class="field"><span>题型</span><select id="newType">${opts(['解答题','单选题','多选题','填空题','综合题','代码题'].map(x=>[x,x]),temp.type)}</select></label><label class="field"><span>难度</span><select id="newLevel">${opts(Array.from({length:5},(_,i)=>[i+1,'L'+(i+1)]),temp.level)}</select></label><label class="field"><span>分值 / 建议分钟</span><div style="display:flex;gap:6px"><input id="newScore" type="number" min="0" value="${temp.score}"><input id="newMinutes" type="number" min="1" value="${temp.minutes}"></div></label></div><div class="grid2"><label class="field"><span>标签（逗号分隔）</span><input id="newTags" value="${esc(temp.tags.join('，'))}"></label><label class="field"><span>来源</span><input id="newSource" value="${esc(temp.source)}" placeholder="可选"></label></div><label class="field"><span>题干</span></label>${editorHTML('questionEditor',temp.stem,'输入题目，支持公式、表格和图片…')}${PaperdeskCodingQuestion.html(temp.coding, esc)}<div id="compositeFields" style="margin-top:14px;${temp.type==='综合题'?'':'display:none'}"><div style="display:flex;justify-content:space-between;align-items:center"><strong>独立小问（可选）</strong><button type="button" class="btn small" id="addPart">＋ 添加小问</button></div><p class="smallmuted">共享上方题干；未添加小问时整题作答。每个小问具有独立分值、答案和计时。</p><div id="partsList"></div></div><div id="optionFields" style="margin-top:14px;${['单选题','多选题'].includes(temp.type)?'':'display:none'}"><label class="field"><span>选项（每行一个）</span><textarea id="newOptions">${esc((temp.options||[]).join('\n'))}</textarea></label></div><details style="margin-top:15px"><summary style="cursor:pointer;color:var(--sub)">参考答案（可选）</summary><div style="margin-top:9px">${editorHTML('solutionEditor',temp.solution,'录入参考答案…')}</div></details><details style="margin-top:15px"><summary style="cursor:pointer;color:var(--sub)">详细题解（可选）</summary><div style="margin-top:9px">${editorHTML('explainEditor',temp.explain,'录入详细解题过程…')}</div></details>`;openModal(q?'编辑题目':'新建题目',body,()=>{temp.title=$('#newTitle').value.trim();temp.folder=$('#newFolder').value;temp.type=$('#newType').value;if(temp.type==='代码题')temp.coding=PaperdeskCoding.normalize(temp.coding);else delete temp.coding;temp.level=+$('#newLevel').value;temp.score=Math.max(0,+$('#newScore').value||0);temp.minutes=Math.max(1,+$('#newMinutes').value||15);temp.tags=$('#newTags').value.split(/[,，]/).map(s=>s.trim()).filter(Boolean);temp.source=$('#newSource').value.trim();if(temp.type==='综合题'){const items=temp.subquestions||[];if(items.some(x=>!String(x.stem||'').trim()||!Number.isFinite(+x.score)||+x.score<0||(['单选题','多选题'].includes(x.type)&&x.options?.length<2))){toast('请补全小问题干、分值及选择题选项');return false}temp.subquestions=items.map((x,i)=>normalizeQuestion({...x,id:x.id||'part'+(i+1),title:x.title||'小问 '+(i+1),subquestions:[]}));if(items.length)temp.score=temp.subquestions.reduce((n,q)=>n+q.score,0)}else temp.subquestions=[];temp.options=$('#newOptions').value.split('\n').map(s=>s.trim()).filter(Boolean);if(!temp.stem.trim()){toast('请输入题干');return false}if(!temp.title)temp.title=temp.stem.replace(/^#+\s*/,'').split('\n')[0].slice(0,35);if(['单选题','多选题'].includes(temp.type)&&temp.options.length<2){toast('选择题至少需要两个选项');return false}const nextState = structuredClone(db);
+    let body=`<div class="grid2"><label class="field"><span>题目标题</span><input id="newTitle" placeholder="为题目命名" value="${esc(temp.title)}"></label><div class="field"><span>所属目录</span>${folderPickerHTML('newFolder',temp.folder)}</div></div><div class="grid3"><label class="field"><span>题型</span><select id="newType">${opts(['解答题','单选题','多选题','填空题','综合题','代码题'].map(x=>[x,x]),temp.type)}</select></label><label class="field"><span>难度</span><select id="newLevel">${opts(Array.from({length:5},(_,i)=>[i+1,'L'+(i+1)]),temp.level)}</select></label><label class="field"><span>分值 / 建议分钟</span><div style="display:flex;gap:6px"><input id="newScore" type="number" min="0" value="${temp.score}"><input id="newMinutes" type="number" min="1" value="${temp.minutes}"></div></label></div><div class="grid2"><label class="field"><span>标签（逗号分隔）</span><input id="newTags" value="${esc(temp.tags.join('，'))}"></label><label class="field"><span>来源</span><input id="newSource" value="${esc(temp.source)}" placeholder="可选"></label></div><label class="field"><span>题干</span></label>${editorHTML('questionEditor',temp.stem,'输入题目，支持公式、表格和图片…')}${PaperdeskCodingQuestion.html(temp.coding, esc)}<div id="compositeFields" style="margin-top:14px;${temp.type==='综合题'?'':'display:none'}"><div style="display:flex;justify-content:space-between;align-items:center"><strong>独立小问（可选）</strong><button type="button" class="btn small" id="addPart">＋ 添加小问</button></div><p class="smallmuted">共享上方题干；未添加小问时整题作答。每个小问具有独立分值、答案和计时。</p><div id="partsList"></div></div><div id="optionFields" style="margin-top:14px;${['单选题','多选题'].includes(temp.type)?'':'display:none'}"><label class="field"><span>选项（每行一个）</span><textarea id="newOptions">${esc((temp.options||[]).join('\n'))}</textarea></label></div><details style="margin-top:15px"><summary style="cursor:pointer;color:var(--sub)">参考答案（可选）</summary><div style="margin-top:9px">${editorHTML('solutionEditor',temp.solution,'录入参考答案…')}</div></details><details style="margin-top:15px"><summary style="cursor:pointer;color:var(--sub)">详细题解（可选）</summary><div style="margin-top:9px">${editorHTML('explainEditor',temp.explain,'录入详细解题过程…')}</div></details>`;openModal(q?'编辑题目':'新建题目',(!q && islandQuestionGoal ? '<p class="smallmuted">' + esc(IslandStudy.challengeGap(db, PaperdeskDaily.localDate())) + '</p>' : '') + body,()=>{temp.title=$('#newTitle').value.trim();temp.folder=$('#newFolder').value;temp.type=$('#newType').value;if(temp.type==='代码题')temp.coding=PaperdeskCoding.normalize(temp.coding);else delete temp.coding;temp.level=+$('#newLevel').value;temp.score=Math.max(0,+$('#newScore').value||0);temp.minutes=Math.max(1,+$('#newMinutes').value||15);temp.tags=$('#newTags').value.split(/[,，]/).map(s=>s.trim()).filter(Boolean);temp.source=$('#newSource').value.trim();if(temp.type==='综合题'){const items=temp.subquestions||[];if(items.some(x=>!String(x.stem||'').trim()||!Number.isFinite(+x.score)||+x.score<0||(['单选题','多选题'].includes(x.type)&&x.options?.length<2))){toast('请补全小问题干、分值及选择题选项');return false}temp.subquestions=items.map((x,i)=>normalizeQuestion({...x,id:x.id||'part'+(i+1),title:x.title||'小问 '+(i+1),subquestions:[]}));if(items.length)temp.score=temp.subquestions.reduce((n,q)=>n+q.score,0)}else temp.subquestions=[];temp.options=$('#newOptions').value.split('\n').map(s=>s.trim()).filter(Boolean);if(!temp.stem.trim()){toast('请输入题干');return false}if(!temp.title)temp.title=temp.stem.replace(/^#+\s*/,'').split('\n')[0].slice(0,35);if(['单选题','多选题'].includes(temp.type)&&temp.options.length<2){toast('选择题至少需要两个选项');return false}const nextState = structuredClone(db);
     if (original) {
         nextState.questionVersions ??= {};
         PaperdeskLibrary.snapshot(nextState.questionVersions, original);
@@ -3318,15 +3337,53 @@ async function pasteUploadImage(index) {
     await appendUploadFiles(index, [file], attemptId);
 }
 
+function confirmExamSubmission() {
+    const paper = exam.modes.filter(mode => mode !== 'electronic').length;
+    const unanswered = exam.questions.filter((_, index) => !isAnswered(index)).length;
+    const reward = islandSubmission();
+    const missing = reward && !paper ? IslandStudy.submission(exam) : [];
+    const counts = [
+        unanswered && !missing.length && unanswered + ' 道题未作答',
+        paper && paper + ' 道题需补交纸笔附件',
+    ].filter(Boolean);
+    const summary = counts.length ? '<p>' + counts.join('，') + '。</p>' : '';
+    const lock = '<p>提交后电子答案将锁定。' + (paper ? '接下来进入附件补交阶段。' : '') + '</p>';
+    openModal(exam.practice ? '结束练习' : '确认交卷', summary + reward + lock, () => {
+        finishExam();
+        return true;
+    }, missing.length ? '仍然交卷' : '确认提交');
+    if (!missing.length) return;
+    const sources = exam.questions.map(part => part.sourceQuestionId || part.id);
+    const id = [...new Set(sources)][missing[0] - 1];
+    const index = sources.indexOf(id);
+    if (index < 0 || !sectionAllowed(index)) return;
+    const back = $('#modalCancel');
+    back.textContent = '返回补答';
+    back.classList.add('primary');
+    $('#modalOK').classList.remove('primary');
+    back.onclick = () => {
+        closeModal();
+        draftView = false;
+        exam.index = index;
+        save();
+        render();
+    };
+}
+
 function islandSubmission() {
     if (!exam.training?.islandId) {
         return '';
     }
+    const name = PaperdeskWheatbay.pendingItem(exam.training.islandId);
+    if (!name) return '';
+    if (exam.stage === 'exam' && exam.modes.some(mode => mode !== 'electronic')) {
+        return '<p>两道原题都有正式答案或附件，补交结束后即可获得「' + esc(name) + '」。</p>';
+    }
     const missing = IslandStudy.submission(exam);
     if (!missing.length) {
-        return '<p>两道原题均已作答，提交后未领取的物品会自动入库。</p>';
+        return '<p>两道原题已作答，提交后将获得「' + esc(name) + '」。</p>';
     }
-    return '<p>第 ' + missing.join('、') + ' 道原题缺少正式答案或附件。空题交卷无法获得物品。</p>';
+    return '<p>第 ' + missing.join('、') + ' 道原题缺少正式答案或附件，提交后无法获得「' + esc(name) + '」。</p>';
 }
 function renderUpload() {
     const previousPage = $('[data-upload-attempt]');
@@ -3415,6 +3472,7 @@ function finalizeExam() {
     page = 'history';
     historyId = attempt.id;
     render();
+    if (attempt.training?.islandId) return;
     toast(attempt.training?.kind === 'calc' ? '速练已完成' : '作答已归档，可导出给 ChatGPT 批改');
 }
 function submissionMD(attempt) {
@@ -3816,7 +3874,8 @@ document.addEventListener('click', async e => {
     if (pageButton && !exam) {
         page = pageButton.dataset.page;
         if (page === 'wheatbay') {
-            PaperdeskWheatbay.focusReward(pageButton.dataset.reward || '');
+            islandQuestionGoal = false;
+            PaperdeskWheatbay.focusReward(pageButton.dataset.reward || '', pageButton.dataset.farmView);
         }
         if (page !== 'library') {
             batchMode = false;
@@ -4005,7 +4064,7 @@ case 'clearSearch':listPage=0;query='';$('#qSearch').value='';showLibraryResults
     }
     break;
 }
-case 'newFolder':beginDirectoryName('');break;case 'quickQuestion':quickQuestionModal();break;case 'newQuestion':questionModal();break;case 'editQuestion':questionModal(qget(selected));break;case 'deleteQuestion': {
+case 'newFolder':beginDirectoryName('');break;case 'quickQuestion':quickQuestionModal();break;case 'dismissIslandGoal':islandQuestionGoal=false;render();break;case 'newQuestion':questionModal();break;case 'editQuestion':questionModal(qget(selected));break;case 'deleteQuestion': {
     deleteLibraryQuestion();
     break;
 }
@@ -4047,7 +4106,7 @@ case 'jump':{draftView=false;let j=+v;if(j<0||j>=exam.questions.length||!section
         actionButton.disabled = false;
     }
     break;
-}if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();break;case 'endSection':openModal('结束本分区','<p>结束后本区答案将锁定，未用时间不会转移到下一区。确认继续？</p>',()=>{nextSection();return true},'结束本区');break;case 'submitExam':{let n=exam.questions.filter((_,i)=>!isAnswered(i)).length,m=exam.modes.filter(x=>x!=='electronic').length;openModal(exam.practice?'结束练习':'确认交卷',`<p>还有 ${n} 道题未作答，${m} 道题需补交纸笔附件。</p>${islandSubmission()}<p>提交后电子答案将锁定。${m?'接下来进入附件补交阶段。':''}</p>`,()=>{finishExam();return true},'确认提交');break}case 'attach': {
+}if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();break;case 'endSection':openModal('结束本分区','<p>结束后本区答案将锁定，未用时间不会转移到下一区。确认继续？</p>',()=>{nextSection();return true},'结束本区');break;case 'submitExam': confirmExamSubmission(); break;case 'attach': {
     const attemptId = exam?.id;
     const files = await pickFile('image/*,.pdf', true);
     await appendUploadFiles(Number(v), files, attemptId);
@@ -4061,7 +4120,7 @@ case 'moveAttach':{if(exam?.stage!=='upload'||(!native&&Date.now()>=exam.uploadD
 case 'previewAttach':{const file=exam?.attachments?.[+parts[0]]?.[+parts[1]];if(file?.data?.startsWith('data:image/'))openModal(file.name,`<div class="image-preview"><img src="${esc(file.data)}" style="transform:rotate(${Number(file.rotation)||0}deg)" alt="${esc(file.name)}"></div>`,null,'',true);break}
 case 'rotateAttach':{if(exam?.stage!=='upload'||(!native&&Date.now()>=exam.uploadDeadline))break;const f=exam.attachments[+parts[0]][+parts[1]];f.rotation=((f.rotation||0)+90)%360;save();render();break}
 case 'removeAttach':if(!exam||exam.stage!=='upload'||(!native&&Date.now()>=exam.uploadDeadline))break;exam.attachments[+parts[0]].splice(+parts[1],1);save();render();break;case 'finalize':
-    if (exam.training?.islandId && IslandStudy.submission(exam).length) {
+    if (exam.training?.islandId && PaperdeskWheatbay.pendingItem(exam.training.islandId) && IslandStudy.submission(exam).length) {
         openModal('仍有原题未作答', islandSubmission(), () => {
             finalizeExam();
             return true;

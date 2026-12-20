@@ -41,7 +41,8 @@
     }
     function copyItem(game, item, cost) {
         const price = copyPrices[item?.kind];
-        if (!item || !Number.isSafeInteger(price) || price !== cost || inStock(item) > 0) {
+        if (!item || !Number.isSafeInteger(price) || price !== cost || inStock(item) > 0 ||
+            game.storage.some(record => record.object.reward === item.date)) {
             return '请先安放仓库中的物品';
         }
         if (!Number.isSafeInteger(game.coins) || game.coins < price) {
@@ -399,6 +400,11 @@
         }
         cells[index] = {type, color: item?.color, reward: item?.date};
     }
+    function ripeCrops(game, now) {
+        return Object.entries(current(game).cells)
+            .filter(([, cell]) => cell.crop && Number.isFinite(cell.due) && cell.due <= now)
+            .map(([index]) => Number(index));
+    }
     function produce(game, index, now) {
         const {cells} = current(game);
         const cell = cells[index];
@@ -498,6 +504,28 @@
         game.coins -= price;
         game.tileStock[type] = (game.tileStock[type] || 0) + 1;
     }
+    function placeBatch(game, request, now) {
+        const {island, indices, type, reward} = request;
+        const building = request.action === 'buildLine';
+        const valid = building ? !reward && ['path', 'fence'].includes(type) : Object.hasOwn(items.crops, type);
+        if (island !== game.current || !valid ||
+            !Array.isArray(indices) || !indices.length || indices.length > positions.length) {
+            return '请重新选择类型和空地';
+        }
+        // 在临时地块上复用单格规则，整批通过后再更新余额与地图。
+        const plot = current(game);
+        const draft = {...game, islands: game.islands.slice(), stock: {...game.stock}};
+        draft.islands[island] = {...plot, cells: {...plot.cells}};
+        for (const index of indices) {
+            const error = applyAction(draft, {action: 'place', index, type, reward}, now);
+            if (error) {
+                return error;
+            }
+        }
+        plot.cells = current(draft).cells;
+        if (building) game.stock = draft.stock;
+        game.coins = draft.coins;
+    }
     function spendLabel(game, request) {
         const {action, index, type, reward} = request;
         const name = game.collection.find(item => item.date === reward)?.name;
@@ -518,6 +546,8 @@
                 const model = game.collection.find(item => item.date === cell.reward);
                 return '搬迁 · ' + (model?.name || items.objects[cell.type][0]);
             }
+            case 'sow':
+                return '播种 · ' + (name || items.crops[type][0]) + ' ×' + request.indices.length;
             case 'place':
                 if (items.crops[type]) {
                     return '播种 · ' + (name || items.crops[type][0]);
@@ -542,12 +572,27 @@
         const {action, index} = request;
         const item = request.reward && game.collection.find(entry => entry.date === request.reward);
         if (action === 'copy') {
-            return copyItem(game, item, request.cost);
+            if (request.place && (request.island !== game.current || !['float', 'duck'].includes(item?.kind))) {
+                return '请重新选择浮灯和岛屿';
+            }
+            const error = copyItem(game, item, request.cost);
+            if (error || !request.place) return error;
+            return seaLight(game, item, false);
         }
         if (action === 'light' || action === 'takeLight') {
             return seaLight(game, item, action === 'takeLight');
         }
         switch (action) {
+            case 'harvestCrops': {
+                if (request.island !== game.current) return '请在原岛收获';
+                const crops = ripeCrops(game, now);
+                if (!crops.length) return '暂无成熟作物';
+                for (const index of crops) produce(game, index, now);
+                return;
+            }
+            case 'sow':
+            case 'buildLine':
+                return placeBatch(game, request, now);
             case 'visit':
                 if (Number.isInteger(index) && game.islands[index]) {
                     game.current = index;
@@ -581,12 +626,17 @@
             return place(game, request, now);
         }
         if (action === 'produce') {
+            // 收取与开工共用入口。重复到达的收取请求不能开启下一轮生产。
+            const due = current(game).cells[index]?.due ?? null;
+            if (request.expectedDue !== undefined && request.expectedDue !== due) {
+                return '生产状态已更新';
+            }
             return produce(game, index, now);
         }
         return '操作无效';
     }
     return {
-        act,
+        act, ripeCrops,
         archiveFee,
         archiveBlock,
         inStock,

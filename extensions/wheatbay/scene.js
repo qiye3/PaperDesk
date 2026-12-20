@@ -807,7 +807,31 @@ function model(view, island = null) {
                 orb(x + rnd() - 0.5, 0.577, z + rnd() - 0.5, 0.035, '#f5d6aa');
             }
         }
-        const count = [3, 5, 2, 4, 2, 3][i];
+        if (i === 0) {
+            if (v > 0.46) {
+                shape('pot', x, 0.585, z, 0.16 * k, 0.21 * k, 0.16 * k, '#fa7024');
+            }
+            // 幼苗先展开子叶。根部仍按实际生长进度露出土面。
+            const leaf = 0.98 + 0.42 * v;
+            for (const side of [-1, 0, 1]) {
+                shape(
+                    'rock',
+                    x + side * 0.077 * leaf,
+                    0.58 + (side ? 0.116 : 0.185) * leaf,
+                    z + side * 0.041 * leaf,
+                    0.067 * leaf,
+                    0.158 * leaf,
+                    0.064 * leaf,
+                    side === 1 ? '#c4eb54' : side ? '#81cb37' : '#50ac44',
+                    side * 0.32,
+                    0,
+                    -side * 0.82,
+                    night && side !== 0,
+                );
+            }
+            return;
+        }
+        const count = [1, 5, 2, 4, 2, 3][i];
         for (let j = 0; j < count; j++) {
             for (let m = 0; m < count; m++) {
                 const X = x + (j + 0.5) / count - 0.5 + (rnd() - 0.5) * 0.066,
@@ -844,25 +868,6 @@ function model(view, island = null) {
                         0,
                         0.21,
                     );
-                } else if (i === 0) {
-                    if (v > 0.46) {
-                        shape('pot', X, 0.585, Z, 0.113 * k, 0.15 * k, 0.11 * k, '#fa7024');
-                    }
-                    for (let j = -1; j < 2; j++) {
-                        shape(
-                            'rock',
-                            X + j * 0.054 * k,
-                            0.58 + 0.192 * k,
-                            Z,
-                            0.054 * k,
-                            0.158 * k,
-                            0.05 * k,
-                            j === 1 ? '#80c137' : '#419138',
-                            0,
-                            0.4,
-                            -j * 0.5,
-                        );
-                    }
                 } else if (i === 2) {
                     pole(X, 0.99, Z, 0.019, 0.88, cedar);
                     for (let q = 0; q < 6; q++) {

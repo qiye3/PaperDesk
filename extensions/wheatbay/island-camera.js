@@ -6,6 +6,7 @@ function islandCamera({view, cam, gl}, invalidate, tap) {
     const canvas = gl.domElement;
     const markers = document.getElementById('markers');
     const pins = document.getElementById('pins');
+    const tray = document.getElementById('tray');
     const panel = document.getElementById('panel');
     const state = cameraState;
     // 留足浅俯角下近岸和远海的可见深度。
@@ -61,6 +62,7 @@ function islandCamera({view, cam, gl}, invalidate, tap) {
         if (compass) {
             compass.style.transform = 'rotate(' + yaw + 'rad)';
         }
+        markers.classList.toggle('overview', scale < 2);
         markers.style.setProperty('--pin', Math.max(9, Math.min(27, pixels * 0.61)) + 'px');
         alignPins();
         projectionDirty = false;
@@ -71,7 +73,9 @@ function islandCamera({view, cam, gl}, invalidate, tap) {
         const compact = innerWidth < 740;
         const reserve = compact || panel.hidden ? 0 : panel.offsetWidth + 36;
         usableWidth = width - reserve;
-        usableHeight = compact && !panel.hidden ? height * 0.54 : height;
+        // 连续收获时保持相邻地块的屏幕位置。
+        const bottom = tray.hidden || tray.classList.contains('plotTray') ? 0 : height - tray.getBoundingClientRect().top;
+        usableHeight = compact && !panel.hidden ? height * 0.54 : height - bottom;
         if (
             canvas.width !== Math.floor(width * gl.getPixelRatio()) ||
             canvas.height !== Math.floor(height * gl.getPixelRatio())
@@ -99,7 +103,10 @@ function islandCamera({view, cam, gl}, invalidate, tap) {
             project();
         }
     }
+    let cameraSave;
     function refresh() {
+        clearTimeout(cameraSave);
+        cameraSave = setTimeout(rememberWork, 100);
         projectionDirty = true;
         invalidate();
     }
@@ -174,6 +181,7 @@ function islandCamera({view, cam, gl}, invalidate, tap) {
                 tap(event);
             }
             drag = null;
+            rememberWork();
         }
     }
     function wheel(event) {

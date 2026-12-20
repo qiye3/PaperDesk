@@ -21,7 +21,7 @@ function base(n) {
         .join('');
 }
 const defs = `<defs>
-<linearGradient id="water" x2=".3" y2="1"><stop stop-color="#eff7f4"/><stop offset="1" stop-color="#d1e7ef"/></linearGradient>
+<linearGradient id="water" x2=".3" y2="1"><stop stop-color="#def5ed"/><stop offset="1" stop-color="#9ed6de"/></linearGradient>
 <linearGradient id="grass" x2=".2" y2="1"><stop stop-color="#91c29a"/><stop offset="1" stop-color="#dfe7a8"/></linearGradient>
 <linearGradient id="beam"><stop stop-color="#ffe176"/><stop offset="1" stop-color="#ffcd41" stop-opacity="0"/></linearGradient>
 <pattern id="mesh" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M0 48V0H48" fill="none" stroke="#83adb1" stroke-opacity=".17"/></pattern>
@@ -68,6 +68,7 @@ function island(i, on) {
               : '') +
         `<path d="M-24 49 Q-65 27 -6 19 T-2-20" fill="none" stroke="#f5e3b6" stroke-width="9" stroke-linecap="round"/>` +
         trees.map((p) => use('tree', ...p)).join('') +
+        (i === 0 ? wheatFields() : i === 1 ? flowerBank() : '') +
         (i === 2 ? port() : landmark(i, on)) +
         use('house', i === 1 ? 35 : -44, 14, 0.79) +
         use('tree', i === 1 ? -61 : 58, 24, 0.9) +
@@ -94,6 +95,15 @@ function landmark(i, on) {
  ${on ? '<g class="twinkle" fill="#eda52e"><path d="M93-160l5 14 14 5-14 5-5 14-5-14-14-5 14-5Z"/><circle cx="63" cy="-156" r="4"/><circle cx="116" cy="-118" r="5"/></g>' : ''}`;
 }
 
+function wheatFields() {
+    return [-38, 2, 42].map(x => wrap(x, 22, 1,
+        '<path d="M-15 -8H22L12 7H-25Z" fill="#bf8837" stroke="#ffdf87" stroke-width="3"/>' +
+        [0, 4, 8].map(y => `<path d="M${-17-y/2} ${y-6}h34" stroke="#ffca46" stroke-width="2"/>`).join(''))).join('');
+}
+function flowerBank() {
+    return Array.from({length:28}, (_, i) => wrap((i%14)*10-64, 14+Math.floor(i/14)*9+Math.sin(i)*4, 1,
+        '<path d="M0 0v8" stroke="#48845a" stroke-width="2"/><circle r="5" fill="#ffcc3c"/><circle r="2.4" fill="#944e23"/>')).join('');
+}
 function port() {
     return (
         use('house', -11, -23, 1.25) +
@@ -107,9 +117,9 @@ function port() {
     );
 }
 const artPos = [
-    [810, 244, 2],
-    [202, 246, 0],
-    [514, 171, 1],
+    [185, 240, 2],
+    [514, 155, 0],
+    [834, 240, 1],
 ];
 function chartImage(n) {
     const waves = Array.from({length: 100}, (_, i) =>
@@ -122,9 +132,9 @@ function chartImage(n) {
     ).join('');
 
     return `<svg viewBox="0 0 1030 400">${defs}<rect width="1030" height="400" fill="url(#water)"/><rect width="1030" height="400" fill="url(#mesh)"/>${waves}
- <path d="M815 278C733 432 643 329 516 332S256 381 199 246Q291 76 492 169" fill="none" stroke="#427886" stroke-width="3" stroke-linecap="round" stroke-dasharray="3 10"/>
- ${artPos.map(([x, y, i], j) => wrap(x, y, 0.95, `<g class="mapLink" data-op="pick" data-index="${j}" opacity="${j && j !== n ? 0.62 : 1}">${island(i, n === j)}</g>`)).join('')}
- ${use('boat', 656, 350, 0.83)}${use('boat', 331, 186, 0.67)}${[
+ <path d="M194 237C192 58 344 119 506 151S648 380 832 240" fill="none" stroke="#427886" stroke-width="3" stroke-linecap="round" stroke-dasharray="3 10"/>
+ ${artPos.map(([x, y, i], j) => wrap(x, y, 0.95, `<g class="mapLink" data-op="pick" data-index="${j}" opacity="${!game.islands[j] && j !== n ? 0.74 : 1}">${island(i, n === j)}</g>`)).join('')}
+ ${use('boat', 682, 298, 0.83)}${use('boat', 296, 121, 0.67)}${[
      [75, 111],
      [110, 90],
      [145, 102],

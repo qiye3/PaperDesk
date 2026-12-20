@@ -244,6 +244,8 @@ function landscape(state, scene) {
             }),
         );
         fog.position.set(x, 0.45, z);
+        fog.userData.parcel = id;
+        scene.plots.push(fog);
         scene.world.add(fog);
         for (const edge of [-1, 1]) {
             for (let i = 0; i < 12; i++) {
@@ -373,7 +375,7 @@ function animateCollectibles(state, scene) {
             next = 0;
         }
     }
-    // 收起面板时没有地块按钮，仍可轻点模型。只在松开鼠标时做一次拾取。
+    // 地块按钮和模型都可触发动效。只在松开鼠标时做一次拾取。
     function tap(event) {
         if (scene.greet?.(event)) {
             return;
@@ -383,7 +385,7 @@ function animateCollectibles(state, scene) {
             react(Number(marker.dataset.index));
             return;
         }
-        if (!actors.length || event.target !== scene.gl.domElement) {
+        if ((!actors.length && !state.survey) || event.target !== scene.gl.domElement) {
             return;
         }
         const bounds = event.target.getBoundingClientRect();
@@ -392,6 +394,13 @@ function animateCollectibles(state, scene) {
             x: 2 * (event.clientX - bounds.left) / bounds.width - 1,
             y: 1 - 2 * (event.clientY - bounds.top) / bounds.height,
         }, cam);
+        if (state.survey) {
+            const [hit] = ray.intersectObjects(scene.plots, false);
+            if (hit) {
+                document.querySelector(`#pins [data-op="area"][data-index="${hit.object.userData.parcel}"]`)?.click();
+            }
+            return;
+        }
         const hit = ray.intersectObjects([...collectibles.values()], true).find(entry => entry.object.isInstancedMesh);
         if (hit) {
             let body = hit.object;
@@ -409,6 +418,7 @@ function animateCollectibles(state, scene) {
 function islandScene(state, scene) {
     const {view, world, cam, water, gl, clock} = scene;
     scene.collectibles = new Map();
+    scene.plots = [];
     landscape(state, scene);
     const actors = animateCollectibles(state, scene);
     const reduced = reducedMotion.matches;
@@ -459,6 +469,14 @@ function islandScene(state, scene) {
     frames.start();
     return {
         sync: frames.sync,
+        highlight(id) {
+            for (const plot of scene.plots) {
+                const selected = plot.userData.parcel === id;
+                plot.material.color.set(selected ? '#ffcd60' : scene.night ? '#386883' : '#94bed1');
+                plot.material.opacity = selected ? 0.68 : 0.44;
+            }
+            frames.invalidate();
+        },
         placed: index => actors.react(index, true),
         month: PaperdeskTime.parts().month,
         setSun,

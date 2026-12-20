@@ -156,7 +156,17 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
 }
 .review-feedback-preview {min-height: 130px; overflow-wrap: anywhere}
 .review-save-status {min-height: 24px; margin-top: 10px}
-.review-grade-actions {display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px}
+.review-grade-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    position: sticky;
+    bottom: 0;
+    background: var(--panel);
+    padding: 10px 0;
+    margin: 4px 0;
+}
+.correction-navigation:empty {display: none}
 .review-events {margin-left: auto; position: relative; color: var(--muted)}
 .review-events summary {cursor: pointer}
 .review-events > div {position: absolute; right: 0; top: 20px; width: 280px; max-height: 240px; overflow: auto; z-index: 8; border: 1px solid var(--line); padding: 10px; background: var(--panel); border-radius: 6px}
@@ -2274,3 +2284,37 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
     bottom: 88px;
     pointer-events: none;
 }
+
+#reviewRewards {flex-basis: 100%; min-width: 0}
+#reviewRewards:empty {display: none}
+.reviewRewards, .rewardDetails {
+    display: flex;
+    align-items: center;
+    gap: 6px 12px;
+    color: var(--sub);
+}
+.reviewRewards > .icon {width: 16px; height: 16px; flex: none}
+.rewardDetails {flex: 1; flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere}
+.rewardDetails b {font-weight: 600; color: var(--text)}
+.rewardDetails .rewardLink {
+    padding: 3px 0;
+    background: transparent;
+    color: inherit;
+    border: none;
+    font: inherit;
+    cursor: pointer;
+}
+.rewardDetails .rewardLink:hover {color: var(--accent); text-decoration: underline}
+.reviewRewards .rewardMiss {color: var(--amber)}
+
+.islandGoal {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 20px;
+    font-size: 13px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--sub);
+}
+.islandGoal .btn {margin-left: auto; flex: none}

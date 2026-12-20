@@ -313,13 +313,14 @@ p {
     position: fixed;
     inset: 0;
     margin: auto;
-    width: min(94vw, 1070px);
+    width: min(94vw, 1070px, 175vh);
+    color: inherit;
     height: fit-content;
     max-height: 96vh;
     padding: 17px 21px;
     overflow: auto;
 }
-#mapBack {
+#atlas::backdrop {
     position: fixed;
     inset: 0;
     background: #102b3857;
@@ -592,26 +593,6 @@ body {
 .sub {
     white-space: normal;
 }
-.options {
-    display: grid;
-    gap: 6px;
-    margin-top: 12px;
-}
-.options button {
-    justify-content: space-between;
-    background: #edf0df;
-    text-align: left;
-    font-size: 14px;
-    font-weight: 550;
-}
-.options button:hover {
-    background: #dfebd6;
-}
-.options small {
-    font-variant-numeric: tabular-nums;
-    font-weight: 500;
-    color: #526959;
-}
 .light {
     font-weight: 500;
     font-size: 13px;
@@ -719,13 +700,6 @@ td:last-child {
     text-align: left;
     font-weight: 600;
 }
-#panel .strip button {
-    padding: 8px 4px;
-}
-#panel .strip button:last-child {
-    flex: 1.65;
-}
-
 #markers .lock,
 #markers .lock:first-child {
     width: 26px;
@@ -829,18 +803,8 @@ td:last-child {
 }
 #markers .space:not(:hover):not(.chosen) {
     background: transparent;
-    color: #fffdf4a6;
-    border-color: #ffffff29;
-}
-.landOptions {
-    grid-template-columns: 1fr 1fr;
-}
-.landOptions button {
-    padding: 7px;
-    font-size: 12px;
-}
-.landOptions .flex {
-    gap: 3px;
+    color: #fffdf477;
+    border-color: #ffffff25;
 }
 .modelCard,
 .designing {
@@ -1056,7 +1020,7 @@ body:has(#panel[hidden]) #tools {
     left: 50%;
 }
 #panel .fold {
-    padding: 6px;
+    padding: 8px;
     background: #e8eee0;
     color: #31604f;
     border-radius: 50%;
@@ -1065,19 +1029,40 @@ body:has(#panel[hidden]) #tools {
     background: #d4e4ce;
 }
 #panel .fold svg {
-    width: 16px;
-    height: 16px;
+    width: 19px;
+    height: 19px;
 }
-#panel .offerLink {
-    margin-left: auto;
-    color: #774b19;
-    background: #fae8bc;
-    padding: 5px 10px;
-    border-radius: 9px;
+#panel.todayCard {
+    padding: 16px 18px 18px;
 }
-#panel .offerLink:hover {background: #f6d691}
-#panel .kicker:has(.fold) em {
-    margin-left: auto;
+.todayCard .kicker {
+    font-size: 14px;
+    letter-spacing: 0.08em;
+}
+.todayCard .modelCard {
+    margin-top: 10px;
+}
+.todayCard .plain {
+    margin: 8px auto -5px;
+    color: #416653;
+}
+/* 保留原有的点击范围，只缩小全岛视角下的成熟提示。 */
+#markers.overview .ready:not(:hover):not(:focus-visible):not(.chosen) {
+    background: transparent;
+    box-shadow: none;
+    color: transparent;
+}
+#markers.overview .ready:not(:hover):not(:focus-visible):not(.chosen)::after {
+    content: '';
+    position: absolute;
+    width: clamp(4px, calc(var(--pin) * .45), 7px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #ffdf78;
+    box-shadow: 0 0 0 1px #7c501a99, 0 0 5px #ffce5f;
+}
+body:has(.todayCard) #markers .built:not(:hover):not(:focus-visible) {
+    opacity: 0;
 }
 .zoom button:has(svg) {
     padding: 6px;
@@ -1086,9 +1071,10 @@ body:has(#panel[hidden]) #tools {
     color: #fffdf1;
     background: var(--green);
 }
-body:has(#panel[hidden]) #tools button:last-child {
-    color: var(--green);
-    background: #e7edda;
+@media (max-width: 820px) {
+    #tools button {
+        padding-inline: 6px;
+    }
 }
 @media (max-width: 795px) {
     #head .zoom button {
@@ -1120,42 +1106,63 @@ body:has(#panel[hidden]) #tools button:last-child {
     }
 }
 
+#tray.terrainBar {
+    display: grid;
+    width: min(805px, 95vw);
+    padding: 9px;
+}
 .tiles {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
-    margin-top: 12px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 5px;
 }
 .tiles button {
-    background: #eeefdf;
-    border: 1px solid transparent;
+    background: #f2f0e3;
+    border: 2px solid transparent;
     text-align: left;
-    gap: 6px;
-    padding: 9px 6px;
-    line-height: 1.4;
-    font-size: 13px;
-    justify-content: flex-start;
+    gap: 8px;
+    padding: 6px 4px;
+    line-height: 1.45;
 }
-.tiles button:hover {
-    background: #e1eace;
-}
-.tiles .picked {
+.tiles button:hover {background: #e1eace}
+.tiles button[aria-pressed=true] {
     border-color: #397660;
     background: #dcebd8;
 }
-.tiles small {
-    display: block;
-    font-size: 11px;
-    color: #557265;
-    font-weight: 500;
+#tray .tiles small {font-size: 11px}
+.tileActions, .tileActions > span, .tileActions button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
 }
-.tiles button > :last-child {
-    margin-left: auto;
-    gap: 3px;
+.tileActions > span {margin: 0 auto}
+#tray .stockUp {font-size: 13px; color: #46604f; padding: 5px 8px}
+.tileActions button {min-height: 40px}
+#tray .tileActions .trayPay {padding-block: 7px}
+#balance, #discardGround {
+    color: #213e35;
+    background: #fffdf3;
+    border: none;
+    border-radius: 20px;
+    padding: 20px;
+    width: min(340px, 90vw);
+    box-shadow: var(--glow);
 }
-.tiles .flex svg {
-    width: 15px;
-    height: 15px;
+#balance {width: min(800px, 94vw); max-height: 92svh; padding: 0}
+#balance .trayClose {background: #edf0e2}
+#balance::backdrop, #discardGround::backdrop {background: #0a201f80}
+#discardGround h2 {font-size: 20px; margin: 0}
+#discardGround .flex {gap: 10px}
+@media (max-width: 790px) {
+    .tiles button {gap: 4px; font-size: 13px}
+    .tiles .sample {width: 16px; height: 22px}
+    #tray .tiles small {font-size: 10px}
+}
+@media (max-width: 630px) {
+    .tiles {grid-template-columns: repeat(3, minmax(0, 1fr))}
+    .tileActions {flex-wrap: wrap; justify-content: center}
+    .tileActions > span:not(:empty) {order: -1; width: 100%; justify-content: center}
+    .tileActions button {min-height: 32px}
 }
 .sample {
     width: 26px;
@@ -1179,21 +1186,10 @@ body:has(#panel[hidden]) #tools button:last-child {
 .sample.grove {
     background: linear-gradient(120deg, #79c37b 33%, #387f59 34% 65%, #235e49 66%);
 }
-#markers .space.painted {
+#markers button.space.painted:not(.chosen) {
     background: #fff2ab2e;
     border: 1px solid #fff7ba;
     color: transparent;
-}
-.inventoryTitle {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-.inventoryTitle button {
-    color: var(--green);
-    background: #e8eedc;
-    padding: 5px 11px;
-    font-size: 13px;
 }
 .accessScore {
     margin: 12px 0;
@@ -1209,29 +1205,6 @@ body:has(#panel[hidden]) #tools button:last-child {
 .accessScore p {
     margin: 4px 0 0;
     font-size: 13px;
-}
-.walletRow {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding: 9px 0;
-    border-bottom: 1px solid var(--line);
-    font-size: 14px;
-}
-.walletRow span {
-    overflow-wrap: anywhere;
-}
-.walletRow small {
-    display: block;
-    color: #637164;
-}
-.walletRow strong {
-    color: #985227;
-    font-variant-numeric: tabular-nums;
-}
-.walletRow .income {
-    color: var(--green);
 }
 .row.harvest {
     display: grid;
@@ -1318,7 +1291,7 @@ body:has(#panel[hidden]) #tools button:last-child {
 .albumPrice .flex {font-weight: 700; gap: 4px}
 .albumPrice small {font-size: 13px; color: #6b6a51; margin-right: auto}
 .albumPrice button {margin: 0; width: auto; padding: 8px 12px}
-.albumPrice button .flex, #albumArchive .flex {gap: 5px}
+.todayCard [data-op="copy"] .flex, .albumPrice button .flex, #albumArchive .flex {gap: 5px}
 #albumClose {
     border-radius: 50%;
     width: 36px;
@@ -1351,7 +1324,27 @@ body:has(#panel[hidden]) #tools button:last-child {
 #albumExam .row {padding-block: 18px}
 #albumExam .sub {font-size: 13px}
 #albumExam .primary {margin-top: 22px}
-#album:has(#albumExam:not([hidden])) #albumDetail :is([data-op="exam"], #albumArchive) {display: none}
+#album:has(#albumExam:not([hidden])) {
+    width: min(920px, 94vw);
+    height: min(620px, 90svh);
+}
+.albumBody:has(#albumExam:not([hidden])) #albumDetail :is(.item, #albumActions) {display: none}
+@media (min-width: 661px) {
+    .albumBody:has(#albumExam:not([hidden])) {grid-template-columns: 33% minmax(0, 1fr)}
+    .albumBody:has(#albumExam:not([hidden])) #albumDetail {
+        height: min(370px, 100%);
+        align-self: center;
+        grid-template-rows: minmax(90px, 1fr) auto auto;
+    }
+}
+@media (max-width: 660px) {
+    .albumBody:has(#albumExam:not([hidden])) #albumDetail {
+        min-height: 0;
+        display: block;
+        overflow: visible;
+    }
+    .albumBody:has(#albumExam:not([hidden])) #albumDetail .modelCard {display: none}
+}
 #albumDetail:empty {
     border-radius: 19px;
     background: radial-gradient(ellipse, #e9eee0, #f4f4e9);
@@ -1495,4 +1488,491 @@ body:has(#panel[hidden]) #tools button:last-child {
     .albumBrowser {min-height: 420px}
     #albumExam {min-height: max-content}
     .albumHead {padding: 11px 16px}
+}
+
+#albumTabs {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    margin-left: 18px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 0;
+}
+#albumTabs button {
+    background: transparent;
+    border-radius: 11px;
+    padding: 8px 16px;
+    color: #52675b;
+    font-size: 14px;
+}
+#albumTabs button:hover {background: #fffdf5}
+#albumTabs button[aria-pressed=true] {
+    border-radius: 0;
+    color: #18583e;
+    box-shadow: inset 0 -3px #327452;
+}
+#albumBalance .flex {gap: 5px; font-weight: 700}
+#albumBalance svg {width: 21px}
+#albumMaterials {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-column: 1 / -1;
+    gap: 36px;
+    overflow: auto;
+}
+#albumMaterials .kicker {height: 38px; margin: 0}
+#albumMaterials em {padding: 0; background: transparent}
+#albumMaterials .minor {margin: 0; padding: 6px 12px}
+#albumMaterials .harvest {align-items: center; padding: 16px 0}
+#albumMaterials .sample {margin: auto}
+@media (min-width: 661px) {
+    .albumBrowser {grid-column: 1; grid-row: 1}
+    .albumBody:has(.albumBrowser:not([hidden])) {grid-template-columns: minmax(0, 1fr) 39%}
+}
+#albumShelf.dense:not(.compactList) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    grid-auto-rows: minmax(117px, calc((100% - 16px) / 3));
+}
+#albumShelf.dense:not(.compactList) button {
+    grid-template-rows: minmax(0, 1fr) auto;
+    padding: 6px;
+    gap: 4px;
+}
+#albumShelf.dense:not(.compactList) canvas {height: 100%; min-height: 0}
+#albumShelf.dense span {min-width: 0}
+#albumShelf.dense b {overflow: hidden; white-space: nowrap; text-overflow: ellipsis}
+@media (max-width: 920px) {
+    #albumShelf.dense:not(.compactList) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-auto-rows: minmax(117px, calc((100% - 8px) / 2));
+    }
+    #albumTabs {margin: 0}
+    #albumTabs button {padding: 8px}
+    .albumHead {padding: 12px; gap: 5px}
+}
+@media (max-width: 750px) {
+    .albumHead {flex-wrap: wrap}
+    #albumTabs {order: 4; width: 100%}
+    #albumTabs button {flex: 1; padding-inline: 0}
+    #albumMaterials {grid-template-columns: 1fr}
+}
+
+@media (min-width: 661px) and (max-height: 680px) {
+    #albumDetail {grid-template-rows: minmax(88px, 1fr) auto auto auto auto}
+    #albumDetail .modelCard {margin-bottom: 10px}
+    #albumDetail h2 {margin: 4px 0; font-size: 21px}
+    #albumDetail .item {font-size: 14px}
+    #albumActions, #albumDetail > .primary {
+        position: sticky;
+        bottom: 0;
+    }
+    #albumActions {background: #fffdf3}
+    .albumPrice {margin-top: 6px; padding-top: 8px}
+    .albumBrowser {gap: 8px}
+}
+
+
+#albumScope {
+    display: flex;
+    gap: 2px;
+    align-items: center;
+}
+#albumScope button {
+    padding: 7px 12px;
+    border-radius: 15px;
+    font-size: 14px;
+    color: #607268;
+    white-space: nowrap;
+}
+#albumScope button[aria-pressed=true] {background: #dcecd8; color: #20503c}
+#albumShelf.dense:not(.compactList) button[data-slot] {
+    padding: 4px;
+    border-radius: 17px;
+    background: #f2f0e5;
+    gap: 0;
+}
+#albumShelf.dense:not(.compactList) button:hover {background: #e4ebd9}
+#albumShelf.dense:not(.compactList) button[aria-pressed=true] {
+    border-color: #30684d;
+    background: #deedd8;
+}
+#albumShelf.dense:not(.compactList) span {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    justify-content: space-between;
+    padding: 6px 5px 3px;
+}
+#albumShelf.dense:not(.compactList) small {
+    flex-shrink: 0;
+    font-size: 12px;
+    font-weight: 600;
+}
+#albumShelf.dense canvas {
+    border-radius: 12px;
+    background:
+        radial-gradient(ellipse 26% 4% at 50% 87%, #94a3cd40, transparent),
+        radial-gradient(ellipse 76% 80% at 50% 40%, #333947, #0c111b 86%);
+}
+#albumActions [data-op="stored"], #albumActions [data-op="plan"] {min-width: 105px}
+#markers button.space.origin:not(.chosen) {
+    background: #fff1ba;
+    color: #674818;
+    border: 1px solid #d59730;
+}
+#markers button.space.origin {font-size: clamp(10px, calc(var(--pin) * 0.53), 14px)}
+@media (max-width: 920px) {
+    #albumScope button {font-size: 12px; padding: 6px}
+    #albumShelf.dense:not(.compactList) span {padding-inline: 2px}
+    #albumShelf.dense:not(.compactList) b {font-size: 13px}
+}
+@media (max-width: 780px) {
+    #albumScope button {padding-inline: 4px}
+    #albumScope {gap: 0}
+    .albumFilters:has(#albumScope:not([hidden])) {gap: 4px}
+}
+
+
+/* 小窗口让模型与操作并排，避免需要滚动才能看到主按钮。 */
+@media (max-width: 739px) {
+    #panel.todayCard:not([hidden]) {
+        display: grid;
+        grid-template-columns: 34% minmax(0, 1fr);
+        column-gap: 14px;
+        width: min(94vw, 534px);
+        padding: 11px 14px 13px;
+    }
+    .todayCard .kicker {
+        grid-column: 1 / -1;
+        margin-bottom: 6px;
+    }
+    #panel.todayCard .modelCard {
+        grid-row: 2 / span 4;
+        margin: 0;
+        height: auto;
+        min-height: 126px;
+    }
+    .todayCard h2 {
+        font-size: 20px;
+        margin: 0 0 4px;
+    }
+    #panel.todayCard .item {
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.5;
+    }
+    .todayCard button:is(.plain, .primary, .minor) {
+        padding: 6px;
+        font-size: 13px;
+        margin-top: 5px;
+    }
+}
+#tray {
+    position: fixed;
+    bottom: 84px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    max-width: min(850px, 95vw);
+    padding: 7px;
+    gap: 6px;
+    z-index: 3;
+    background: #fffdf5fa;
+    box-shadow: var(--glow);
+    border-radius: 21px;
+    font-size: 14px;
+    white-space: nowrap;
+}
+.trayList {
+    display: flex;
+    flex-wrap: wrap;
+    width: max-content;
+    justify-content: center;
+    gap: 5px;
+}
+.trayList button, .trayCrop {
+    gap: 8px;
+    background: #f2f0e3;
+    padding: 7px 13px;
+    text-align: left;
+}
+.trayList button span:not(.flex) {max-width: 10em; overflow: hidden; text-overflow: ellipsis}
+.trayList button:hover {background: #dcebd5}
+.trayCrop {display: flex; align-items: center; border-radius: 13px; font-weight: 650}
+#tray small {display: block; color: #597362; font-size: 12px; font-weight: 450}
+#tray small.low {color: #a34f31}
+#tray .flex {gap: 2px}
+#tray svg {width: 36px; height: 36px}
+#tray .flex svg {width: 18px; height: 18px}
+#tray .trayLink {padding: 9px 12px; color: #32604b; background: #e7efdf}
+#tray .trayLink:hover {background: #dbe9ce}
+#tray .modelCard {width: 92px; height: 68px; margin: 0; border-radius: 14px}
+#tray .modelCard button {width: 26px; height: 26px; bottom: 3px; right: 3px}
+#tray .modelCard button svg {width: 14px; height: 14px}
+.trayClose {width: 34px; height: 34px; border-radius: 50%; font-size: 21px}
+.trayPay {background: #215c49; color: #fffdf1; padding: 11px 16px; gap: 8px}
+.trayPay:hover {background: #174633}
+#markers.placing button.space:not(.chosen, .origin, .painted, :hover, :focus-visible) {
+    opacity: .52;
+}
+#markers button.space.chosen {
+    background: #15553b;
+    border: 2px solid #ffe692;
+    box-shadow: 0 2px 5px #1129224a;
+}
+body:has(#tray:not([hidden])) #sceneName {display: none}
+body:has(#tray:not([hidden])) #notice {bottom: auto; top: 82px}
+@media (max-width: 739px) {
+    #tray {bottom: 59px; font-size: 13px; gap: 4px}
+    .trayList button, .trayCrop, .trayPay, #tray .trayLink {padding: 6px 8px; gap: 4px}
+    #tray svg {height: 28px; width: 28px}
+}
+@media (max-width: 510px) {
+    #tray.planning {flex-wrap: wrap; justify-content: center; width: 95vw}
+    .trayCrop {order: -1; width: 100%; justify-content: center}
+}
+#markers .planted {
+    width: var(--pin);
+    height: var(--pin);
+    background: transparent;
+    box-shadow: none;
+    cursor: help;
+}
+#markers .planted:hover, #markers .planted:focus-visible {
+    outline: 2px solid #f4ecaf;
+}
+#markers .planted.fresh {
+    background: #fff9df;
+    box-shadow: 0 2px 5px #46362266;
+    animation: planted 2.3s ease-out both;
+}
+#markers .planted svg {width: 90%; height: 90%}
+@keyframes planted {
+    0% {opacity: 0; transform: translate(-50%, -50%) scale(.65)}
+    16%, 70% {opacity: 1; transform: translate(-50%, -104%)}
+    100% {opacity: 0; transform: translate(-50%, -135%)}
+}
+@media (prefers-reduced-motion: reduce) {
+    #markers .planted.fresh {animation-name: plantedFade}
+    @keyframes plantedFade {80% {opacity: 1} 100% {opacity: 0}}
+}
+#tray.surveyBar {
+    gap: 12px;
+    padding-left: 15px;
+    min-height: 72px;
+}
+#tray.surveyBar .trayLink {gap: 6px}
+#markers button.parcel {
+    width: auto;
+    min-width: 28px;
+    height: 27px;
+    border-radius: 10px;
+    background: #153b37e8;
+    color: #fffdf1;
+    padding: 2px 6px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+#markers .parcel .flex {gap: 2px}
+#markers .parcel svg {width: 14px; height: 14px}
+#markers button.corner {border-radius: 50%; background: #203947bf}
+#markers button.parcel:hover, #markers button.parcel.chosen {
+    color: #442f15;
+    background: #ffedaf;
+    z-index: 1;
+}
+@media (max-width: 780px), (max-height: 640px) {
+    #markers button.parcel {font-size: 11px; padding: 2px 4px; height: 23px}
+    #markers .parcel svg {width: 12px; height: 12px}
+    #tray.surveyBar {gap: 6px; min-height: 60px}
+}
+@media (max-width: 590px) {
+    #tray.surveyBar {flex-wrap: wrap; justify-content: center; width: 94vw}
+}
+
+#tray.plotTray {width: max-content; gap: 12px; padding-right: 12px}
+.plotInfo {max-width: 17em; min-width: 6em; white-space: normal; line-height: 1.5; text-wrap: pretty}
+.plotInfo b {font-size: 16px; overflow-wrap: anywhere}
+.cropBadge {display: grid; place-items: center; width: 66px; height: 66px; background: #f2efda; border-radius: 15px}
+#tray .cropBadge svg {width: 50px; height: 50px}
+.growing {min-width: 154px; padding-left: 15px; border-left: 1px solid #dedecd}
+.growing progress {display: block; height: 6px; width: 100%; margin: 6px 0; appearance: none}
+.growing progress::-webkit-progress-bar {background: #e7e8d8; border-radius: 6px}
+.growing progress::-webkit-progress-value {background: #549455; border-radius: 6px}
+#production .trayPay svg, #notice svg {width: 24px; height: 24px; vertical-align: middle}
+#notice svg {margin-right: 7px}
+@media (max-width: 810px) {
+    #tray.plotTray {gap: 6px; flex-wrap: wrap; justify-content: center}
+    #tray.plotTray .modelCard {width: 66px; height: 58px}
+    .plotInfo {max-width: 14em}
+}
+
+body:has(.plotTray) #markers .built:not(.chosen):not(:hover):not(:focus-visible) {opacity: 0}
+body:has(.plotTray) #markers button.chosen {
+    color: transparent;
+    background: transparent;
+    box-shadow: 0 0 0 2px #fff1aa, 0 0 0 4px #285236b0;
+}
+#notice:has(svg) {top: 82px; bottom: auto}
+
+#markers:not(.overview) .quickHarvest {
+    margin-top: calc(var(--pin) * -.78);
+    width: clamp(16px, var(--pin), 23px);
+    height: clamp(16px, var(--pin), 23px);
+    font-size: 14px;
+    z-index: 1;
+}
+#markers.overview .quickHarvest {pointer-events: none}
+
+#atlas .chartActions, #atlas .chartSteps {display:flex; gap:14px; align-items:center; font-size:14px}
+#atlas .flex {gap:4px}
+#atlas .chartActions .flex {font-weight:650}
+#atlas .trayClose {background:#e7efdf}
+#atlas .chart button {gap:6px; padding:7px 13px; color:#214d43}
+#atlas .chart button.active {color:#fffdf1}
+#atlas .chart small {font-weight:500; opacity:.86}
+.chart button svg {width:14px; height:14px}
+.chart i {width:8px; height:8px; background:#44c792; border-radius:50%}
+#atlas footer {min-height:76px; align-items:center; flex-wrap:wrap; padding:0 6px}
+#atlas footer b {font-size:19px}
+#atlas footer p, #atlas footer small {font-size:14px; color:#526d61; margin:2px 0}
+#atlas .chartSteps {gap:0; color:#3e5b51}
+.chartSteps > span {padding:0 12px}
+.chartSteps > span + span {border-left:1px solid #dadfd4}
+.chartHint {color:#936228; font-size:14px}
+#atlas .trayLink {padding:9px 13px; background:#e6efdf}
+#atlas[data-view="exam"] {width:min(94vw,690px)}
+.chartExam {margin:18px 4px 0; border-top:1px solid var(--line); padding-top:18px}
+.chartExam .kicker {font-size:19px}
+#atlas .chartExam .primary {width:100%; margin-top:16px}
+#atlas .chartExam .row b {overflow-wrap:anywhere}
+@media (max-width:800px) {
+    #atlas footer {gap:10px; padding:0}
+    #atlas .chartSteps {font-size:13px}
+    .chartSteps > span {padding:0 6px}
+    #atlas .chart button {font-size:12px; gap:3px; padding:4px 7px}
+    #atlas footer p {font-size:12px}
+}
+
+#balanceContent {
+    display: flex;
+    flex-direction: column;
+    height: min(705px, 91svh);
+    padding: 0 24px;
+    font-variant-numeric: tabular-nums;
+}
+.walletHeader, .walletTools, #walletPages, .walletHeader b {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.walletHeader {border-bottom: 1px solid var(--line); min-height: 65px; gap: 20px}
+.walletHeader button:not(.trayClose) {padding: 18px 4px; font-size: 17px; border-radius: 0; color: #647267}
+.walletHeader button.selected {box-shadow: inset 0 -3px var(--green); color: var(--green)}
+.walletHeader b {margin-left: auto; gap: 6px; font-size: 14px}
+.walletHeader .flex {font-size: 18px; gap: 4px}
+.walletTools {padding: 16px 0; gap: 6px; flex-wrap: wrap}
+.walletTools button, #walletPages button {font-size: 14px; padding: 7px 13px}
+.walletTools button.active {background: #deedd9; color: #185941}
+#walletSearch {margin-left: auto; background: #fffef9; border: 1px solid #bbccbe; border-radius: 12px;
+    width: min(290px, 44%); font: inherit; font-size: 14px; padding: 8px 12px; color: inherit}
+#walletSearch:focus {outline: 2px solid #45805c}
+#walletRows, .rateScroll {flex: 1; overflow: auto; min-height: 0}
+.walletRow {display: grid; width: 100%; grid-template-columns: 36px 1fr auto 12px; align-items: center;
+    gap: 12px; padding: 8px 10px; border-bottom: 1px solid #ebeadd; text-align: left; font-size: 14px}
+.walletRow svg {padding: 8px; width: 36px; height: 36px; background: #f6ebd8; color: #945a28; border-radius: 12px}
+.walletRow.credit svg {color: #26765a; background: #e2f0e2}
+.walletRow span {min-width: 0}
+.walletRow b {display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600}
+.walletRow small {display: block; font-size: 12px; font-weight: 400; color: #627465}
+.walletRow strong {font-size: 17px; color: #985227}
+.walletRow.credit strong {color: #16714e}
+.walletRow i {font: 22px system-ui; color: #65786b}
+.walletEmpty {text-align: center; margin: 12vh auto; color: #67786b}
+#walletPages {justify-content: center; font-size: 13px}
+#walletPages {min-height: 42px}
+#balance footer {border-top: 1px solid var(--line); min-height: 66px; justify-content: space-between; font-size: 14px; color: #506953; padding: 10px 0}
+#balance footer button {white-space: nowrap}
+#balance summary {cursor: pointer; font-weight: 600; color: #214d43}
+#balance .rates {font-size: 15px}
+#balance .rates th, #balance .rates td {padding: 12px 10px}
+#balance .rates th {position: sticky; top: 0; background: #f0f2e7; font-size: 13px}
+#balance .rates td {border-top: none; border-bottom: 1px solid #ebeadd}
+@media (max-width: 740px), (max-height: 660px) {
+    #balanceContent {padding: 0 14px}
+    .walletHeader {min-height: 48px; gap: 10px}
+    .walletHeader button:not(.trayClose) {padding: 11px 3px; font-size: 15px}
+    .walletTools {padding: 10px 0}
+    .walletTools button, #walletPages button {padding: 6px 9px; font-size: 13px}
+    #balance .rates td, #balance .rates th {padding: 6px}
+    #balance .rates, #balance footer {font-size: 13px}
+    .walletRow {gap: 8px; padding: 6px}
+}
+
+
+#balanceContent.priceView {height: auto; max-height: 91svh}
+#balance .rates th svg {width: 16px; height: 16px; margin-left: 4px; vertical-align: -3px}
+#balance .rateScroll {flex: 0 1 auto; scrollbar-color: #9db49f transparent; scrollbar-width: thin}
+#balance .rateScroll th {z-index: 1}
+#balance .walletRow {border-radius: 0}
+#balance .walletRow:focus-visible {outline-offset: -3px}
+
+.pill .levelButton {gap: 5px; color: #235c49}
+.levelButton span {font-size: 18px; line-height: 1}
+.levelButton i {width: 8px; height: 8px; background: #d99423; border-radius: 50%}
+#atlas:is([data-view="level"], [data-view="levelExam"]) {width: min(740px, 94vw)}
+.levelScene {position: relative; margin: 14px 0 6px; border-radius: 16px; overflow: hidden}
+.levelScene svg {display: block; width: 100%}
+.levelScene div {position: absolute; top: 10%; left: 4%; color: #184c46}
+.levelScene b {font-size: clamp(18px, 3vw, 25px)}
+.levelScene small, .milestones small {display: block; font-size: 14px; color: #46685c}
+.milestones {padding: 0; margin: 0; list-style: none}
+.milestones li {display: flex; align-items: center; padding: 12px 5px; gap: 14px; border-bottom: 1px solid var(--line)}
+.milestones b {min-width: 56px; color: #38725b; font-size: 14px}
+.milestones div {flex: 1}
+.milestones button {font-size: 14px; white-space: nowrap}
+.levelReview {color: #935322; margin-top: 8px; text-align: left}
+.xpRules {font-size: 14px; color: #526c5c; margin-top: 14px}
+.xpRules summary {font-weight: 600; cursor: pointer}
+@media (max-height: 640px), (max-width: 650px) {
+    .milestones li {padding: 7px 3px; gap: 7px}
+    .milestones small, .levelScene small {font-size: 12px}
+    .levelScene {margin-top: 8px}
+    .levelScene b {font-size: 18px}
+    .milestones button {font-size: 12px}
+}
+#promotionGap {font-size: 14px; color: #855128}
+#atlas [data-op="library"] {white-space: nowrap}
+
+@media (min-width: 661px) and (max-height: 680px) {
+    #albumShelf:not(.dense) {grid-auto-rows: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 8px}
+    #albumShelf:not(.dense) button[data-slot] {grid-template-rows: minmax(0, 1fr) auto; padding: 6px; gap: 4px}
+    #albumShelf:not(.dense) canvas {height: 100%; min-height: 0}
+    #albumShelf:not(.dense) b {white-space: nowrap; overflow: hidden; text-overflow: ellipsis}
+}
+@media (min-width: 661px) and (max-height: 534px) {
+    #albumShelf:not(.dense) {grid-template-rows: minmax(0, 1fr)}
+}
+@media (min-width: 661px) and (max-width: 920px) {
+    .albumPrice {display: grid; grid-template-columns: auto 1fr; gap: 6px}
+    .albumPrice small {grid-column: 1 / -1}
+    .albumPrice button {padding: 8px; gap: 3px; font-size: 13px}
+    .albumPrice button:only-of-type {grid-column: 1 / -1}
+}
+
+@media (min-width: 661px) and (max-height: 680px) {
+    #albumShelf.compactList {grid-auto-rows: minmax(0, 1fr); gap: 6px}
+    #albumShelf.compactList button {min-height: 0; padding: 6px; grid-template-rows: minmax(0, 1fr)}
+    #albumShelf.compactList canvas {height: 100%; max-height: 70px; min-height: 0}
+}
+@media (max-width: 760px) {
+    body:has(#panel.todayCard:not([hidden])) #notice {
+        bottom: auto;
+        top: 80px;
+        left: 27%;
+        max-width: 45vw;
+        white-space: normal;
+    }
 }

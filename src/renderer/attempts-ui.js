@@ -4,32 +4,83 @@ window.PaperdeskAttemptsUI = {
         fmtTime, mins, openModal, setModalCleanup, toast, readFormDraft, persistFormDraft, forgetRecoveryDraft, correctionEditors, native, tagStrip, mistakeStrip}) {
         const grading = PaperdeskGrading;
         const corrections = PaperdeskCorrections;
-        function islandReceipt(attempt, detailed = false) {
-            if (!attempt.training?.islandId) {
-                return '';
-            }
-            const receipt = PaperdeskWheatbay.receipt(attempt.id);
-            if (!receipt) {
-                return '';
-            }
-            let qualification = '';
-            const result = detailed && IslandStudy.reviewAccess(getState(), attempt, receipt);
-            if (result) {
-                const terms = [result.label, ...(result.unmet || [])];
-                if (result.scores) {
-                    terms.splice(1, 0, '折合 ' + result.total + '/100');
-                }
-                qualification = '<span class="smallmuted">' + esc(terms.join(' · ')) + '</span>';
-            }
-            if (receipt.missing) {
-                return `<button class="btn small" data-page="wheatbay">第 ${receipt.missing} 道原题未作答 · 返回麦穗湾 ›</button>` + qualification;
-            }
-            const status = receipt.newItem ? '已入库' : '已拥有';
-            return qualification + `<button class="btn small on" data-page="wheatbay" data-reward="${esc(receipt.date)}">${esc(receipt.name)}${status} · 查看物品 ›</button>`;
+        function itemLink(receipt) {
+            return `<button class="btn small" data-page="wheatbay" data-reward="${esc(receipt.date)}">${esc(receipt.name)}　›</button>`;
         }
+        function islandReceipt(attempt) {
+            if (!attempt.training?.islandId) return '';
+            const receipt = PaperdeskWheatbay.receipt(attempt.id);
+            return receipt?.newItem ? itemLink(receipt) : '';
+        }
+        function rewardLine(attempt) {
+            let rewards;
+            try {
+                rewards = PaperdeskWheatbay.examRewards(attempt);
+            } catch (error) {
+                console.warn('本场收获读取失败', error.message);
+                return '<div class="reviewRewards">麦穗湾结算暂不可用</div>';
+            }
+            if (!rewards) return '';
+            const {xp, coins, receipt, eligible, level} = rewards;
+            const access = receipt && IslandStudy.reviewAccess(getState(), attempt, receipt);
+            const link = (view, label) =>
+                `<button class="rewardLink" data-page="wheatbay" data-farm-view="${view}">${esc(label)}</button>`;
+            const parts = [];
+            const resume = PaperdeskWheatbay.returnLabel?.(attempt.id);
+            let back = resume || '';
+            let destination = '';
+            const progress = [];
+            if (xp) progress.push('经验 +' + xp);
+            if (level) progress.push('升至 Lv.' + level);
+            if (rewards.unlocks?.length) progress.push('解锁' + rewards.unlocks.join('、'));
+            if (progress.length) parts.push(link('level', progress.join(' · ')));
+            if (coins) parts.push(link('wallet', '订正金币 +' + coins));
+            if (receipt?.newItem) {
+                parts.unshift(`<span>已获得 <b>${esc(receipt.name)}</b></span>`);
+                if (!resume) {
+                    back = '回岛查看';
+                    destination = `data-reward="${esc(receipt.date)}"`;
+                }
+            } else if (receipt?.missing) {
+                parts.unshift(`<span class="rewardMiss">第 ${receipt.missing} 道原题未作答，未获得${esc(receipt.name)}</span>`);
+                if (!resume) {
+                    const today = receipt.date === PaperdeskDaily.localDate();
+                    back = today ? '返回麦穗湾' : '查看往期物品';
+                    destination = `data-reward="${esc(receipt.date)}" data-farm-view="${today ? 'today' : 'archive'}"`;
+                }
+            } else if (!back && attempt.training?.islandId && !access) {
+                back = '返回麦穗湾';
+            }
+            if (access) {
+                if (access.pending) parts.push('<span>' + esc(access.label) + '</span>');
+                else if (access.passed) {
+                    if (receipt.destination) parts.push(link('map', access.label + ' · 查看海图'));
+                    else if (!level) parts.push(link('level', access.label));
+                } else {
+                    const text = [access.label, ...(access.unmet || [])].join(' · ');
+                    parts.push('<span class="rewardMiss">' + esc(text) + '</span>');
+                }
+            }
+            if (!receipt?.newItem && eligible && !access?.pending && !grading.summary(attempt).complete &&
+                attempt.questions.some((part, i) => !Number.isFinite(attempt.questionGrades?.[part.id]?.score) &&
+                    (attempt.answers[i]?.trim() || attempt.attachments?.[i]?.length))) {
+                parts.push('<span>未批题目评分后结算经验</span>');
+            }
+            if (!parts.length && !back) return '';
+            const goal = resume && PaperdeskWheatbay.sowingGoal?.(attempt);
+            if (goal?.missing) {
+                parts.push('<span>播种还差 ' + goal.missing + ' 枚金币</span>');
+                back = '返回麦穗湾';
+            }
+            const action = back ? `<button class="btn small${goal?.ready ? ' on' : ''}" data-page="wheatbay" ${destination}>${esc(back)}${ic('arrowright')}</button>` : '';
+            return `<div class="reviewRewards" role="group" aria-label="麦穗湾">
+                ${ic('sprout')}<div class="rewardDetails">${parts.join('')}</div>${action}</div>`;
+        }
+
         const outcomeIcons = {correct: 'check', partial: 'partial', incorrect: 'close', pending: 'clock'};
         const positions = new Map();
         const modes = new Map();
+        let earningQuestion;
         let historyKind = '';
         let historyStatus = 'all';
         let correctionFilter = 'mistakes';
@@ -90,11 +141,20 @@ window.PaperdeskAttemptsUI = {
             return `错题订正 ${done}/${total}`;
         }
 
+        function refreshRewards() {
+            const rewards = document.getElementById('reviewRewards');
+            const attempt = currentAttempt();
+            if (rewards && attempt) rewards.innerHTML = rewardLine(attempt);
+        }
+
         function refreshCorrections() {
             const attempt = currentAttempt();
             if (!attempt || !correcting(attempt)) {
                 return;
             }
+            refreshRewards();
+            const navigation = document.querySelector('.correction-navigation');
+            if (navigation) navigation.innerHTML = nextCorrectionHTML(attempt, position(attempt));
             const progress = document.getElementById('correctionProgress');
             if (progress) {
                 progress.textContent = correctionProgress(attempt);
@@ -103,7 +163,7 @@ window.PaperdeskAttemptsUI = {
                 const question = attempt.questions[Number(chip.dataset.reviewQuestion)];
                 const record = corrections.get(getState(), attempt.id, question.id);
                 const status = chip.querySelector('.correction-chip-status');
-                status.textContent = correctionLabel(record);
+                status.textContent = Number.isFinite(attempt.questionGrades?.[question.id]?.score) ? correctionLabel(record) : '待评分';
                 status.classList.toggle('completed', Boolean(record?.completed));
             }
         }
@@ -117,7 +177,8 @@ window.PaperdeskAttemptsUI = {
             correctionFilter = fullScore || !mistakes.length ? 'all' : 'mistakes';
         }
         function prepare(id, questionIndex, mode = 'grading') {
-            modes.set(id, mode);
+            earningQuestion = mode === 'earn' ? {id, index: questionIndex} : null;
+            modes.set(id, mode === 'earn' ? 'grading' : mode);
             if (mode === 'correction' && questionIndex === undefined && historyStatus === 'pending') {
                 const state = getState();
                 const attempt = state.attempts.find(item => item.id === id);
@@ -202,6 +263,16 @@ window.PaperdeskAttemptsUI = {
                     return;
                 }
                 const action = event.target.closest('[data-review-action]')?.dataset.reviewAction;
+                if (action === 'gradeNext') {
+                    if (!correctionEditors.flushAll()) return;
+                    prepare(attempt.id, Number(event.target.closest('[data-index]').dataset.index), 'earn');
+                    render();
+                    return;
+                }
+                if (action === 'earnNext') {
+                    if (correctionEditors.flushAll()) PaperdeskWheatbay.continueEarning(currentAttempt());
+                    return;
+                }
                 if (action === 'nextCorrection') {
                     if (!correctionEditors.flushAll()) {
                         return;
@@ -232,6 +303,7 @@ window.PaperdeskAttemptsUI = {
             if (result.legacyOnly) {
                 return `原总分 ${result.score} / ${result.total}`;
             }
+            if (!result.gradedCount) return '待评分';
             return `${result.complete ? '总分' : '当前得分'} ${result.score} / ${result.total}`;
         }
 
@@ -355,19 +427,39 @@ window.PaperdeskAttemptsUI = {
             </section>`;
         }
 
+        function nextCorrectionHTML(attempt, index) {
+            const goal = PaperdeskWheatbay.sowingGoal?.(attempt);
+            if (goal) {
+                const target = goal.next;
+                if (goal.ready || !target || target.id === attempt.id && target.index === index) return '';
+                return `<button class="btn primary" data-review-action="earnNext">${target.grading ? '评分下一题' : '继续订正'}</button>`;
+            }
+            const remaining = visibleIndices(attempt).filter(i => i !== index);
+            const pending = i => !corrections.get(getState(), attempt.id, attempt.questions[i].id)?.completed;
+            const scored = i => Number.isFinite(attempt.questionGrades?.[attempt.questions[i].id]?.score);
+            if (remaining.some(i => scored(i) && pending(i))) {
+                return '<button class="btn" data-review-action="nextCorrection">继续订正</button>';
+            }
+            const next = attempt.questions.findIndex((part, i) => !scored(i) && pending(i) &&
+                (attempt.answers[i]?.trim() || attempt.attachments?.[i]?.length));
+            return next < 0 ? '' : `<button class="btn" data-review-action="gradeNext" data-index="${next}">评分下一题</button>`;
+        }
         function correctionHTML(attempt, index) {
             const question = attempt.questions[index];
             const record = corrections.get(getState(), attempt.id, question.id);
             const graded = Number.isFinite(attempt.questionGrades?.[question.id]?.score);
             if (!graded && !record) {
-                return '<aside class="review-correction-pane"><div class="empty">本题批改后即可订正</div></aside>';
+                return `<aside class="review-correction-pane"><div class="empty"><button class="btn" data-review-action="gradeNext" data-index="${index}">评分后订正</button></div></aside>`;
             }
             return `<aside class="review-correction-pane" aria-label="我的订正">
                 ${correctionEditors.html(record || corrections.source(getState(), attempt, question))}
-                <div class="correction-navigation"><button class="btn" data-review-action="nextCorrection">下一道未完成订正</button></div>
+                <div class="correction-navigation">${nextCorrectionHTML(attempt, index)}</div>
             </aside>`;
         }
 
+        function earningGrade(attempt, index) {
+            return earningQuestion?.id === attempt.id && earningQuestion.index === index;
+        }
         function gradingHTML(attempt, index) {
             const question = attempt.questions[index];
             const grade = attempt.questionGrades?.[question.id];
@@ -392,7 +484,7 @@ window.PaperdeskAttemptsUI = {
                 <div class="doc review-feedback-preview ${preview ? '' : 'hidden'}">${mdHTML(comment)}</div>
                 <div class="review-save-status smallmuted" role="status">${draft ? '有未保存的批改草稿' : grade ? '已保存' : ''}</div>
                 <div class="review-grade-actions"><button class="btn" data-review-action="save">保存本题</button>
-                    <button class="btn primary" data-review-action="next">${index + 1 < attempt.questions.length ? '保存并下一题' : '保存并完成'}</button></div>
+                    <button class="btn primary" data-review-action="next">${earningGrade(attempt, index) ? '保存并订正' : index + 1 < attempt.questions.length ? '保存并下一题' : '保存并完成'}</button></div>
                 ${grade ? '<button class="btn small" data-review-action="clear">清除本题评分</button>' : ''}
             </aside>`;
         }
@@ -401,6 +493,12 @@ window.PaperdeskAttemptsUI = {
             const attempt = currentAttempt();
             if (!attempt) {
                 return historyHTML();
+            }
+            if (!modes.has(attempt.id)) {
+                const goal = PaperdeskWheatbay.sowingGoal?.(attempt);
+                if (goal?.next?.id === attempt.id) {
+                    prepare(attempt.id, goal.next.index, goal.next.grading ? 'earn' : 'correction');
+                }
             }
             const result = grading.summary(attempt);
             const indices = visibleIndices(attempt);
@@ -415,7 +513,8 @@ window.PaperdeskAttemptsUI = {
             const actions = btn('返回记录', 'arrowleft', 'backHistory') + btn('导入批改', 'upload', 'importReport:' + attempt.id)
                 + (native && !attempt.practice ? btn('导入题解包', 'book', 'importSolution:' + attempt.id) : '')
                 + btn('导出作答', 'download', 'exportAttempt:' + attempt.id);
-            const returnToFarm = isCorrection && PaperdeskWheatbay.enabled()
+            const returnToFarm = isCorrection && PaperdeskWheatbay.enabled() && !attempt.training?.islandId &&
+                !PaperdeskWheatbay.returnLabel?.(attempt.id)
                 ? '<button class="btn small" data-page="wheatbay">回麦穗湾</button>' : '';
             const retry = attempt.training?.kind === 'calc' ? btn('再来一轮', 'play', 'trainingStart:calc', 'small') : '';
             const chips = indices.map(number => {
@@ -426,7 +525,7 @@ window.PaperdeskAttemptsUI = {
                 const label = grading.outcomeLabels[result] + (scored ? ` · ${grade.score}/${question.score} 分` : '');
                 const record = corrections.get(getState(), attempt.id, question.id);
                 return `<button class="review-question-chip ${number === index ? 'active' : ''} ${result}" data-review-question="${number}" aria-pressed="${number === index}" aria-label="第 ${esc(question.number || String(number + 1))} 题，${label}" title="${label}">
-                    <span>${esc(question.number || String(number + 1))}</span><small>${ic(outcomeIcons[result])}${scored ? grade.score + '/' + question.score : ''}</small>${isCorrection ? `<span class="correction-chip-status ${record?.completed ? 'completed' : ''}">${correctionLabel(record)}</span>` : ''}</button>`;
+                    <span>${esc(question.number || String(number + 1))}</span><small>${ic(outcomeIcons[result])}${scored ? grade.score + '/' + question.score : ''}</small>${isCorrection ? `<span class="correction-chip-status ${record?.completed ? 'completed' : ''}">${scored ? correctionLabel(record) : '待评分'}</span>` : ''}</button>`;
             }).join('');
             const modeControls = `<div class="review-modes" role="group" aria-label="复盘模式">
                 <button class="btn small ${isCorrection ? '' : 'on'}" data-review-mode="grading" aria-pressed="${!isCorrection}">批改</button>
@@ -443,14 +542,15 @@ window.PaperdeskAttemptsUI = {
             return header('作答复盘', PaperdeskTrainingUI.summary(attempt, result, fmtTime, esc), returnToFarm + retry + actions) + `<section class="attempt-review">${recoveryHTML()}${PaperdeskAI.badge(attempt, esc, true)}
                 <div class="review-summary">${modeControls}<strong id="reviewTotal">${gradeText(attempt)}</strong><span id="reviewProgress">${result.gradedCount}/${result.count} 题已批</span>${correctionControls}
                     <div class="review-outcome-counts" aria-label="判定统计">${['correct', 'partial', 'incorrect'].map(value => `<span class="review-outcome-count ${value}" data-review-count="${value}" aria-label="${grading.outcomeLabels[value]} ${result.outcomes[value]} 题" title="${grading.outcomeLabels[value]}">${ic(outcomeIcons[value])}${result.outcomes[value]}</span>`).join('')}</div>
-                    ${islandReceipt(attempt, true)}
                     <span class="smallmuted">${esc(attempt.date)} · ${fmtTime(attempt.elapsed)}</span>
                     ${result.legacy && !result.legacyOnly ? `<span class="smallmuted">原录入总分 ${result.legacy.score}/${result.legacy.total}</span>` : ''}
                     ${!attempt.practice ? '<button class="btn small on" data-diagnosis>考后诊断</button>' : ''}
                     ${native?.openZhiyan && !getState().active && attempt.stage === 'done' && attempt.training?.kind !== 'calc'
                         ? '<button class="btn small" data-zy-review>知识点复盘</button>' : ''}
                     ${attempt.report ? '<button class="btn small" data-review-action="report">整卷批改</button>' : ''}
-                    ${attempt.events.length ? `<details class="review-events"><summary>考试事件 ${attempt.events.length}</summary><div>${attempt.events.map(event => `<p>${esc(PaperdeskTime.dateTime(event.time))} ${esc(event.type)}</p>`).join('')}</div></details>` : ''}</div>
+                    ${attempt.events.length ? `<details class="review-events"><summary>考试事件 ${attempt.events.length}</summary><div>${attempt.events.map(event => `<p>${esc(PaperdeskTime.dateTime(event.time))} ${esc(event.type)}</p>`).join('')}</div></details>` : ''}
+                    <div id="reviewRewards" aria-live="polite">${rewardLine(attempt)}</div>
+                </div>
                 <nav class="review-question-nav" aria-label="逐题查看与批改">${chips}</nav>
                 ${body}
             </section>`;
@@ -672,8 +772,15 @@ window.PaperdeskAttemptsUI = {
                 }
                 const action = event.target.closest('[data-review-action]')?.dataset.reviewAction;
                 if (action === 'save' || action === 'next' || action === 'clear') {
+                    const earn = action === 'next' && earningGrade(attempt, index);
+                    if (earn && !activeForm.score.trim()) {
+                        root.querySelector('#questionScore').focus();
+                        return toast('请先选择判定或填写分数');
+                    }
                     if (saveCurrent(action === 'clear')) {
-                        if (action === 'next' && index + 1 < attempt.questions.length) {
+                        if (earn) {
+                            prepare(attempt.id, index, 'correction');
+                        } else if (action === 'next' && index + 1 < attempt.questions.length) {
                             positions.set(attempt.id, index + 1);
                         }
                         render();
@@ -810,6 +917,6 @@ window.PaperdeskAttemptsUI = {
             }
         }
 
-        return {pageHTML, pendingHTML, bind, prepare, flushDraft, acceptImported, refreshCorrections};
+        return {pageHTML, pendingHTML, bind, prepare, flushDraft, acceptImported, refreshCorrections, refreshRewards};
     },
 };

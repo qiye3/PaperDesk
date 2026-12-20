@@ -11,17 +11,37 @@
 <div id="markers"><div id="pins"></div></div>
 <header id="head"></header>
 <div id="sceneName"></div>
-<nav id="tools"></nav><dialog id="showcase"></dialog><aside id="panel"></aside>
+<section id="tray" aria-label="经营工具" hidden></section>
+<nav id="tools" aria-label="岛屿经营"></nav><dialog id="showcase"></dialog><aside id="panel"></aside>
+<dialog id="balance" aria-label="金币明细与物价">
+    <div id="balanceContent"></div>
+</dialog>
+<dialog id="discardGround" aria-labelledby="discardTitle">
+    <div>
+        <h2 id="discardTitle">放弃这次试铺？</h2>
+        <div class="flex">
+            <button class="primary" id="keepGround" autofocus>继续编辑</button>
+            <button class="minor" type="button" id="discardNow">放弃试铺</button>
+        </div>
+    </div>
+</dialog>
 <dialog id="album" aria-labelledby="albumTitle">
     <div class="albumHead">
         <h2 id="albumTitle"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 6Q8 3 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6V20M6 9l2 .2M6 13l2 .2M16 9.2l2-.2M16 13.2l2-.2"/>
+            <path d="M3 7L12 2L21 7V18L12 22L3 18ZM3 7L12 12L21 7M12 12V22M8 5L16 10"/>
         </svg><span id="albumLabel">每日图鉴</span></h2>
+        <div id="albumTabs" role="group" aria-label="仓库分类">
+            <button data-view="mine">我的物品</button>
+            <button data-view="materials">生产材料</button>
+            <button data-view="history">每日图鉴</button>
+        </div>
         <span id="albumNotice" role="status"></span>
-        <button id="albumClose" aria-label="关闭图鉴">×</button>
+        <span id="albumBalance"></span>
+        <button id="albumClose" aria-label="关闭窗口">×</button>
     </div>
     <div class="albumBody">
+        <section id="albumMaterials" hidden></section>
         <section id="albumDetail"></section>
         <section id="albumExam" hidden></section>
         <section id="albumBrowser" class="albumBrowser">
@@ -29,13 +49,22 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
                     <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
                 </svg>
-                <input type="search" id="albumQuery" aria-label="搜索每日物品" placeholder="搜索名称、颜色或日期" autofocus>
+                <input type="search" id="albumQuery" aria-label="搜索物品" placeholder="搜索名称、颜色或日期" autofocus>
             </label>
             <div class="albumFilters">
+                <div id="albumScope" role="group" aria-label="物品用途">
+                    <button data-scope="">全部</button>
+                    <button data-scope="可安放">可安放</button>
+                    <button data-scope="可播种">可播种</button>
+                    <button data-scope="岛上">岛上</button>
+                </div>
                 <select id="albumMonth" aria-label="月份"></select>
                 <select id="albumKind" aria-label="类别"></select>
                 <select id="albumOwned" aria-label="获得状态">
                     <option value="">全部状态</option><option value="yes">已获得</option><option value="no">未获得</option>
+                </select>
+                <select id="albumSort" aria-label="排序">
+                    <option value="">最近优先</option><option value="name">名称排序</option>
                 </select>
             </div>
             <div id="albumShelf"></div>
@@ -44,17 +73,16 @@
             </div>
         </section>
     </div>
-    <dialog id="albumCheckout" aria-labelledby="albumProduct">
-        <h2 id="albumProduct"></h2>
-        <div id="albumAmount"></div>
-        <div class="flex">
-            <button class="minor" id="albumCancel" autofocus>取消</button>
-            <button class="primary" id="albumPay">确认购买</button>
-        </div>
-    </dialog>
 </dialog>
-<div id="mapBack" hidden></div>
-<section id="atlas" hidden></section>
+<dialog id="albumCheckout" aria-labelledby="albumProduct">
+    <h2 id="albumProduct"></h2>
+    <div id="albumAmount"></div>
+    <div class="flex">
+        <button class="minor" id="albumCancel" autofocus>取消</button>
+        <button class="primary" id="albumPay">确认购买</button>
+    </div>
+</dialog>
+<dialog id="atlas" aria-label="群岛海图" hidden></dialog>
 <div id="notice" hidden role="status"></div>
 <script src="three.min.js"></script>
 <script src="../../src/shared/beijing-time.js"></script>

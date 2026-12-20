@@ -3,19 +3,23 @@ const terrainEditor = (() => {
     let brush = 'water';
     let changes = {};
     let history = [];
+    let redo = [];
+    let pending = false;
 
     function start(draft) {
         screen = 'terrain';
         selected = destination = null;
         brush = draft?.brush || 'water';
         changes = draft?.changes || {};
-        history = [];
+        history = draft?.history || [];
+        redo = draft?.redo || [];
+        pending = false;
         if (cameraState.scale === 1) {
-            scene.zoom(homeScale);
+            cameraState.scale = homeScale;
         }
     }
     function draft() {
-        return {terrain: true, island: game.current, brush, changes};
+        return {terrain: true, island: game.current, brush, changes, history, redo};
     }
     function preview() {
         if (screen !== 'terrain' || !Object.keys(changes).length) {
@@ -25,60 +29,64 @@ const terrainEditor = (() => {
         return {...here(), ground};
     }
     function sync() {
+        pending = false;
+        const committed = Object.keys(changes).length > 0;
         // 新到库存不清空试铺。实际已落地的格子从草图里移除。
         for (const key of Object.keys(changes)) {
             if ((here().ground[key] || 'grass') === changes[key]) {
                 delete changes[key];
             }
         }
-        if (!Object.keys(changes).length) {
+        if (committed && !Object.keys(changes).length) {
             history = [];
+            redo = [];
+            if (!game.message) notify('地形已更新');
         }
     }
     function paintCell(index) {
         const original = here().ground[index] || 'grass';
         const current = changes[index] || original;
-        if (brush === current) {
-            return;
-        }
-        history.push({index, previous: changes[index]});
-        if (brush === original) {
+        if (brush === current && current === original) return;
+        const next = current === brush || brush === original ? undefined : brush;
+        history.push({index, previous: changes[index], next});
+        redo = [];
+        setTile(index, next);
+    }
+    function setTile(index, type) {
+        if (!type) {
             delete changes[index];
         } else {
-            changes[index] = brush;
+            changes[index] = type;
         }
     }
-    function tileButton([type, [name, , , price]]) {
-        const cost = price ? money(price) : '<small>免费</small>';
-        const count = price ? '<small>库存 ' + (game.tileStock[type] || 0) + '</small>' : '<small>收回地块</small>';
-        return button(
-            'brush',
-            `<i class="sample ${type}"></i><span>${name}${count}</span>${cost}`,
-            type === brush ? 'picked' : '',
-            `data-type="${type}" aria-pressed="${type === brush}"`,
-        );
+    function tileButton([type, [name, what, use, price]]) {
+        const stock = game.tileStock[type] || 0;
+        const detail = price ? `<small>库存 ${stock} · ${price} 金币</small>` : '<small>收回地块</small>';
+        return button('brush', `<i class="sample ${type}"></i><span>${name}${detail}</span>`, '',
+            `data-type="${type}" aria-pressed="${type === brush}" title="${what}${use}"`);
     }
     function card() {
         const count = Object.keys(changes).length;
-        const [name, what, use, price] = items.terrain[brush];
-        const stock = Object.entries(items.terrain).map(tileButton).join('');
-        const quote = farm.terrainQuote(game, changes);
+        const [name, , , price] = items.terrain[brush];
+        const palette = Object.entries(items.terrain).map(tileButton).join('');
+        const {cost, needed} = farm.terrainQuote(game, changes);
+        const undo = button('undoGround', '撤销', 'trayLink', history.length ? '' : 'disabled');
+        const repeat = button('redoGround', '重做', 'trayLink', redo.length ? '' : 'disabled');
+        const close = button('home', count ? '取消试铺' : '完成', 'trayLink');
+        let summary = '';
         let action = '';
         if (count) {
-            const {cost, needed} = quote;
-            const title = cost ? '补买 ' + needed + ' 块并铺设　−' + cost : '确认修改　·　免费';
+            summary = '试铺 ' + count + ' 格' + (needed ? ' · 补买 ' + needed + ' 块' : '');
             action = game.coins < cost
-                ? button('correct', '还差 ' + (cost - game.coins) + ' 金币　去订正', 'primary')
-                : button('applyGround', title, 'primary');
+                ? button('correct', '差 ' + (cost - game.coins) + ' 枚 · ' + earningLabel(), 'trayPay')
+                : button('applyGround', '确认铺设' + (cost ? '' : ' · 免费'), 'trayPay');
+            if (cost) summary += money(cost);
         } else if (price) {
-            action = button('buyTile', '买 1 块' + name + '　−' + price, 'minor', game.coins < price ? 'disabled' : '');
+            summary = button('buyTile', '存入仓库 · ' + name + ' ×1' + money(price), 'stockUp',
+                game.coins < price ? 'disabled' : '');
         }
-        const total = count ? row('试铺 ' + count + ' 格', money(quote.cost)) : '';
-        const undo = button('undoGround', '撤销', 'plain', history.length ? '' : 'disabled');
-        return heading('地形', '单价 · 金币') +
-            '<div class="tiles">' + stock + '</div>' +
-            '<p>' + what + '<br>' + use + '</p>' + total + action +
-            '<div class="flex">' + undo + button('home', count ? '取消试铺' : '完成', 'plain') + '</div>';
+        return '<div class="tiles">' + palette + '</div><div class="tileActions">' +
+            undo + repeat + '<span role="status">' + summary + '</span>' + action + close + '</div>';
     }
     function handle(op, type) {
         switch (op) {
@@ -86,22 +94,39 @@ const terrainEditor = (() => {
                 brush = type;
                 break;
             case 'undoGround': {
-                const {index, previous} = history.pop();
-                if (previous) {
-                    changes[index] = previous;
-                } else {
-                    delete changes[index];
-                }
+                const step = history.pop();
+                setTile(step.index, step.previous);
+                redo.push(step);
+                break;
+            }
+            case 'redoGround': {
+                const step = redo.pop();
+                setTile(step.index, step.next);
+                history.push(step);
                 break;
             }
             case 'buyTile':
+                pending = true;
                 return send('buyTile', {type: brush});
             case 'applyGround': {
+                pending = true;
                 const {cost} = farm.terrainQuote(game, changes);
                 return send('terrain', {island: game.current, cost, changes});
             }
         }
         render();
     }
-    return {start, draft, preview, sync, paintCell, card, handle};
+    function confirmExit(target) {
+        if (!Object.keys(changes).length) return false;
+        const dialog = element('discardGround');
+        element('keepGround').onclick = () => dialog.close();
+        element('discardNow').onclick = () => {
+            dialog.close();
+            changes = {};
+            handleButton(target);
+        };
+        dialog.showModal();
+        return true;
+    }
+    return {start, draft, preview, sync, paintCell, card, handle, confirmExit, busy: () => pending};
 })();
