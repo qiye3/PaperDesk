@@ -3,6 +3,7 @@ window.PaperdeskAttemptsUI = {
     create({getState, getAttemptId, mutate, render, header, recoveryHTML, esc, ic, btn, mdHTML, mathTypeset,
         fmtTime, mins, openModal, setModalCleanup, toast, readFormDraft, persistFormDraft, forgetRecoveryDraft, correctionEditors, native, tagStrip, mistakeStrip}) {
         const grading = PaperdeskGrading;
+        const {mistakeIndices, completedIds, correctionSummary} = PaperdeskPapers;
         const corrections = PaperdeskCorrections;
         function itemLink(receipt) {
             return `<button class="btn small" data-page="wheatbay" data-reward="${esc(receipt.date)}">${esc(receipt.name)}　›</button>`;
@@ -99,13 +100,6 @@ window.PaperdeskAttemptsUI = {
             return modes.get(attempt.id) === 'correction';
         }
 
-        function mistakeIndices(attempt) {
-            return attempt.questions.map((question, index) => ({question, index})).filter(({question}) => {
-                const result = grading.outcome(attempt.questionGrades?.[question.id]?.score, question.score);
-                return result === 'incorrect' || result === 'partial';
-            }).map(({index}) => index);
-        }
-
         function visibleIndices(attempt) {
             if (correcting(attempt) && correctionFilter === 'mistakes') {
                 return mistakeIndices(attempt);
@@ -118,17 +112,6 @@ window.PaperdeskAttemptsUI = {
                 return '已订正';
             }
             return record?.content ? '订正中' : '未订正';
-        }
-
-        function completedIds(state) {
-            return new Set((state.corrections || []).filter(record => record.completed).map(record => record.id));
-        }
-
-        function correctionSummary(attempt, completed) {
-            const mistakes = mistakeIndices(attempt);
-            const remaining = mistakes.filter(index => !completed.has(corrections.identity(attempt.id, attempt.questions[index].id)));
-            const status = remaining.length ? 'pending' : mistakes.length ? 'done' : '';
-            return {attempt, status, index: remaining[0], done: mistakes.length - remaining.length, total: mistakes.length};
         }
 
         function correctionProgress(attempt) {

@@ -9,6 +9,7 @@
     }
 })(globalThis, protocol => {
     const grading = typeof module === 'object' && module.exports ? require('../shared/grading.js') : globalThis.PaperdeskGrading;
+    const corrections = typeof module === 'object' && module.exports ? require('../shared/corrections.js') : globalThis.PaperdeskCorrections;
     const tags = typeof module === 'object' && module.exports ? require('../shared/tags.js') : globalThis.PaperdeskTags;
     const progressLabels = {new: '未做', active: '作答中', upload: '补交中', submitted: '待批改', graded: '已评分'};
     const paperKey = paper => paper.sourcePaperId || paper.id;
@@ -181,7 +182,26 @@
         return records.sort((left, right) => attemptTime(right.attempt) - attemptTime(left.attempt));
     }
 
+    function mistakeIndices(attempt) {
+        return attempt.questions.map((question, index) => ({question, index})).filter(({question}) => {
+            const result = grading.outcome(attempt.questionGrades?.[question.id]?.score, question.score);
+            return result === 'incorrect' || result === 'partial';
+        }).map(({index}) => index);
+    }
+
+    function completedIds(state) {
+        return new Set((state.corrections || []).filter(record => record.completed).map(record => record.id));
+    }
+
+    function correctionSummary(attempt, completed) {
+        const mistakes = mistakeIndices(attempt);
+        const remaining = mistakes.filter(index => !completed.has(corrections.identity(attempt.id, attempt.questions[index].id)));
+        const status = remaining.length ? 'pending' : mistakes.length ? 'done' : '';
+        return {attempt, status, index: remaining[0], done: mistakes.length - remaining.length, total: mistakes.length};
+    }
+
     function createIndex(state) {
+        const completed = completedIds(state);
         const library = libraryIndex(state.questions);
         const records = new Map();
         for (const attempt of state.attempts) {
@@ -197,6 +217,15 @@
             const attempts = [...new Set([...(records.get(paper.id) || []), ...(records.get(paper.sourcePaperId) || [])])]
                 .sort((left, right) => attemptTime(right) - attemptTime(left));
             const latest = attempts[0];
+            // 同一试卷可能有多次作答，最近一次满分也不能遮住早先的待订正题。
+            let pendingCorrection;
+            for (const attempt of attempts) {
+                const row = correctionSummary(attempt, completed);
+                if (row.status === 'pending') {
+                    pendingCorrection = row;
+                    break;
+                }
+            }
             const active = state.active && matchesAttempt(paper, state.active) ? state.active : null;
             let progress = 'new';
             if (active) {
@@ -208,7 +237,7 @@
             const completedSignatures = new Set((latest?.questions || []).map(signature));
             const canCollect = !paper.sealed || Boolean(latest && protocol.expand(paper.questions || []).every(question => completedSignatures.has(signature(question))));
             summaries.set(paper.id, {
-                paper, attempts, latest, active, progress, count: attempts.length,
+                paper, attempts, latest, pendingCorrection, active, progress, count: attempts.length,
                 points: (paper.questions || []).reduce((total, question) => total + Number(question.score || 0), 0),
                 topic: topicPath(state.paperTopics, paper.topicId),
                 collection: collectionStatus(paper, library), canCollect,
@@ -239,7 +268,10 @@
             if (conditions.progress === 'unsubmitted' && !['new', 'active'].includes(summary.progress)) {
                 return false;
             }
-            if (!['all', 'unsubmitted'].includes(conditions.progress) && summary.progress !== conditions.progress) {
+            if (conditions.progress === 'correction' && !summary.pendingCorrection) {
+                return false;
+            }
+            if (!['all', 'unsubmitted', 'correction'].includes(conditions.progress) && summary.progress !== conditions.progress) {
                 return false;
             }
             if (conditions.seal !== 'all' && Boolean(paper.sealed) !== (conditions.seal === 'sealed')) {
@@ -361,5 +393,5 @@
         attempt.grade = {score, total, gradedAt: new Date().toISOString()};
     }
 
-    return {initialize, assignTopic, topicPath, containsTopic, validateTopicName, moveTopic, removeTopic, signature, paperKey, questionHistory, createIndex, filter, collectPaper, collectAttemptQuestion, setGrade, hasGrade, progressLabels};
+    return {mistakeIndices, completedIds, correctionSummary, initialize, assignTopic, topicPath, containsTopic, validateTopicName, moveTopic, removeTopic, signature, paperKey, questionHistory, createIndex, filter, collectPaper, collectAttemptQuestion, setGrade, hasGrade, progressLabels};
 });

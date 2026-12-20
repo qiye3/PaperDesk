@@ -222,3 +222,24 @@ test('failed SQLite writes roll back topic and grade changes together', () => {
         fs.rmSync(directory, {recursive: true, force: true});
     }
 });
+
+test('待订正保留旧场次未完成的错题，完成后移出，不改变最近评分', () => {
+    const exam = paper('P1', [question('a'), question('b')]);
+    const state = workspace([exam, paper('P2')]);
+    const older = attempt(exam, 'old', 1);
+    const latest = attempt(exam, 'latest', 2);
+    older.questionGrades = {a: {score: 0}, b: {score: 5}};
+    latest.questionGrades = {a: {score: 10}, b: {score: 10}};
+    state.attempts = [older, latest];
+    const {identity} = require('../src/shared/corrections.js');
+    state.corrections = [{id: identity('old', 'a'), completed: true}];
+    const pending = {progress: 'correction'};
+    assert.deepEqual(filtered(state, pending), ['P1']);
+    assert.deepEqual(filtered(state, {...pending, query: 'P2'}), []);
+    const row = tools.createIndex(state).summaries.get('P1').pendingCorrection;
+    assert.equal(row.attempt, older);
+    assert.equal(row.index, 1);
+    state.corrections.push({id: identity('old', 'b'), completed: true});
+    assert.deepEqual(filtered(state, pending), []);
+    assert.deepEqual(filtered(state, {progress: 'graded'}), ['P1']);
+});

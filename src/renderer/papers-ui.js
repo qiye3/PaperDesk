@@ -105,7 +105,7 @@ window.PaperdeskPapersUI = {
                         <div class="filter-heading"><strong>筛选试卷</strong><button class="btn small" data-paper-action="resetFilters">重置</button></div>
                         <div class="filters labelled-filters">
                             <label>作答<select class="select" data-paper-filter="work">${options([['all', '全部'], ['new', '未做'], ['done', '做过'], ['active', '进行中']], conditions.work)}</select></label>
-                            <label>提交 / 评分<select class="select" data-paper-filter="progress">${options([['all', '全部'], ['unsubmitted', '未交卷'], ['upload', '补交图片中'], ['submitted', '已提交 · 待批改'], ['graded', '已评分']], conditions.progress)}</select></label>
+                            <label>提交 / 评分<select class="select" data-paper-filter="progress">${options([['all', '全部'], ['unsubmitted', '未交卷'], ['upload', '补交图片中'], ['submitted', '已提交 · 待批改'], ['graded', '已评分'], ['correction', '待订正']], conditions.progress)}</select></label>
                             <label>封存<select class="select" data-paper-filter="seal">${options([['all', '全部'], ['sealed', '已封存'], ['open', '未封存']], conditions.seal)}</select></label>
                             <label>题库收录<select class="select" data-paper-filter="collection">${options([['all', '全部'], ['none', '未入库'], ['partial', '部分入库'], ['all-collected', '全部入库']], conditions.collection)}</select></label>
                             <label>排序<select class="select" data-paper-filter="sort">${options([['default', '手动顺序'], ['title', '名称 / 编号'], ['recent', '最近作答'], ['score', '最近得分']], conditions.sort)}</select></label>
@@ -131,6 +131,13 @@ window.PaperdeskPapersUI = {
         function rowsHTML(rows) {
             return rows.map(summary => {
                 const paper = summary.paper;
+                const pending = conditions.progress === 'correction' && summary.pendingCorrection;
+                const progress = pending ? 'correction' : summary.progress;
+                const label = pending ? '待订正 ' + (pending.total - pending.done) + ' 题' : tools.progressLabels[progress];
+                const scored = pending ? pending.attempt : progress === 'graded' && summary.latest;
+                const action = pending
+                    ? btn('去订正', 'edit', 'resumeReview:correction:' + pending.index + ':' + pending.attempt.id, 'primary small')
+                    : btn('开始考试', 'play', 'startPaper:' + paper.id, 'primary small');
                 const collection = summary.collection;
                 return `<div class="paperrow paper-card ${paper.id === selected ? 'selected' : ''}" draggable="true" tabindex="0" data-paper-row="${esc(paper.id)}">
                     <div class="papericon">${ic('paper')}</div>
@@ -138,8 +145,8 @@ window.PaperdeskPapersUI = {
                         <p>${paper.questions.length} 题 · ${summary.points} 分 · ${paper.minutes} 分钟${summary.topic ? ' · ' + esc(summary.topic) : ''}</p>
                         <div class="paper-card-state">${summary.count ? `<span>做过 ${summary.count} 次</span>` : ''}<span class="smallmuted">已入库 ${collection.collected}/${collection.total} 题${collection.partial ? ' · 部分小问' : ''}</span></div>
                     </div>
-                    <div class="paper-card-progress paper-progress ${summary.progress}"><span>${tools.progressLabels[summary.progress]}</span>${summary.progress === 'graded' ? `<span class="paper-card-score">${scoreText(summary.latest)}</span>` : ''}</div>
-                    <div class="actions">${btn('详情', 'paper', 'paperDetail:' + paper.id, 'small')}${btn('开始考试', 'play', 'startPaper:' + paper.id, 'primary small')}</div>
+                    <div class="paper-card-progress paper-progress ${progress}"><span>${label}</span>${scored ? `<span class="paper-card-score">${tools.hasGrade(scored) ? '' : '当前 '}${scoreText(scored)}</span>` : ''}</div>
+                    <div class="actions">${btn('详情', 'paper', 'paperDetail:' + paper.id, 'small')}${action}</div>
                 </div>`;
             }).join('') || '<div class="empty">没有符合条件的试卷</div>';
         }
@@ -169,7 +176,7 @@ window.PaperdeskPapersUI = {
                 selected = null;
             }
             return `<div class="pagehead"><h1>试卷</h1><div class="actions">${btn('导入试卷', 'upload', 'importPaper')}${btn('创建试卷', 'plus', 'newPaper', 'primary')}</div></div>
-                <div class="paper-quick-filters">${[['all', '全部'], ['new', '未做'], ['submitted', '待批改'], ['graded', '已评分']].map(([value, label]) => `<button class="btn small" data-paper-quick="${value}">${label}</button>`).join('')}<span class="paper-topic-scope smallmuted">${conditions.topic === 'all' ? '' : esc(conditions.topic === 'none' ? '未分类' : tools.topicPath(getState().paperTopics, conditions.topic))}</span><span class="smallmuted" id="paperResultCount">${rows.length} / ${getState().papers.length} 套</span></div>
+                <div class="paper-quick-filters">${[['all', '全部'], ['new', '未做'], ['submitted', '待批改'], ['graded', '已评分'], ['correction', '待订正']].map(([value, label]) => `<button class="btn small" data-paper-quick="${value}">${label}</button>`).join('')}<span class="paper-topic-scope smallmuted">${conditions.topic === 'all' ? '' : esc(conditions.topic === 'none' ? '未分类' : tools.topicPath(getState().paperTopics, conditions.topic))}</span><span class="smallmuted" id="paperResultCount">${rows.length} / ${getState().papers.length} 套</span></div>
                 <div class="papers-body"><aside class="paper-topics-pane" id="paperTopicsPane" aria-label="试卷分类">${sidebar()}</aside><div class="contentpage paper-cards" id="paperRows">${rowsHTML(rows)}</div></div>`;
         }
 
