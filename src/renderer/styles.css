@@ -1239,11 +1239,38 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
     width: 13px;
     height: 13px;
 }
+.home-review-more {
+    display: flex;
+    flex-direction: column;
+}
 .home-review-more summary {
-    padding: 8px 6px 0;
-    color: var(--muted);
+    order: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    padding: 11px 0 0;
+    color: var(--sub);
     cursor: pointer;
-    font-size: 11px;
+    font-size: 12px;
+}
+.home-review-more summary:hover {
+    color: var(--accent);
+}
+.home-review-more:not([open]) summary span:last-of-type,
+.home-review-more[open] summary span:first-of-type {
+    display: none;
+}
+.home-review-more summary .icon {
+    width: 13px;
+    height: 13px;
+    transform: rotate(90deg);
+}
+.home-review-more[open] summary .icon {
+    transform: rotate(-90deg);
+}
+.home-review-more .home-review-row:last-child {
+    border-bottom-color: var(--line);
 }
 .home-review-empty {
     padding: 16px 6px;

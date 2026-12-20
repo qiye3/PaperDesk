@@ -30,7 +30,11 @@ const questionFields = {
     }).strict()).max(100).optional(),
 };
 const questionPatch = z.object(questionFields).strict().refine(value => Object.keys(value).length > 0, '至少提供一个修改字段');
+const {causes} = require('../shared/diagnosis.js');
 const grade = z.object({
+    cause: z.enum(causes).optional().describe('失分题的主要原因，满分和未评分题省略'),
+    evidence: text.optional().describe('指出具体错误或缺失步骤'),
+    advice: text.optional().describe('下一次如何避免'),
     question_id: id, part_id: id.optional(), score: z.number().min(0).nullable(), comment: text.optional(),
 }).strict();
 const grading = z.object({
@@ -128,7 +132,7 @@ const tools = [
     }, {write: true}),
     tool('read_attachment', '读取归档作答的原始附件；图片以 MCP image 返回，PDF 以资源返回。', {attempt_id: id, question_index: z.number().int().min(0), attachment_index: z.number().int().min(0)}),
     tool('read_image', '读取 get_question/get_attempt 等结果中返回的 paperdesk://image/ 资源。', {uri: z.string().min(1)}),
-    tool('import_grading', '按原题号与小问号导入逐题得分及意见，自动汇总总分；失败时整批不应用。', {grading, expected_version: version}, {write: true}),
+    tool('import_grading', '按原题号与小问号导入逐题得分及意见。每道失分题请填写 cause、evidence、advice，满分或未评分时省略。自动汇总总分，失败时整批不应用。', {grading, expected_version: version}, {write: true}),
     tool('import_solution', '将标准答案、推导和评分标准关联到指定历史作答，不覆盖原始答案。', {attempt_id: id, solution, expected_version: version}, {write: true}),
     tool('import_package', '导入本地试卷、题库、题解、批改或历史作答文件。支持 ZIP/JSON，题库与试卷也支持 Markdown；历史作答使用 kind=submission。', {
         path: z.string().min(1), kind: z.enum(['exam', 'question_bank', 'solution', 'grading', 'submission']),

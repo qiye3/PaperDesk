@@ -1,12 +1,13 @@
 /* 历史作答按独立作答项评分；空分数表示待批，零分表示已批。 */
 (function (root, factory) {
-    const api = factory();
+    const diagnosis = typeof module === 'object' && module.exports ? require('./diagnosis.js') : root.PaperdeskDiagnosis;
+    const api = factory(diagnosis);
     if (typeof module === 'object' && module.exports) {
         module.exports = api;
     } else {
         root.PaperdeskGrading = api;
     }
-})(globalThis, () => {
+})(globalThis, diagnosis => {
     const outcomeLabels = {correct: '对', partial: '半对', incorrect: '错', pending: '待批'};
 
     function outcome(score, maximum) {
@@ -130,10 +131,20 @@
             seen.add(question.id);
             const grade = {score: row.score, comment: row.comment ?? ''};
             validateQuestionGrade(question, grade);
+            if (row.cause !== undefined || row.evidence !== undefined || row.advice !== undefined) {
+                if (!diagnosis.causes.includes(row.cause) || typeof row.evidence !== 'string' || !row.evidence.trim()
+                    || (row.advice !== undefined && typeof row.advice !== 'string')) {
+                    throw Error('请提供有效的失分分类和具体扣分依据');
+                }
+                grade.diagnosis = diagnosis.fromGrade(attempt, attempt.questions.indexOf(question), row);
+            }
             return {questionId: question.id, ...grade};
         });
         for (const update of updates) {
             setQuestionGrade(attempt, update.questionId, update.score, update.comment);
+            if (update.diagnosis) {
+                attempt.questionGrades[update.questionId].diagnosis = update.diagnosis;
+            }
         }
         if (data.report !== undefined) {
             attempt.report = data.report;

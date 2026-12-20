@@ -322,7 +322,7 @@ window.PaperdeskAttemptsUI = {
                     <span class="home-review-paper"><strong>${esc(attempt.title)}</strong><small>${esc(attempt.date)} · 已${label} ${done}/${total} 题</small></span>
                     <span class="home-review-open">${label}${ic('chev')}</span></button>`;
             });
-            const more = rows.length > 4 ? `<details class="home-review-more"><summary>展开其余 ${rows.length - 4} 份</summary>${rows.slice(4).join('')}</details>` : '';
+            const more = rows.length > 4 ? `<details class="home-review-more"><summary><span>查看全部 ${rows.length} 份</span><span>收起</span>${ic('chev')}</summary>${rows.slice(4).join('')}</details>` : '';
             return `<section class="home-review-section" data-pending-review="${mode}" aria-labelledby="home-review-${mode}">
                 <div class="sectiontitle" id="home-review-${mode}">待${label}<span class="home-review-count" aria-label="${records.length} 份试卷">${records.length}</span></div>
                 <div class="panel home-review-card">${rows.length ? rows.slice(0, 4).join('') + more : `<div class="home-review-empty">暂无待${label}试卷</div>`}</div></section>`;

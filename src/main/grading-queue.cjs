@@ -1,5 +1,5 @@
 const grading = require('../shared/grading.js');
-const {causes} = require('../shared/diagnosis.js');
+const {fromGrade} = require('../shared/diagnosis.js');
 const codex = require('./codex-grader.cjs');
 
 function validateResult(result, attempt) {
@@ -19,14 +19,9 @@ function validateResult(result, attempt) {
 }
 
 function diagnose(attempt, grade, row) {
-    const {score} = grade;
-    const question = attempt.questions[row.index];
-    if (Number.isFinite(score) && score < question.score) {
-        const evidence = typeof row.evidence === 'string' ? row.evidence.trim() : '';
-        const advice = typeof row.advice === 'string' ? row.advice.trim() : '';
-        const answered = attempt.answers[row.index]?.trim() || attempt.attachments[row.index]?.length;
-        const cause = answered && evidence && causes.includes(row.cause) ? row.cause : '待确认';
-        grade.diagnosis = {cause, evidence: answered ? evidence : '正式答案为空，原因待确认。', advice};
+    const diagnosis = fromGrade(attempt, row.index, {...row, score: grade.score});
+    if (diagnosis) {
+        grade.diagnosis = diagnosis;
     }
 }
 

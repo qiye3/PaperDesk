@@ -85,7 +85,7 @@ test('按正式答案归因，草稿仅本地标记，改分后重算损失', as
     }));
     applyReview(state, attempt, {grades, report: '建议'});
     const {groups, rows, phases} = analyze(attempt);
-    assert.deepEqual(groups.map(g => [g.cause, g.loss]), [['待确认', 4], ['计算错误', 2]]);
+    assert.deepEqual(groups.map(g => [g.cause, g.loss]), [['未作答', 4], ['计算错误', 2]]);
     assert.equal(rows[0].status, '仅写草稿');
     assert.equal(phases[1].graded, 1);
     assert.equal(phases[1].correct, 0);

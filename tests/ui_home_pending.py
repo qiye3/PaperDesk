@@ -101,8 +101,16 @@ def verify_queues(page):
     expect(corrections.locator('.home-review-row').last).to_have_attribute('data-a', 'resumeReview:correction:1:older')
     expect(corrections.locator('.home-review-row').last).to_contain_text('已订正 1/2 题')
     expect(grading.locator('.home-review-more .home-review-row')).to_be_hidden()
-    grading.locator('.home-review-more summary').click()
-    expect(grading.locator('.home-review-more .home-review-row')).to_be_visible()
+    toggle = grading.locator('.home-review-more summary')
+    expect(toggle).to_have_accessible_name('查看全部 5 份')
+    toggle.click()
+    expect(toggle).to_have_accessible_name('收起')
+    last = grading.locator('.home-review-row').last
+    expect(last).to_be_visible()
+    assert toggle.bounding_box()['y'] >= last.bounding_box()['y'] + last.bounding_box()['height']
+    toggle.click()
+    expect(last).to_be_hidden()
+    toggle.click()
     grading.locator('.home-review-more .home-review-row').click()
     expect(page.locator('.review-question-chip.active')).to_have_attribute('data-review-question', '0')
     expect(page.locator('#questionScore')).to_have_value('')

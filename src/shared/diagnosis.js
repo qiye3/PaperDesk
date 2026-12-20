@@ -7,7 +7,28 @@
         root.PaperdeskDiagnosis = api;
     }
 })(globalThis, () => {
-    const causes = ['知识理解', '计算错误', '审题偏差', '时间分配', '步骤不完整', '解题思路', '待确认'];
+    const causes = ['知识理解', '计算错误', '审题偏差', '时间分配', '步骤不完整', '解题思路', '未作答', '待确认'];
+
+    // 空白只描述正式提交的状态，不能据此推测时间不够或知识缺漏。
+    function fromGrade(attempt, index, row) {
+        if (!Number.isFinite(row.score) || row.score >= attempt.questions[index].score) {
+            return;
+        }
+        const mode = attempt.modes?.[index];
+        const images = attempt.attachments?.[index]?.length;
+        const text = mode !== 'paper' && attempt.answers?.[index]?.trim();
+        const blank = mode === 'electronic' && !images && !text;
+        const evidence = typeof row.evidence === 'string' ? row.evidence.trim() : '';
+        const advice = typeof row.advice === 'string' ? row.advice.trim() : '';
+        if (blank) {
+            return {cause: '未作答', evidence: '正式电子答案为空。', advice: row.cause === '未作答' ? advice : ''};
+        }
+        if (!text && !images) {
+            return {cause: '待确认', evidence: '缺少可核实的正式作答。', advice: ''};
+        }
+        const valid = evidence && causes.includes(row.cause) && !(text && row.cause === '未作答');
+        return {cause: valid ? row.cause : '待确认', evidence: evidence || row.comment?.trim() || '', advice};
+    }
 
     function timing(attempt, index) {
         const row = attempt.behavior?.rows?.[index];
@@ -79,5 +100,5 @@
         return {phases, rows, groups: [...groups.values()].sort((a, b) => b.loss - a.loss)};
     }
 
-    return {causes, timing, analyze};
+    return {causes, fromGrade, timing, analyze};
 });

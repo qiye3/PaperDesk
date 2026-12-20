@@ -119,7 +119,9 @@ test('grading and solutions match IDs, clear corresponding drafts and preserve r
     const {api, service} = fixture(t);
     service.replaceFormDrafts({'grading:A1:q1': {fields: {}, editors: {}}, other: {fields: {}, editors: {}}});
     const original = structuredClone(service.get().attempts[0]);
-    await write(api, 'import_grading', {grading: {schema_version: 1, kind: 'grading', attempt_id: 'A1', grades: [{question_id: 'q1', score: 0, comment: '零分也算已批。'}]}});
+    await write(api, 'import_grading', {grading: {schema_version: 1, kind: 'grading', attempt_id: 'A1', grades: [{question_id: 'q1', score: 0, comment: '零分也算已批。', cause: '计算错误', evidence: '末步符号写反', advice: '检查符号'}]}});
+    assert.deepEqual(service.get().attempts[0].questionGrades.q1.diagnosis,
+        {cause: '计算错误', evidence: '末步符号写反', advice: '检查符号'});
     assert.equal(service.get().attempts[0].grade.score, 0);
     assert.equal(service.get().formDrafts['grading:A1:q1'], undefined);
     assert(service.get().formDrafts.other);
