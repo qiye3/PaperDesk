@@ -1,6 +1,15 @@
 // Editor UI is independent of workspace, storage and exam management.
 window.PaperdeskEditorUI={create({$, $$, esc, ic, mdHTML, htmlMD, formula, mathTypeset, editors, getExam, getSettings, toast, readData, pickFile, openModal, closeModal, setModalCleanup}){
-function editorHTML(id,value,placeholder='在这里输入 Markdown 或数学推导…'){return `<div class="editor" id="${id}"><div class="editorbar"><button class="ib" data-tool="bold" title="加粗">B</button><button class="ib" data-tool="italic" title="斜体"><i>I</i></button><button class="ib" data-tool="h2" title="二级标题">H₂</button><button class="ib" data-tool="ul" title="列表">≡</button><button class="ib" data-tool="ol" title="编号列表">1.</button><span class="barsep"></span><button class="ib" data-tool="math" title="行内公式">∑</button><button class="ib" data-tool="mathblock" title="独立公式（⌘M）">ƒ(x)</button><button class="ib" data-tool="table" title="插入表格">▦</button><button class="ib table-tool" data-tool="addRow" title="在当前表格增加一行">+行</button><button class="ib table-tool" data-tool="addCol" title="在当前表格增加一列">+列</button><button class="ib table-tool" data-tool="delRow" title="删除当前数据行">−行</button><button class="ib table-tool" data-tool="delCol" title="删除当前列">−列</button><button class="ib" data-tool="image" title="插入图片">${ic('image')}</button><button class="ib" data-tool="undo" title="撤销">↶</button><button class="ib" data-tool="redo" title="重做">↷</button><div class="mode"><button data-mode="rich" class="active">实时编辑</button><button data-mode="source">源码</button></div></div><div class="editable doc" data-placeholder="${esc(placeholder)}" contenteditable="true" spellcheck="false">${mdHTML(value)}</div><textarea spellcheck="false" class="source hidden" placeholder="${esc(placeholder)}">${esc(value)}</textarea><div class="editfooter"><span>Markdown · LaTeX</span><span data-count>${value.length} 字符</span></div></div>`}
+const voiceTool = window.paperdesk?.dictate ? `
+    <button type="button" class="ib" data-dictate aria-label="语音输入" aria-keyshortcuts="Meta+Shift+D"
+        title="语音输入（⌘⇧D）· 使用 macOS 听写，按 Esc 结束">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="9" y="2" width="6" height="13" rx="3"/>
+            <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/>
+        </svg>
+    </button>` : '';
+
+function editorHTML(id,value,placeholder='在这里输入 Markdown 或数学推导…'){return `<div class="editor" id="${id}"><div class="editorbar"><button class="ib" data-tool="bold" title="加粗">B</button><button class="ib" data-tool="italic" title="斜体"><i>I</i></button><button class="ib" data-tool="h2" title="二级标题">H₂</button><button class="ib" data-tool="ul" title="列表">≡</button><button class="ib" data-tool="ol" title="编号列表">1.</button><span class="barsep"></span><button class="ib" data-tool="math" title="行内公式">∑</button><button class="ib" data-tool="mathblock" title="独立公式（⌘M）">ƒ(x)</button><button class="ib" data-tool="table" title="插入表格">▦</button><button class="ib table-tool" data-tool="addRow" title="在当前表格增加一行">+行</button><button class="ib table-tool" data-tool="addCol" title="在当前表格增加一列">+列</button><button class="ib table-tool" data-tool="delRow" title="删除当前数据行">−行</button><button class="ib table-tool" data-tool="delCol" title="删除当前列">−列</button><button class="ib" data-tool="image" title="插入图片">${ic('image')}</button>${voiceTool}<button class="ib" data-tool="undo" title="撤销">↶</button><button class="ib" data-tool="redo" title="重做">↷</button><div class="mode"><button data-mode="rich" class="active">实时编辑</button><button data-mode="source">源码</button></div></div><div class="editable doc" data-placeholder="${esc(placeholder)}" contenteditable="true" spellcheck="false">${mdHTML(value)}</div><textarea spellcheck="false" class="source hidden" placeholder="${esc(placeholder)}">${esc(value)}</textarea><div class="editfooter"><span>Markdown · LaTeX</span><span data-count>${value.length} 字符</span></div></div>`}
 function initEditor(id, value, onChange) {
 const root = document.getElementById(id);
 if (!root) {
@@ -161,6 +170,39 @@ function focusRange() {
     range.collapse(false);
     selection.removeAllRanges();
     selection.addRange(range);
+}
+const dictate = root.querySelector('[data-dictate]');
+if (dictate) {
+    function startDictation() {
+        const target = e.mode === 'source' ? e.source : e.rich;
+        if (!root.isConnected || target.readOnly || target.disabled || getExam()?.stage === 'upload') {
+            return;
+        }
+        if (target === e.rich) {
+            rangeSave();
+            focusRange();
+        } else {
+            target.focus();
+        }
+        if (document.activeElement === target) {
+            window.paperdesk.dictate().catch(error => toast(error.message));
+        }
+    }
+    // 工具栏点击不应夺走选区，也不应触发订正编辑器的失焦保存。
+    dictate.onmousedown = event => event.preventDefault();
+    dictate.onclick = startDictation;
+    root.addEventListener('keydown', event => {
+        if (event.defaultPrevented || event.isComposing || !event.metaKey || !event.shiftKey ||
+            event.ctrlKey || event.altKey || event.code !== 'KeyD' ||
+            (event.target !== e.source && event.target !== e.rich)) {
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) {
+            startDictation();
+        }
+    });
 }
 function insert(html, text) {
     if (!root.isConnected || getExam()?.stage === 'upload') {

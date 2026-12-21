@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('paperdesk',Object.freeze({load:()=>sync('pd:loa
   return ipcRenderer.invoke('pd:question-ready');
  },
  startExam: (active, settings, daily, epoch) => sync('pd:start-exam', active, settings, daily, epoch),
+ ...(process.platform === 'darwin' ? {dictate: () => ipcRenderer.invoke('pd:dictation')} : {}),
  preview: () => sync('pd:preview'),
  resolveField: token => sync('pd:resolve-field', token),
  saveCorrection: (metadata, content, completed, epoch) => sync('pd:correction', metadata, content, completed, epoch),

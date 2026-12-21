@@ -137,6 +137,14 @@ if(lock)app.whenReady().then(async()=>{
   ]},
  ];
  Menu.setApplicationMenu(Menu.buildFromTemplate(menus));
+ handle('pd:dictation', () => {
+  const active = service.get()?.active;
+  if (!win.isFocused() || active?.stage === 'upload' || (active && Timing.isPaused(active))) {
+   throw Error('请先回到可编辑的输入框');
+  }
+  // 使用 macOS「编辑 → 开始听写」，音频和识别结果均不经过 IPC。
+  Menu.sendActionToFirstResponder('startDictation:');
+ });
  handle('pd:clipboard-image', () => {
   advance();
   if (service.get()?.active?.stage !== 'upload') {
