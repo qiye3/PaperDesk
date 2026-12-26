@@ -118,11 +118,29 @@ function farmInMotion() {
     return document.hasFocus() && (quiet || performance.now() < activeUntil);
 }
 
-function islandFrames(draw, reduced, inMotion = farmInMotion) {
+// 只统计连续交互时的慢帧。静置省电、恢复窗口或偶发停顿都不应触发降档。
+function islandLoad() {
+    let pressure = 0;
+    let light = false;
+    return (ms, active) => {
+        if (!active || ms > 95) {
+            pressure = 0;
+            light = false;
+            return false;
+        }
+        pressure = Math.max(0, Math.min(90, pressure + (ms > 22 ? 4 : -1)));
+        if (pressure >= 24) light = true;
+        if (!pressure) light = false;
+        return light;
+    };
+}
+
+function islandFrames(draw, reduced, inMotion = farmInMotion, pace = null) {
     let raf = null;
     let dirty = false;
     let closed = false;
     let last = performance.now();
+    let due = last;
 
     function moving() {
         return !reduced && !sceneCovered && inMotion();
@@ -143,8 +161,17 @@ function islandFrames(draw, reduced, inMotion = farmInMotion) {
         if (closed || document.hidden || (!dirty && !moving())) {
             return;
         }
-        dirty = false;
         const now = performance.now();
+        if (pace && !reduced) {
+            const interval = pace(now);
+            // 请求的重绘优先。以目标时刻累计，避免 60 Hz 下的微小抖动把 30 帧降到 20 帧。
+            if (!dirty && now + 2 < due && now - last < interval * .75) {
+                request();
+                return;
+            }
+            due = !dirty && Math.abs(now - due) < interval * .45 ? due + interval : now + interval;
+        }
+        dirty = false;
         draw(Math.min(0.08, (now - last) / 1000));
         last = now;
         if (moving()) {

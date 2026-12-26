@@ -626,11 +626,17 @@ const stockSprites = [
     'cloth', 'blanket', 'log', 'plank', 'stone', 'brick',
     'orange', 'cane', 'sugar', 'jam', 'oil', 'omelet',
 ];
+const meadowSprites = [
+    'mallard', 'quail', 'goat', 'alpaca', 'bunny', 'silkworm',
+    'apiary', 'goose', 'strawberry', 'pumpkin', 'cabbage', 'tomato',
+    'rice', 'mulberry', 'aubergine', 'potato', 'honey', 'roast',
+];
 function cropIcon(type) {
-    const index = stockSprites.indexOf(type);
+    const meadow = meadowSprites.includes(type);
+    const index = (meadow ? meadowSprites : stockSprites).indexOf(type);
     if (index >= 0) {
         const position = (index % 6) * 20 + '% ' + Math.floor(index / 6) * 50 + '%';
-        return '<svg class="stockSprite" viewBox="0 0 48 48" aria-hidden="true" style="background-position:' +
+        return '<svg class="stockSprite' + (meadow ? ' meadow' : '') + '" viewBox="0 0 48 48" aria-hidden="true" style="background-position:' +
             position + '"></svg>';
     }
     return `<svg viewBox="0 0 48 48" aria-hidden="true">${harvestArt[type]}</svg>`;

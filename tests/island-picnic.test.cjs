@@ -120,3 +120,18 @@ test('烤炉只扣一份成本，离线不自动收取，不续烤，过期领�
     assert.equal(restored.stock.wheat, 1);
     assert.equal(restored.picnic.wheatPin, false);
 });
+
+test('烤时蔬和蜂蜜草莓解锁各自的野餐摆盘', () => {
+    const game = fixture();
+    Object.assign(game.stock, {tomato: 1, potato: 1, aubergine: 1, strawberry: 1, honey: 1});
+    assert.equal(act(game, 'install'), undefined);
+    assert.equal(act(game, 'bake', {type: 'roast'}), undefined);
+    const due = game.picnic.batch.due;
+    assert.equal(act(game, 'collect', {}, due), undefined);
+    const index = picnic.paths(game, farm)[0];
+    for (const type of ['roast', 'berryplate']) {
+        assert.equal(act(game, 'meal', {type, index}, due), undefined);
+        assert.ok(game.picnic.styles.includes(type));
+    }
+    for (const key of ['tomato', 'potato', 'aubergine', 'roast', 'honey', 'strawberry']) assert.equal(game.stock[key], 0);
+});

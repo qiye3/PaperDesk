@@ -130,6 +130,13 @@ function islandCamera({view, cam, gl, port, region}, invalidate, tap) {
         project();
         invalidate();
     }
+    let activeUntil = performance.now() + 3500;
+    function wake() {
+        activeUntil = performance.now() + 3500;
+    }
+    for (const key of ['pointerdown', 'wheel', 'keydown', 'focus']) {
+        window.addEventListener(key, wake, {signal: controls.signal, passive: true, capture: true});
+    }
     const held = new Set();
     let stepTime;
     function stopKeys() {
@@ -305,6 +312,7 @@ function islandCamera({view, cam, gl, port, region}, invalidate, tap) {
     size();
     return {
         update,
+        active: now => state.touring || !!drag || held.size > 0 || now < activeUntil,
         stopKeys,
         size,
         reset,

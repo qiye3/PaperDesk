@@ -54,6 +54,8 @@ def reduce_asset(path):
     mod = obj.modifiers.new('远景轮廓', 'DECIMATE')
     mod.decimate_type = 'COLLAPSE'
     dense = name in ('tree', 'magnolia', 'shore', 'coral') or name.startswith('grove_')
+    dense = dense or name in ('mallard', 'quail', 'goat', 'alpaca', 'bunny', 'silkworm', 'apiary', 'goose',
+                              'strawberry', 'pumpkin', 'cabbage', 'tomato', 'rice', 'mulberry', 'aubergine', 'potato')
     mod.ratio = max(0.065 if dense else 0.12, min(0.36, (690 if dense else 1400)/before))
     mod.use_collapse_triangulate = True
     bpy.ops.object.modifier_apply(modifier=mod.name)

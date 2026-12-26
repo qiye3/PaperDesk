@@ -34,7 +34,7 @@ function picnicMealList() {
         const source = missing && 'data-task="source" data-type="' + missing + '" data-count="' + meal.cost[missing] + '"';
         cards.push(picnicOption(meal.name, amounts.join(' · '), missing ? materialAction(missing) : effect,
             source || 'data-task="meal" data-type="' + type + '"',
-            cropIcon(type === 'breakfast' ? 'egg' : type)));
+            cropIcon(({breakfast: 'egg', berryplate: 'strawberry'})[type] || type)));
     }
     return cards.join('');
 }
@@ -342,7 +342,7 @@ function drawPicnic(state, scene) {
     if (keepsake) {
         placeCollectible(scene, keepsake, east + .36, .49, south - .04, .47, .59, -9999);
     }
-    if (['cheese', 'jam', 'omelet'].includes(style)) {
+    if (['cheese', 'jam', 'omelet', 'berryplate', 'roast'].includes(style)) {
         scene.local(east + .16, .49, south + .27, -.16, 1.14, () => harborModel(scene, style));
     } else if (style === 'breakfast') {
         scene.local(east + .21, .49, south + .28, .18, .92, () => harborModel(scene, 'board'));
@@ -380,7 +380,7 @@ function picnicReaction(state, scene, rig, route) {
     }
     let food;
     if (active && Object.hasOwn(IslandPicnic.meals, serving)) {
-        const kind = ['carrot', 'omelet', 'cheese'].includes(serving) ? serving : 'biscuit';
+        const kind = ['carrot', 'omelet', 'cheese', 'roast', 'berryplate'].includes(serving) ? serving : 'biscuit';
         food = wearable(kind, arms[0], [.04,-.24,.047], .92);
     }
     let seen = false;

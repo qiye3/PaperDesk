@@ -1,7 +1,7 @@
 // 只列已有库存。用途直接读取建设配料、生产配方和餐食，避免数量与确认页不一致。
 const supplies = (() => {
     const root = document.getElementById('albumMaterials');
-    const foods = ['bread', 'biscuit', 'cheese', 'jam', 'omelet'];
+    const foods = ['bread', 'biscuit', 'cheese', 'jam', 'omelet', 'roast'];
     const building = ['log', 'plank', 'stone', 'brick'];
     let current;
     function groups() {
@@ -9,7 +9,7 @@ const supplies = (() => {
         for (const [type, amount] of Object.entries(game.stock)) {
             if (!amount || !items.stock[type]) continue;
             const group = foods.includes(type) ? '食品' : building.includes(type) ? '建材' :
-                items.crops[type] || ['egg', 'milk', 'wool', 'orange'].includes(type) ? '收成' : '原料';
+                items.crops[type] || ['egg', 'milk', 'wool', 'orange', 'honey'].includes(type) ? '收成' : '原料';
             groups.get(group).push({type, amount});
         }
         for (const [type, amount] of Object.entries(game.tileStock)) {

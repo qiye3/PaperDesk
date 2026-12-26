@@ -13,7 +13,9 @@
         cheese: {name: '橘子奶酪', level: 11, cost: {cheese: 1, orange: 1}, line: '橘子酸酸甜甜，配奶酪刚好！', style: '水果盘'},
         jam: {name: '果酱面包', level: 16, cost: {jam: 1, bread: 1}, line: '这罐果酱里还有小橘瓣呢。', style: '橘子酱罐'},
         omelet: {name: '烘蛋', island: 2, cost: {omelet: 1}, line: '边上烤得脆脆的，我最喜欢这块！', style: '烘蛋盘'},
-        breakfast: {name: '鸡蛋早餐', cost: {bread: 1, egg: 1}, line: '我把小桌子也搬来了。', style: '小木桌'},
+        berryplate: {name: '蜂蜜草莓', level: 4, cost: {strawberry: 1, honey: 1}, line: '草莓蘸一点蜂蜜，酸酸甜甜的！', style: '蜂蜜草莓盘'},
+        roast: {name: '烤时蔬', level: 5, cost: {roast: 1}, line: '我留了一块烤得焦黄的土豆给你。', style: '烤时蔬盘'},
+        breakfast: {name: '禽蛋早餐', cost: {bread: 1, egg: 1}, line: '我把小桌子也搬来了。', style: '小木桌'},
     };
     const recipes = items.processes.oven;
     const {afford, spend} = production;

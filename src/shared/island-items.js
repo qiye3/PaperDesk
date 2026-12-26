@@ -48,6 +48,27 @@
         }
     }
     const greenhouse = '相邻八格新播作物的生长时间缩短 25%，最短 1 小时。';
+    // 田园作物的播种、库存和图鉴共用一份生长时间与用途。
+    const gardenCrops = {
+        rice: ['水稻', '一种结金色稻穗的谷物。', '一份稻谷可以喂白鸭或鹌鹑。', 120, 2, '稻谷'],
+        cabbage: ['卷心菜', '一种叶片层层包裹的蔬菜。', '可以喂花兔或白鹅。', 90, 3],
+        strawberry: ['草莓', '一种长着红色果实的浆果作物。', '可以配蜂蜜野餐，也可用来喂蜜蜂。', 150, 4],
+        potato: ['土豆', '一种结黄色块茎的作物。', '可以搭配番茄和茄子烤成时蔬。', 120, 5],
+        tomato: ['番茄', '一种沿木架生长的红果蔬菜。', '可以搭配土豆和茄子烤成时蔬。', 150, 5],
+        aubergine: ['茄子', '一种结紫色长果的蔬菜。', '可以搭配土豆和番茄烤成时蔬。', 180, 5],
+        pumpkin: ['南瓜', '一种带橙色棱纹的瓜。', '可以喂山羊或羊驼。', 240, 8],
+        mulberry: ['桑树苗', '一株结紫色桑葚的桑苗。', '收下的桑叶可以喂家蚕。', 240, 10, '桑叶'],
+    };
+    const animals = {
+        mallard: ['白鸭', '一只橙嘴白羽的家鸭。', 2, 'rice', 'egg', 1, 240],
+        quail: ['鹌鹑', '一只有褐色条纹和冠羽的鹌鹑。', 6, 'rice', 'egg', 2, 420],
+        goose: ['白鹅', '一只长颈、橙喙的白鹅。', 7, 'cabbage', 'egg', 2, 480],
+        bunny: ['花兔', '一只黑白花的长耳兔。', 3, 'cabbage', 'wool', 1, 360],
+        goat: ['山羊', '一只长着弯角和胡须的奶山羊。', 9, 'pumpkin', 'milk', 2, 420],
+        alpaca: ['羊驼', '一只披着卷曲棕毛的羊驼。', 12, 'pumpkin', 'wool', 2, 480],
+        apiary: ['蜜蜂', '一群围着草编蜂巢飞的蜜蜂。', 4, 'strawberry', 'honey', 1, 180],
+        silkworm: ['家蚕', '一条伏在桑叶上的家蚕。', 10, 'mulberry', 'cloth', 1, 480],
+    };
     const crops = {
         wheat: ['小麦', '一种结金色麦穗的谷物。', useText('wheat'), minutes.wheat, 1],
         carrot: ['胡萝卜', '一种橙色根菜。', useText('carrot'), minutes.carrot, 0],
@@ -58,6 +79,11 @@
         bloom: ['向日葵', '一种黄色的大花。', useText('bloom'), minutes.bloom, 5],
     };
     const cropLevels = {corn: 9, log: 6, cotton: 12, cane: 16};
+    for (const [kind, [name, what, use, time, level]] of Object.entries(gardenCrops)) {
+        minutes[kind] = time;
+        cropLevels[kind] = level;
+        crops[kind] = [name, what, duration(time) + '成熟，' + use, time];
+    }
     const islandGates = {mill: 1, bloom: 2, glass: 2, beacon: 2, pavilion: 3};
     const yields = {log: 2};
     const terrain = {
@@ -81,9 +107,9 @@
         kiln: ['砖窑', '一座带烟囱的圆顶砖窑。', '用一份原木烧制两份石料，3 小时可得两块砖。', 8, 'stone', 2],
         cowshed: ['牛棚', '一座养着黑白花奶牛的红顶棚。', '喂两份饲料，6 小时后可收两瓶牛奶。', 9, 'plank', 2],
         citrus: ['橘树', '一棵圆冠常绿果树。', '每 12 小时结两个橘子，采摘后重新结果。', 10, 'carrot', 4],
-        dairy: ['奶酪坊', '一间带铜锅的蓝顶作坊。', '用两瓶牛奶，3 小时可做一块奶酪。', 11, 'brick', 2],
+        dairy: ['奶酪坊', '一间带铜锅的蓝顶作坊。', '用两瓶鲜奶，3 小时可做一块奶酪。', 11, 'brick', 2],
         pen: ['羊圈', '一座带草棚的木围栏，里面养着绵羊。', '喂两份饲料，8 小时后可剪两份羊毛。', 12, 'plank', 2],
-        loom: ['织布房', '一间架着织机的木屋。', '可以把棉花织成布，再配羊毛织成毯子。', 12, 'plank', 3],
+        loom: ['织布房', '一间架着织机的木屋。', '可以把棉花织成布，再配绒毛织成毯子。', 12, 'plank', 3],
         press: ['压榨坊', '一座带木制压榨机的作坊。', '可以用甘蔗制糖，或用花籽榨油。', 16, 'brick', 3],
         seat: ['羊毛软椅', '一把铺着羊毛毯的木椅。', '可以摆放在庭院里，也能收回仓库。', 12, 'plank', 2],
         swing: ['布篷秋千', '一座带条纹布篷的木秋千。', '可以放在草地上，座板会轻轻摆动。', 14, 'plank', 3],
@@ -123,6 +149,7 @@
     }
     const processes = {
         oven: {
+            roast: {cost: {potato: 1, tomato: 1, aubergine: 1}, count: 1, minutes: 90, level: 5},
             biscuit: {cost: {wheat: 2}, count: 1, minutes: 120},
             bread: {cost: {flour: 1}, count: 2, minutes: 120},
             jam: {cost: {orange: 2, sugar: 1}, count: 1, minutes: 120, level: 16},
@@ -149,13 +176,15 @@
         hen: {egg: {cost: {wheat: 1}, count: 1, minutes: minutes.hen}},
     };
     const stockInfo = {
+        honey: ['蜂蜜', '一罐金黄色的蜂蜜。', '可以和草莓一起带去野餐。'],
+        roast: ['烤时蔬', '一盘烤熟的土豆、番茄和茄子。', '可以送给小禾，解锁烤时蔬盘。'],
         corn: ['玉米', '一根金黄的玉米棒。', '可以磨成饲料喂牛和羊。'],
         feed: ['饲料', '一袋磨碎的玉米粒。', '两份可以喂一次奶牛或绵羊。'],
-        milk: ['牛奶', '一瓶新鲜牛奶。', '两瓶可以制成一块奶酪。'],
+        milk: ['鲜奶', '一瓶牛奶或羊奶。', '两瓶可以制成一块奶酪。'],
         cheese: ['奶酪', '一块黄色的奶酪。', '可以与橘子一起送给小禾。'],
-        wool: ['羊毛', '一束剪下的白色羊毛。', '两份羊毛配一块布，可以织一条毯子。'],
+        wool: ['绒毛', '从绵羊、花兔或羊驼身上收集的绒毛。', '两份绒毛配一块布，可以织一条毯子。'],
         cotton: ['棉花', '一团采下的白色棉絮。', '两份可以织成一块棉布。'],
-        cloth: ['棉布', '一卷织好的布。', '可以做秋千布篷、茶亭帷幔或织毯子。'],
+        cloth: ['布料', '一卷棉布或丝布。', '可以做秋千布篷、茶亭帷幔或织毯子。'],
         blanket: ['羊毛毯', '一条带条纹的厚毯子。', '可以给羊毛软椅做坐垫。'],
         log: ['原木', '一段带树皮的杉木。', '可以锯成木板，也可以用来烧砖。'],
         plank: ['木板', '一块锯好的杉木板。', '可以建造、升级设施或用来扩地。'],
@@ -165,16 +194,25 @@
         cane: ['甘蔗', '一捆收下的甘蔗。', '可以拿到压榨坊制糖。'],
         sugar: ['蔗糖', '一包从甘蔗汁中提取的糖。', '可以和橘子一起熬成果酱。'],
         jam: ['橘子酱', '一罐橙色果酱。', '可以配面包送给小禾。'],
-        oil: ['葵花籽油', '一瓶从花籽里榨出的食用油。', '可以和鸡蛋一起做烘蛋。'],
-        omelet: ['烘蛋', '一块烤至金黄的鸡蛋。', '可以送给小禾，解锁烘蛋盘。'],
+        oil: ['葵花籽油', '一瓶从花籽里榨出的食用油。', '可以和禽蛋一起做烘蛋。'],
+        omelet: ['烘蛋', '一块烤至金黄的禽蛋。', '可以送给小禾，解锁烘蛋盘。'],
         biscuit: ['麦饼', '一块烤得金黄的圆麦饼。', '可以送给小禾，解锁麦穗格布。'],
-        bread: ['面包', '一只松软的面包。', '可以送给小禾，也可以配鸡蛋做早餐。'],
+        bread: ['面包', '一只松软的面包。', '可以送给小禾，也可以配禽蛋做早餐。'],
         flour: ['面粉', '用两份小麦磨成的粉。', '可以烤面包，也可以用来给小屋烤炉加一层烤盘。'],
-        egg: ['鸡蛋', '母鸡产下的蛋。', '可以搭配面包做早餐，六枚可用于建造灯塔。'],
+        egg: ['禽蛋', '由鸡、鸭、鹅或鹌鹑产下的蛋。', '可以搭配面包做早餐，六枚可用于建造灯塔。'],
         bloom: ['花籽', '向日葵的种子。', '六份花籽可用于建造温室。'],
     };
+    for (const [kind, [name, what, use, , , product]] of Object.entries(gardenCrops)) {
+        const description = {rice: '一束脱粒前的稻穗。', mulberry: '从桑树上摘下的绿叶。'};
+        stockInfo[kind] = [product || name, description[kind] || what, use];
+    }
     const stock = {wheat: '小麦', carrot: '胡萝卜'};
     for (const [type, [name]] of Object.entries(stockInfo)) stock[type] = name;
+    for (const [kind, [name, what, level, food, product, count, time]] of Object.entries(animals)) {
+        const use = '喂一份' + stock[food] + '，' + duration(time) + '后可收' + count + '份' + stock[product] + '。';
+        objects[kind] = [name, what, use, level, food, 1];
+        processes[kind] = {[product]: {cost: {[food]: 1}, count, minutes: time}};
+    }
     const placement = {
         apple: 'apple', rabbit: 'rabbit', fountain: 'fountain', barn: 'barn',
         root: 'carrot', seed: 'wheat', shed: 'glass', hen: 'coop', lamp: 'lamp', fence: 'fence', path: 'path',
@@ -276,10 +314,11 @@
     const volumes = {
         动植物: {
             作物: {
-                谷物: 'crop.wheat daily.seed crop.corn', 根菜: 'crop.carrot daily.root',
-                经济作物: 'crop.log crop.cotton crop.cane crop.bloom',
+                谷物: 'crop.wheat daily.seed crop.corn crop.rice', 根菜: 'crop.carrot daily.root crop.potato',
+                瓜果蔬菜: 'crop.cabbage crop.tomato crop.aubergine crop.pumpkin crop.strawberry',
+                经济作物: 'crop.mulberry crop.log crop.cotton crop.cane crop.bloom',
             },
-            动物: {家禽:'daily.hen', 田园动物:'daily.rabbit', 伴侣动物:'port.kitty', 海洋动物:'port.reefStar port.reefFlower port.reefTube port.reefFan port.reefShelf'},
+            动物: {家禽:'daily.hen base.mallard base.quail base.goose', 田园动物:'daily.rabbit base.bunny base.goat base.alpaca', 昆虫:'base.apiary base.silkworm', 伴侣动物:'port.kitty', 海洋动物:'port.reefStar port.reefFlower port.reefTube port.reefFan port.reefShelf'},
             树木花草: {
                 果树:'daily.apple base.citrus port.orchard', 乔木:'base.pine port.cedar base.tree port.oak port.magnolia port.birch port.windPoplar port.tideVine',
                 花灌木:'port.shrub port.flowerbed port.terrace port.windTulips', 水生植物:'daily.lotus',
@@ -318,10 +357,10 @@
         },
         物产: {
             农产物: {
-                粮食: 'stock.wheat stock.corn', 果蔬: 'stock.carrot stock.orange', 经济作物: 'stock.cotton stock.cane stock.bloom',
+                粮食: 'stock.wheat stock.corn stock.rice', 果蔬: 'stock.carrot stock.orange stock.strawberry stock.tomato stock.potato stock.cabbage stock.aubergine stock.pumpkin', 经济作物: 'stock.mulberry stock.cotton stock.cane stock.bloom',
             },
-            畜产物: {蛋奶: 'stock.egg stock.milk', 毛料: 'stock.wool'},
-            加工品: {原料: 'stock.feed stock.flour stock.sugar stock.oil', 食品: 'stock.biscuit stock.bread stock.cheese stock.jam stock.omelet'},
+            畜产物: {蛋奶: 'stock.egg stock.milk', 毛料: 'stock.wool', 蜂产品: 'stock.honey'},
+            加工品: {原料: 'stock.feed stock.flour stock.sugar stock.oil', 食品: 'stock.biscuit stock.bread stock.cheese stock.jam stock.omelet stock.roast'},
             工艺材料: {木石: 'stock.log stock.plank stock.stone stock.brick', 织物: 'stock.cloth stock.blanket'},
         },
     };
@@ -458,7 +497,7 @@
     const directory = {volumes, entries};
 
     const api = {
-        directory, processes, upgrades, storedDescription, buildingMaterials, cropLevels, yields, islandGates,
+        directory, processes, animals, gardenCrops, upgrades, storedDescription, buildingMaterials, cropLevels, yields, islandGates,
         families, isSeed, onSea, nextKind, localOffer,
         terrain,
         minutes,

@@ -101,6 +101,7 @@ function miniatureFrame({gl}) {
         mpp: {value: 0.1},
         range: {value: 1},
         focusBlur: {value: 1},
+        quality: {value: 1},
         dark: {value: 0},
     };
     const material = new THREE.ShaderMaterial({
@@ -115,7 +116,7 @@ function miniatureFrame({gl}) {
             varying vec2 uvScreen;
             uniform sampler2D sceneColor,sceneDepth;
             uniform vec2 pixel;
-            uniform float mpp,range,focusBlur,dark;
+            uniform float mpp,range,focusBlur,dark,quality;
             float contact(vec2 where,float depth,float scale){
                 float dz=range*(depth-texture2D(sceneDepth,where).r);
                 return clamp(dz/scale,-1.,1.)*(1.-smoothstep(.42,2.6,abs(dz)));
@@ -128,8 +129,11 @@ function miniatureFrame({gl}) {
                 vec2 ray=vec2(cos(angle),sin(angle));
                 float accumulated=0.;
                 float scale=clamp(.58/mpp,3.,21.);
+                // 拍照保留五组接触阴影和八点景深。负载高时仅减少采样，不重建画布或切换程序。
+                float pairs=quality>1.5?5.:(quality>.5?3.:2.);
                 for(int i=0;i<5;i++){
-                    float r=(float(i)+.5)*.2;
+                    if(float(i)>=pairs) break;
+                    float r=(float(i)+.5)/pairs;
                     float radius=1.08+scale*r*sqrt(r);
                     vec2 delta=ray*pixel*radius;
                     vec2 ends=vec2(contact(uv+delta,depth,radius*mpp),contact(uv-delta,depth,radius*mpp));
@@ -138,14 +142,16 @@ function miniatureFrame({gl}) {
                 }
                 vec3 color=texture2D(sceneColor,uv).rgb;
                 float blur=focusBlur*smoothstep(.309,.53,abs(uv.y-.495));
-                if(blur>.015){
+                accumulated*=5./pairs;
+                if(blur>.015 && quality>.5){
                     vec2 d=pixel*blur*min(3.,.0027/pixel.y);
                     vec3 sum=color*2.;
                     for(int k=0;k<8;k++){
+                        if(quality<1.5 && k>=4) break;
                         sum+=texture2D(sceneColor,uv+d*ray*(.62+.49*float(k%2))).rgb;
-                        ray=mat2(.7071,.7071,-.7071,.7071)*ray;
+                        ray=quality>1.5?mat2(.7071,.7071,-.7071,.7071)*ray:vec2(-ray.y,ray.x);
                     }
-                    color=sum*.1;
+                    color=sum/(quality>1.5?10.:6.);
                 }
                 color*=1.-min(.47,accumulated*.072)*(1.-blur*.6);
                 float luminance=dot(color,vec3(.2126,.7152,.0722));
@@ -178,7 +184,8 @@ function miniatureFrame({gl}) {
             }
             return Promise.all([worldReady, gl.compileAsync(screenScene, lens)]);
         },
-        draw({cam, world, night}) {
+        draw({cam, world, night}, photo, light) {
+            uniforms.quality.value = photo ? 2 : light ? 0 : 1;
             gl.getDrawingBufferSize(size);
             uniforms.dark.value = night ? 1 : 0;
             uniforms.range.value = cam.far - cam.near;

@@ -455,24 +455,32 @@ function islandScene(state, scene) {
         state.portLayout?.pieces.some(piece=>['windhouse','windMill'].includes(piece.kind));
     gl.shadowMap.autoUpdate=false;
     let lastShadow = -Infinity;
+    const load = islandLoad();
+    let interactive = true;
     let compiling = frame.prepare?.(scene);
     const frames = islandFrames((delta) => {
         if (compiling) return;
         const elapsed = reduced || sceneCovered || !farmForeground ? 0 : delta;
         camera.update(elapsed);
+        const photo = document.body.classList.contains('portPhoto');
+        const light = load(delta * 1000, interactive && !photo && !reduced && elapsed > 0);
         islandSeconds += elapsed;
         water.uniforms.time.value = islandSeconds;
         for (const animate of clock) {
             animate(islandSeconds);
         }
-        if (movingShadows && islandSeconds-lastShadow > (cameraState.scale>2?.16:.6)) {
+        const shadowInterval = cameraState.scale > 2 ? .16 : .6;
+        if (movingShadows && islandSeconds - lastShadow > shadowInterval * (light ? 2 : 1)) {
             gl.shadowMap.needsUpdate=true;
             lastShadow=islandSeconds;
         }
         cull();
-        frame.draw(scene, delta);
+        frame.draw(scene, photo, light);
         releaseIslandMaterials();
-    }, reduced, () => !compiling && farmForeground);
+    }, reduced, () => !compiling && farmForeground, now => {
+        interactive = camera.active(now);
+        return 1000 / (interactive ? 60 : 30);
+    });
     // 保持太阳方位和北京时钟同步。每分钟只调整光源，不重新生成网格。
     let previousHour;
     function setSun(hour) {

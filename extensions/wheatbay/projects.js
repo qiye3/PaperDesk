@@ -253,9 +253,12 @@ const projects = (() => {
 // 先找能立即收取的产物，其次找空闲设备；已开工的同款可直接查看到期时间。
 function materialSource(type) {
     if (Object.hasOwn(items.crops, type)) return {crop: type};
-    for (const [kind, recipes] of Object.entries(items.processes)) {
-        if (Object.hasOwn(recipes, type)) return {kind};
-    }
+    // 同一种库存可以来自不同动物。优先使用仓库中已有的、其次使用当前能安放的品种。
+    const kinds = Object.keys(items.processes).filter(kind =>
+        kind !== 'hen' && Object.hasOwn(items.processes[kind], type));
+    if (!kinds.length) return;
+    const stored = game.storage.find(row => kinds.includes(row.object.type));
+    return {kind: stored?.object.type || kinds.find(kind => !farm.lock(game, kind)) || kinds[0]};
 }
 
 function sourceCells(type) {
@@ -284,7 +287,11 @@ function materialAction(type) {
     if (cell?.priority === 0) return '收取' + items.stock[type];
     if (source.crop) return '去种' + items.crops[type][0];
     if (source.kind === 'oven') return game.picnic.oven ? '去烤炉' : '去建烤炉';
-    if (cell) return '去' + items.objects[source.kind][0];
+    if (cell) {
+        const station = game.islands[cell.island].cells[cell.index];
+        return '去' + items.objects[station.type][0];
+    }
+    if (Object.hasOwn(items.animals, source.kind)) return '去养' + items.objects[source.kind][0];
     const stored = game.storage.some(row => row.object.type === source.kind);
     return (stored ? '安放' : '去建') + items.objects[source.kind][0];
 }

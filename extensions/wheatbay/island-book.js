@@ -176,7 +176,10 @@ const islandBook = (() => {
             return jump('collection', '在仓库查看', 'data-reward="' + item.date + '"');
         }
         if (stored.length) return jump('collection', '安放库存', 'data-reward="base-' + kind + (stored[0].object.upgraded ? '.2' : '') + '"');
-        if (Object.hasOwn(farm.costs, kind)) return jump('plan', recipeLock(kind) ? '预先规划' : '选址建造');
+        if (Object.hasOwn(farm.costs, kind)) {
+            const action = Object.hasOwn(items.animals, kind) ? '选地饲养' : '选址建造';
+            return jump('plan', recipeLock(kind) ? '预先规划' : action);
+        }
         const placed = places.find(row => row.island === game.current);
         if (placed) return jump('locate', '在岛上查看', 'data-index="' + placed.index + '"');
         return '';

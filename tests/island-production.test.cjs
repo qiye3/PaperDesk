@@ -276,3 +276,33 @@ test('未解锁的野餐即使库存齐全也不扣食物', () => {
         assert.deepEqual(game.picnic, before);
     }
 });
+
+test('新动物按图鉴中的饲料安放并生产，旧库存迁移和读档不重复结算', () => {
+    for (const [kind, [, , level, food, product, count]] of Object.entries(items.animals)) {
+        const game = farm.create(now);
+        game.coins = 120;
+        game.level = level - 1;
+        delete game.stock[food];
+        delete game.stock[product];
+        farm.migrate(game);
+        assert.equal(game.stock[food], 0);
+        assert.ok(farm.lock(game, kind));
+        game.level++;
+        assert.equal(items.directory.entries['base.' + kind].chapter, '动物');
+        const day = farmDay(game);
+        day.grow(food, 2);
+        day.build(554, kind);
+        const start = {action: 'produce', index: 554, island: 0, expectedDue: null, output: product};
+        const time = now + 86400000;
+        assert.equal(farm.act(game, start, time), undefined);
+        assert.equal(game.stock[food], 0);
+        const saved = structuredClone(game);
+        farm.migrate(saved);
+        const due = farm.current(saved).cells[554].due;
+        const collect = {...start, expectedDue: due};
+        assert.ok(farm.act(saved, collect, due - 1));
+        assert.equal(farm.act(saved, collect, due), undefined);
+        assert.ok(farm.act(saved, collect, due));
+        assert.equal(saved.stock[product], count);
+    }
+});

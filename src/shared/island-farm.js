@@ -111,8 +111,12 @@
         [14, '布篷秋千', '用木板和棉布搭秋千'],
         [16, '甘蔗和压榨坊', '制糖，在烤炉里熬果酱'],
     ];
-    const seedPrices = {carrot: 1, wheat: 2, corn: 2, log: 2, cotton: 2, cane: 2, bloom: 2, seed: 4, root: 2};
+    const seedPrices = {
+        ...Object.fromEntries(Object.keys(items.gardenCrops).map(key => [key, 1])),
+        carrot: 1, wheat: 2, corn: 2, log: 2, cotton: 2, cane: 2, bloom: 2, seed: 4, root: 2,
+    };
     const costs = {
+        mallard: 8, quail: 14, goose: 16, bunny: 10, goat: 24, alpaca: 24, apiary: 12, silkworm: 18,
         path: 0, fence: 0, lamp: 12, grinder: 8, sawmill: 12, coop: 24, quarry: 18,
         kiln: 12, cowshed: 24, citrus: 18, dairy: 24, pen: 24, loom: 24, seat: 4,
         swing: 8, mill: 36, press: 30, glass: 48, beacon: 60, pavilion: 48,

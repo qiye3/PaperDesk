@@ -75,7 +75,8 @@ const islandCatalog = (() => {
         const rows = [];
         for (const [type, [name]] of Object.entries(items.crops)) {
             const locked = farm.lock(game, type);
-            add(rows, locked ? 'later' : 'open', '', name, () => seed(type));
+            const group = items.directory.entries['crop.' + type].group;
+            add(rows, locked ? 'later' : 'open', group, name + items.stock[type], () => seed(type));
         }
         for (const item of game.collection.slice().reverse()) {
             if (!items.isSeed(item.kind)) continue;
@@ -95,8 +96,9 @@ const islandCatalog = (() => {
         for (const type of Object.keys(farm.costs).sort((a, b) => rank(a) - rank(b))) {
             const lock = farm.lock(game, type);
             const production = IslandProduction.recipes({type}) || type === 'glass';
-            const group = lock ? 'later' : production ? 'production' : 'open';
-            const section = group === 'open' ? '庭院' : '';
+            const animal = Object.hasOwn(items.animals, type);
+            const group = animal ? 'animals' : lock ? 'later' : production ? 'production' : 'open';
+            const section = animal ? (lock ? '待解锁' : items.directory.entries['base.' + type].group) : group === 'open' ? '庭院' : '';
             const products = Object.keys(items.processes[type] || {}).map(id => items.stock[id]);
             const terms = [items.objects[type][0], items.objects[type][2], ...products].join(' ');
             add(rows, group, section, terms, () => build(type));
@@ -184,7 +186,7 @@ const islandCatalog = (() => {
         const planting = mode === 'sow';
         rows = planting ? seedRows() : buildingRows();
         const labels = planting ? {open: '普通作物', limited: '限定种子', later: '待解锁'} :
-            {open: '庭院', production: '生产设施', owned: '库存安放', plans: '建设计划', later: '待解锁'};
+            {open: '庭院', production: '生产设施', animals: '动物', owned: '库存安放', plans: '建设计划', later: '待解锁'};
         const groups = Object.keys(labels).filter(key => rows.some(row => row.group === key));
         tabs.innerHTML = groups.map(key => {
             const count = key === 'plans' ? ' ' + rows.filter(row => row.group === key).length : '';

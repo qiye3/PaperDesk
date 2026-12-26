@@ -102,3 +102,47 @@ test('只接收宿主按键，失焦、打开窗口、输入文字、组合键�
     assert.equal(key('KeyD'), false);
     assert.deepEqual(step(), left);
 });
+
+test('交互慢帧触发减负，单帧阻塞、静置和重新唤醒不降档', () => {
+    const make = vm.runInNewContext(load('island-clock.js') + '\nislandLoad;', {FarmClock: {}});
+    const loadFrame = make();
+    assert.equal(loadFrame(82, true), false);
+    for (let i = 0; i < 8; i++) assert.equal(loadFrame(16, true), false);
+    for (let i = 0; i < 40; i++) assert.equal(loadFrame(33, false), false);
+    for (let i = 0; i < 6; i++) loadFrame(33, true);
+    assert.equal(loadFrame(33, true), true);
+    for (let i = 0; i < 30; i++) loadFrame(16, true);
+    assert.equal(loadFrame(16, true), false);
+});
+
+test('静置控制绘制次数，拖动与操作请求不等待下一个空闲帧', () => {
+    let now = 0;
+    let next;
+    let draws = 0;
+    let active = false;
+    const context = {
+        performance: {now: () => now}, document: {hidden: false}, sceneCovered: false,
+        requestAnimationFrame: callback => { next = callback; return 1; },
+        cancelAnimationFrame: () => { next = null; },
+    };
+    const frames = vm.runInNewContext(load('island-clock.js') + '\nislandFrames;', context)(
+        () => draws++, false, () => true, () => 1000 / (active ? 60 : 30));
+    frames.start();
+    for (let i = 1; i <= 60; i++) {
+        now = i * 1000 / 60;
+        next();
+    }
+    assert.equal(draws, 31);
+    now += 6;
+    frames.invalidate();
+    next();
+    assert.equal(draws, 32);
+    active = true;
+    for (let i = 0; i < 60; i++) {
+        now += i % 2 ? 19 : 14;
+        next();
+    }
+    assert.equal(draws, 92);
+    frames.dispose();
+    assert.equal(next, null);
+});

@@ -54,7 +54,7 @@ const workshop = (() => {
         if (Object.keys(options).filter(type => unitOrder(cell, type)).length > 1) return button('workSelect', '选择配方', 'trayPay');
         const order = unitOrder(cell);
         const picker = cell.upgraded ? amountPicker(quantity(cell), 'workUnits') : '';
-        const verb = {mill: '磨面', coop: '喂鸡', quarry: '采石', cowshed: '喂牛', pen: '喂羊'}[cell.type] || '开工';
+        const verb = {mill: '磨面', coop: '喂鸡', quarry: '采石', cowshed: '喂牛', pen: '喂羊'}[cell.type] || (Object.hasOwn(items.animals, cell.type) ? '喂养' : '开工');
         const material = picnicCost(order.cost);
         return picker + controls(cell, order, verb + (material ? ' · ' + material : ''));
     }
