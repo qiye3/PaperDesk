@@ -1,13 +1,14 @@
 /* 历史作答按独立作答项评分；空分数表示待批，零分表示已批。 */
 (function (root, factory) {
     const diagnosis = typeof module === 'object' && module.exports ? require('./diagnosis.js') : root.PaperdeskDiagnosis;
-    const api = factory(diagnosis);
+    const learning = typeof module === 'object' && module.exports ? require('./learning.js') : root.PaperdeskLearning;
+    const api = factory(diagnosis, learning);
     if (typeof module === 'object' && module.exports) {
         module.exports = api;
     } else {
         root.PaperdeskGrading = api;
     }
-})(globalThis, diagnosis => {
+})(globalThis, (diagnosis, learning) => {
     const outcomeLabels = {correct: '对', partial: '半对', incorrect: '错', pending: '待批'};
 
     function outcome(score, maximum) {
@@ -71,6 +72,9 @@
                 throw Error('逐题评分引用了不存在的题目');
             }
             validateQuestionGrade(question, grade);
+            if (grade.learning) {
+                learning.forAnswer(grade.learning, attempt, attempt.questions.indexOf(question), grade.score);
+            }
         }
         const result = summary(attempt);
         if (attempt.grade && (!result.complete || attempt.grade.score !== result.score || attempt.grade.total !== result.total)) {
@@ -97,6 +101,19 @@
         }
     }
 
+    // 只归档被替换的诊断，统计入口仅读取 questionGrades 中的当前版本。
+    function archiveLearning(attempt, questionId) {
+        const previous = attempt.questionGrades[questionId];
+        if (!previous?.learning) {
+            return;
+        }
+        attempt.learningHistory ??= [];
+        attempt.learningHistory.push({
+            questionId, score: previous.score, gradedAt: previous.gradedAt,
+            replacedAt: new Date().toISOString(), learning: previous.learning,
+        });
+    }
+
     function setQuestionGrade(attempt, questionId, score, comment) {
         const question = attempt.questions.find(item => item.id === questionId);
         if (!question) {
@@ -105,12 +122,14 @@
         const grade = {score, comment, gradedAt: new Date().toISOString()};
         validateQuestionGrade(question, grade);
         initializeGrades(attempt);
+        archiveLearning(attempt, questionId);
         attempt.questionGrades = {...attempt.questionGrades, [questionId]: grade};
         updateTotal(attempt);
     }
 
     function clearQuestionGrade(attempt, questionId) {
         initializeGrades(attempt);
+        archiveLearning(attempt, questionId);
         delete attempt.questionGrades[questionId];
         updateTotal(attempt);
     }
@@ -138,10 +157,16 @@
                 }
                 grade.diagnosis = diagnosis.fromGrade(attempt, attempt.questions.indexOf(question), row);
             }
+            if (row.learning !== undefined) {
+                grade.learning = learning.forAnswer(row.learning, attempt, attempt.questions.indexOf(question), row.score);
+            }
             return {questionId: question.id, ...grade};
         });
         for (const update of updates) {
             setQuestionGrade(attempt, update.questionId, update.score, update.comment);
+            if (update.learning) {
+                attempt.questionGrades[update.questionId].learning = update.learning;
+            }
             if (update.diagnosis) {
                 attempt.questionGrades[update.questionId].diagnosis = update.diagnosis;
             }

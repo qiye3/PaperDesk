@@ -1,3 +1,4 @@
+const learning = require('../shared/learning.js');
 const solutions = require('../shared/solutions.js');
 const grading = require('../shared/grading.js');
 const {fromGrade} = require('../shared/diagnosis.js');
@@ -21,8 +22,21 @@ function validateResult(result, attempt) {
 
 function diagnose(attempt, grade, row) {
     const diagnosis = fromGrade(attempt, row.index, {...row, score: grade.score});
-    if (diagnosis) {
+    if (diagnosis && !grade.diagnosis) {
         grade.diagnosis = diagnosis;
+    }
+    if (grade.learning || !Number.isFinite(grade.score) || row.learning === undefined) {
+        return;
+    }
+    // 单题诊断失败不应撤销整卷有效成绩。导入文件则由 importReview 整批预检。
+    try {
+        grade.learning = learning.forAnswer(row.learning, attempt, row.index, grade.score);
+        delete grade.learningIssue;
+    } catch (error) {
+        if (error.name !== 'LearningValidationError') {
+            throw error;
+        }
+        grade.learningIssue = error.message;
     }
 }
 
@@ -50,7 +64,7 @@ function applyHistorical(state, attempt, result, config) {
             grading.setQuestionGrade(attempt, question.id, missing ? null : row.score, row.comment);
             grade = attempt.questionGrades[question.id];
         }
-        if (grade && !grade.diagnosis) {
+        if (grade && (!grade.diagnosis || !grade.learning)) {
             diagnose(attempt, grade, row);
         }
     }

@@ -31,7 +31,9 @@ const questionFields = {
 };
 const questionPatch = z.object(questionFields).strict().refine(value => Object.keys(value).length > 0, '至少提供一个修改字段');
 const {causes} = require('../shared/diagnosis.js');
+const learning = require('../shared/learning.js');
 const grade = z.object({
+    learning: z.fromJSONSchema(learning.schema).optional().describe('结构化诊断 v1，步骤引用从 1 开始。' + learning.prompt),
     cause: z.enum(causes).optional().describe('失分题的主要原因，满分和未评分题省略'),
     evidence: text.optional().describe('指出具体错误或缺失步骤'),
     advice: text.optional().describe('下一次如何避免'),

@@ -1,4 +1,5 @@
 /* 批改和变式共用隔离的 Codex CLI 请求。 */
+const learning = require('../shared/learning.js');
 const diagnosis = require('../shared/diagnosis.js');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -53,11 +54,12 @@ const schema = {
     properties: {
         report: {type: 'string'},
         grades: {type: 'array', items: {
-            type: 'object', additionalProperties: false, required: ['index', 'score', 'comment', 'cause', 'evidence', 'advice'],
+            type: 'object', additionalProperties: false, required: ['index', 'score', 'comment', 'cause', 'evidence', 'advice', 'learning'],
             properties: {
                 index: {type: 'integer'}, score: {type: ['number', 'null']}, comment: {type: 'string'},
                 cause: {type: 'string', enum: ['无失分', ...diagnosis.causes]},
                 evidence: {type: 'string'}, advice: {type: 'string'},
+                learning: {anyOf: [learning.schema, {type: 'null'}]},
             },
         }},
     },
@@ -124,6 +126,7 @@ async function prepare(attempt, directory, signal, {historical = false, single =
         '每道失分题必须填写 cause、evidence、advice。只选一个最有证据的主因，comment 中也写明失分原因。方法选择或建模有误归为解题思路。evidence 用一句话指出答案中的具体依据，advice 给出下一场可执行的一个动作。',
         '确认正式答案为空选未作答。未评分或原因证据不足选待确认，并在 evidence 写明缺少什么依据。不能仅凭耗时或空白推测知识不足、逃避、会做或时间不够。不得从纸笔题无电子输入推断未作答。',
         'timing 单位秒，扣除暂停。firstAt 首次选中时刻，firstStay 首次停留，seconds 累计选中时间（可能包含离开窗口），returns 回访次数，skipAfter 首次空答切走时已停留秒数。firstInput、lastEdit 为首次电子输入和末次编辑时刻。null 表示无记录。',
+        learning.prompt,
         single ? '本轮只批一道题，report 留空，失分时照常填写 cause、evidence、advice。' : 'report 结合题号、实际得分与节奏，指出最值得调整的一处并给出下场的时间安排。缺少记录时不推测。',
         historical ? '这是历史补分析。existingScore 为数字时必须原样保留，按原得分解释失分；不能确认就选待确认。仅缺分时评分。recordedSeconds 是前台累计时间，缺失表示未记录。不可推断回访、跳题顺序、末段节奏或个人意愿。未记录时长的导入卷仅分析答案。每题文字简短具体。' : '',
         JSON.stringify({minutes: attempt.minutes, elapsedSeconds: attempt.elapsed || undefined, autoSubmit: attempt.autoSubmit, questions}),
