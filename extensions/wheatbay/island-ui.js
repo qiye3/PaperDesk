@@ -13,6 +13,36 @@ let destination = null;
 let choice = null;
 let lastPaint = '';
 let selectedIsland = 0;
+// 海图试览只有展示用的岛和镜头。实际经营对象、余额和操作草稿始终指向原岛。
+let scouting = null;
+const viewedIsland = () => scouting?.index ?? game.current;
+function scoutIsland(index) {
+    closeMap();
+    const island = farm.newIsland();
+    scouting = {index,island,layout:islandLayout(index,island),camera:{...cameraState},climate:climatePreview};
+    portView('center');
+    render();
+}
+function returnToChart() {
+    const {index,camera,climate} = scouting;
+    scouting = null;
+    climatePreview = climate;
+    Object.assign(cameraState,camera);
+    render();
+    mapOpen(index);
+}
+function renderExcursion() {
+    panel.hidden = true;
+    element('tray').hidden = true;
+    preview.mount(null,null);
+    element('pins').replaceChildren();
+    element('markers').classList.remove('placing');
+    const backToMap = button('endScout','‹ 返回海图','','aria-label="返回海图"');
+    element('head').innerHTML = '<div class="pill">'+backToMap+'</div>'+viewControls()+clockFace(islandTimeAt(Date.now()));
+    element('tools').innerHTML = button('endScout',farm.names[scouting.index]+'　·　预览中　×','');
+    element('sceneName').replaceChildren();
+    paint();
+}
 let noticeTimer;
 const esc = (value) =>
     String(value)
@@ -58,7 +88,7 @@ function description([name, what, use]) {
 let previewItem = null;
 let category = 'sow';
 function modelCard(item) {
-    previewItem = item;
+    previewItem = !item.date && !item.parts ? {...item,portBuilding:true} : item;
     return '<div class="modelCard"><div class="turntable"></div><button aria-label="放大或收起模型"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button></div>';
 }
 function toolBar() {
@@ -140,13 +170,14 @@ function levelScene() {
     const due = farm.promotionDue(game);
     const title = due ? '经验达标 · 待晋级' : '还差 ' + (goal - game.xp) + ' 经验';
     const line = next % 10 === 0 ? '通过晋级卷后升至 Lv.' : '下一等级 Lv.';
-    const shore = next % 10 === 0 ? 1 : next === 15 ? 0 : 2;
+    const shore = farm.islandLevels.indexOf(next);
+    const destination = shore < 0 ? game.current : shore;
     return `<div class="levelScene">
         <svg aria-hidden="true" viewBox="0 0 700 178">${defs}
         <rect width="700" height="178" fill="url(#water)"/>
         <path d="M0 100Q80 90 182 105T390 92T700 62V178H0Z" fill="#91cfd4" opacity=".53"/>
         ${use('bird', 335, 43, .9)}${use('bird', 365, 27, .65)}${use('bird', 390, 41, .7)}
-        ${wrap(596, 94, .57, island(artPos[shore][2], true))}
+        ${wrap(596, 94, .57, island(artPos[destination][2], true))}
         <path d="M42 140H504L560 121" fill="none" stroke="#488889" stroke-dasharray="2 8" stroke-linecap="round" stroke-width="3"/>
         <path d="M42 140H${ship}" stroke="#236e60" stroke-width="4" stroke-linecap="round"/>
         ${use('boat', ship, 131, .83)}</svg>
@@ -172,6 +203,7 @@ function levelMilestones() {
     if (level < items.objects.coop[3]) add(items.objects.coop[3], '鸡舍', '可建造鸡舍，每日物品也可能出现母鸡。');
     land(1, '开岛后可建造风车，用小麦磨面。');
     land(2, '开岛后可种向日葵，建造温室和灯塔。');
+    land(3, '开岛后可在海床种植、扩地和布置珊瑚。');
     const due = farm.promotionDue(game);
     const result = game.accessResults?.promotion;
     const pending = result?.promotion === gate && result.pending;
@@ -551,7 +583,7 @@ const harvestArt = {
 };
 
 function harvestRow(id, count) {
-    const [name, what, use] = items.stockInfo[id] || items.crops[id];
+    const {name,what,use} = items.directory.entries['stock.'+id];
     return `<div class="row harvest">
         <svg aria-hidden="true" viewBox="0 0 48 48">${harvestArt[id]}</svg>
         <div><b>${esc(name)}</b><span class="sub">${esc(what)}<br>${esc(use)}</span></div>
@@ -603,46 +635,23 @@ function cropIcon(type) {
 }
 function choices() {
     const options = [];
-    if (category === 'sow') {
-        const crops = game.islands.length < 3 ? ['carrot', 'wheat'] : ['carrot', 'wheat', 'bloom'];
-        for (const type of crops) {
-            const label = items.crops[type][0];
-            const time = items.duration(farm.growingMinutes(here().cells, selected, type));
-            options.push(button('plan', cropIcon(type) + `<span>${label}<small>${time}</small></span>` +
-                money(farm.seedPrices[type]), '', `data-type="${type}"`));
-        }
-    } else {
-        for (const [type, cost] of Object.entries(farm.costs)) {
-            const [name, , , level, ingredient, count] = items.objects[type];
-            if (game.level < level || (type === 'mill' && game.islands.length < 2) ||
-                (level === 9 && game.islands.length < 3)) {
-                continue;
-            }
-            const price = cost ? money(cost) : '';
-            const low = game.stock[ingredient] < count ? ' class="low"' : '';
-            const material = `<small${low}>${items.stock[ingredient]} ×${count}</small>`;
-            options.push(button('plan', `<span>${name}${material}</span>` + price, '', `data-type="${type}"`));
-        }
+    for (const entry of Object.values(items.directory.entries)) {
+        if (entry.origin !== 'crop') continue;
+        const type = entry.kind;
+        if (type === 'bloom' && game.islands.length < 3) continue;
+        const time = items.duration(farm.growingMinutes(here().cells, selected, type));
+        options.push(button('plan', cropIcon(type) + `<span>${entry.name}<small>${time}</small></span>` +
+            money(farm.seedPrices[type]), '', `data-type="${type}"`));
     }
-    const recent = game.collection.slice().reverse().filter(item => {
-        if (category === 'sow') return items.isSeed(item.kind);
-        return items.placement[item.kind] && !items.isSeed(item.kind) && farm.inStock(item);
-    });
+    const recent = game.collection.slice().reverse().filter(item => items.isSeed(item.kind));
     for (const item of recent.slice(0, 2)) {
         const type = items.placement[item.kind];
-        const seed = items.isSeed(item.kind);
-        const caption = seed ? items.duration(farm.growingMinutes(here().cells, selected, 'seed')) :
-            '库存 ' + farm.inStock(item);
-        const label = `<span>${esc(item.name)}<small>${caption}</small></span>`;
-        options.push(button('plan', (seed ? cropIcon(type) : '') + label + (seed ? money(farm.seedPrices.seed) : ''),
+        const time = items.duration(farm.growingMinutes(here().cells, selected, 'seed'));
+        const label = `<span>${esc(item.name)}<small>${time}</small></span>`;
+        options.push(button('plan', cropIcon(type) + label + money(farm.seedPrices.seed),
             '', `data-type="${type}" data-reward="${item.date}"`));
     }
-    if (recent.length > 2 || (category === 'build' && game.storage.length)) {
-        options.push(button('moreItems', category === 'sow' ? '更多种子 ›' : '从仓库安放 ›', 'trayLink'));
-    }
-    if (category === 'build') {
-        options.push(button('terrainOpen', '地形', 'trayLink'));
-    }
+    if (recent.length > 2) options.push(button('moreItems', '更多种子 ›', 'trayLink'));
     return '<div class="trayList">' + options.join('') + '</div>' +
         button('home', '×', 'trayClose', 'aria-label="关闭工具盘"');
 }
@@ -855,7 +864,11 @@ function landLocks() {
     return pins;
 }
 function markers() {
-    const pins = landLocks();
+    if (portStudio.active()) {
+        element('pins').innerHTML = portStudio.pins();
+        return;
+    }
+    const pins = !surveying() ? [] : landLocks();
     const placing = ['plan', 'stored', 'moving', 'choices', 'terrain'].includes(screen);
     element('markers').classList.toggle('placing', placing);
     if (!surveying()) addCellMarkers(pins);
@@ -874,6 +887,7 @@ function growthArea() {
     return {};
 }
 function addCellMarkers(pins) {
+    const grouped = (screen === 'home' || screen === 'detail') ? portHarvestBeds(pins) : null;
     const editing = screen === 'terrain';
     const selectingSeeds = seedSelection() || laying();
     const choosing = screen === 'plan' || screen === 'stored' || selectingSeeds;
@@ -941,7 +955,7 @@ function addCellMarkers(pins) {
         }
         if (ready && (screen === 'home' || screen === 'detail')) {
             const label = '收取' + items.stock[outputType(cell)];
-            pins.push(button('harvest', '✓', 'ready quickHarvest',
+            if (!grouped?.has(index)) pins.push(button('harvest', '✓', 'ready quickHarvest',
                 `data-index="${index}" data-marker="${x},${z}" title="${label}" aria-label="${label} ${index + 1}"`));
             style = highlighted ? 'built chosen' : 'built';
             icon = '';
@@ -964,9 +978,18 @@ function clockFace(time) {
         dawn: '<path fill="#ffdb73" d="M5 16a7 7 0 0 1 14 0Z"/><path d="M2 16h20M6 20h12M12 2v4M3 7l2 2m16-2-2 2"/>',
         dusk: '<path fill="#ff975b" d="M5 14a7 7 0 0 1 14 0Z"/><path d="M2 14h20M5 18h14M9 22h6"/>',
     };
-    return `<time id="islandTime" class="pill ${time.phase}" aria-label="北京时间 ${time.date} ${time.weekday} ${time.clock}">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">${drawings[time.phase]}</svg>
-        <strong>${time.clock}</strong><small>北京</small><span>${time.date} ${time.weekday}</span></time>`;
+    const {season,weather} = islandClimate(time,viewedIsland(),climatePreview);
+    const cloud = '<path fill="#d4e8f0" stroke="#708da2" d="M5 15a4 4 0 1 1 1-8 6 6 0 0 1 11-1 4.6 4.6 0 0 1 2 9Z"/>';
+    const symbols = {
+        cloudy: cloud,
+        rain: cloud + '<path stroke="#598bb0" d="M7 18l-2 3m8-3-2 3m8-3-2 3"/>',
+        mist: '<path stroke="#7897a5" d="M2 6h13m-9 4h16M2 14h12m-8 4h15"/>',
+        snow: '<path stroke="#659cc9" d="M12 2v20M3.4 7l17.2 10M3.4 17l17.2-10M9 4l3 3 3-3M9 20l3-3 3 3M4 10l4-1-1-4m10 14-1-4 4-1M4 14l4 1-1 4m10-14-1 4 4 1"/>',
+    };
+    const label = (climatePreview?'预览 · ':'') + islandSeasons[season] + ' · ' + islandWeather[weather];
+    return `<button id="islandTime" popovertarget="climate" title="四季和天气 · ${time.date} ${time.weekday}" class="pill ${time.phase}" aria-label="四季和天气 ${label} 北京时间 ${time.date} ${time.weekday} ${time.clock}">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">${symbols[weather] || drawings[time.phase]}</svg>
+        <strong>${time.clock}</strong><small>北京</small><em>${label}</em><span>${time.date}</span></button>`;
 }
 function cropName(cell) {
     const item = game.collection.find(entry => entry.date === cell.reward);
@@ -1022,20 +1045,23 @@ function productionStatus(cell, now) {
         <small>${finishLabel} · ${clock}</small></div>`;
 }
 function paint(now = Date.now()) {
-    const island = movePreview(terrainEditor.preview());
+    const region = viewedIsland();
+    const island = scouting?.island || movePreview(terrainEditor.preview());
     const time = islandTimeAt(now);
     sky = time.phase;
     const {stages, next} = islandGrowth(island.cells, now);
     nextGrowth = next;
-    const survey = surveying();
-    const key = JSON.stringify([game.current, island, sky, time.month, stages, survey]);
+    const survey = !scouting && surveying();
+    const portLayout = scouting?.layout || portStudio.layout(island);
+    const climate = islandClimate(time, region, climatePreview);
+    const key = JSON.stringify([region, island, sky, time.month, climate, stages, survey, portLayout]);
     syncVisibility();
     if (key !== lastPaint) {
         lastPaint = key;
         scene?.dispose();
         const islands = game.islands.slice();
-        islands[game.current] = island;
-        scene = model(element('land'), {...game, survey, islands});
+        islands[region] = island;
+        scene = model(element('land'), {...game, current:region, survey, islands, portLayout, ...climate});
     } else {
         scene.size();
     }
@@ -1055,11 +1081,15 @@ function viewControls() {
     const tour = panel.hidden && !reducedMotion.matches
         ? button('tour', turn, '', `aria-pressed="${cameraState.touring}" title="自动环绕" aria-label="自动环绕"`)
         : '';
+    const [south,north] = islandTheme(viewedIsland()).views;
+    const viewpoints = scouting || screen === 'home' || portStudio.active() ? button('dockView',south,'') + button('hillView',north,'') : '';
+    const photo = !portStudio.active() && (scouting || screen === 'home') ?
+        button('photo','<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M3 7H7L9 4H15L17 7H21V20H3Z"/><circle cx="12" cy="13" r="4"/></svg>','','title="观景 · 隐藏界面" aria-label="观景"') : '';
     return (
         '<div class="pill zoom">' +
         button('minus', '−', '', 'aria-label="缩小"') +
         button('center', '全岛', '') +
-        button('focus', '近景', '') +
+        button('focus', '家园', '') + viewpoints + photo +
         button('plus', '+', '', 'aria-label="放大"') +
         compass + tour +
         '</div>'
@@ -1084,7 +1114,7 @@ function renderPanel() {
     if (screen === 'moving') tray.innerHTML = moving();
     if (screen === 'stored') tray.innerHTML = restoreBar();
     if (screen === 'plan') tray.innerHTML = sowing() ? sowBar() : laying() ? lineBar() : buildBar();
-    panel.hidden = !tray.hidden || screen === 'home' && folded;
+    panel.hidden = portStudio.active() || !tray.hidden || screen === 'home' && folded;
     if (!panel.hidden || !tray.hidden) {
         cameraState.touring = false;
     }
@@ -1107,6 +1137,12 @@ function renderPanel() {
 }
 
 function render() {
+    document.body.classList.add('paperPort');
+    document.body.dataset.island = viewedIsland();
+    if (scouting) return renderExcursion();
+    if (screen==='choices' && category==='build' && !portStudio.active()) {
+        return portStudio.start();
+    }
     renderPanel();
     const actions =
         button('map', game.qualified && game.coins >= farm.landPrices[game.qualified][0] ? '群岛海图 · 可开岛' : '群岛海图', '') +
@@ -1146,7 +1182,7 @@ function chartFooter(index, confirm) {
             <small>扩地另计 · 平地 ${flat}　岸地 ${coast}　角地 ${corner}</small></div>
             <div class="chartActions">${button('mapReturn', '取消', 'trayLink')}${button('buy', '确认开岛 ' + money(price), 'primary')}</div>`;
     }
-    const places = ['可种植小麦和胡萝卜。', '可建风车，把小麦磨成面粉。', '可种向日葵，建温室和灯塔。'];
+    const places = ['可种植小麦和胡萝卜。', '可建风车，把小麦磨成面粉。', '可种向日葵，建温室和灯塔。', '可开垦海床，布置珊瑚和沉船。'];
     let line = places[index];
     if (opened) {
         const count = Object.values(opened.cells).filter(cell => cell.due <= Date.now()).length;
@@ -1157,7 +1193,8 @@ function chartFooter(index, confirm) {
         <span>${game.qualified === index || game.level >= farm.islandLevels[index] ? '✓ ' : ''}Lv.${farm.islandLevels[index]}</span>
         <span>${game.qualified === index ? '✓ 已通过开岛卷' : '通过开岛卷'}</span>
         <span>${money(price)}</span></div>`;
-    return `<div><b>${name}</b><p>${line}</p></div>${condition}${islandAction(index)}`;
+    const scout = opened ? '' : button('scout','预览岛屿','trayLink','data-index="'+index+'"');
+    return `<div><b>${name}</b><p>${line}</p></div>${condition}<div class="chartActions">${scout}${islandAction(index)}</div>`;
 }
 function mapOpen(index, mode = 'map') {
     selectedIsland = index;
@@ -1174,7 +1211,7 @@ function mapOpen(index, mode = 'map') {
             const label = id === game.current ? '当前' : opened ? '' : game.qualified === id ? '已通过' : 'Lv.' + farm.islandLevels[id];
             return button('pick', icon + farm.names[id] + (label ? '<small>' + label + '</small>' : ''),
                 index === id ? 'active' : '',
-                `aria-pressed="${index === id}" data-index="${id}" style="left:${x / 10.3}%;top:${(y + 94) / 4}%"`);
+                `aria-pressed="${index === id}" data-index="${id}" style="left:${x / 10.3}%;top:${(y + 82) / 4}%"`);
         }).join('');
         atlas.innerHTML = head + `<div class="chart">${chartImage(index)}${labels}</div>
             <footer>${chartFooter(index, mode === 'confirm')}</footer>`;
@@ -1234,7 +1271,7 @@ function selectCell(index) {
 // 只有操作变化才传递草稿，避免在动画帧或鼠标移动时反复写入。
 let lastWork = '';
 function rememberWork() {
-    if (!game) return;
+    if (!game || scouting) return;
     const draft = editingDraft();
     if (draft) draft.camera = {...cameraState};
     const signature = JSON.stringify([game.current, draft]);
@@ -1262,6 +1299,11 @@ function editingDraft() {
 }
 function handleButton(target) {
     const {op, type, reward} = target.dataset;
+    if (op === 'endScout' && scouting) return returnToChart();
+    if (scouting && !['center','dockView','hillView','focus','minus','plus','north','tour','photo'].includes(op)) return;
+    if (portStudio.action(target)) {
+        return;
+    }
     if ((sowing() || laying()) && choice.pending) return;
     if (screen === 'terrain') {
         if (terrainEditor.busy()) return;
@@ -1332,7 +1374,7 @@ function handleButton(target) {
                 screen = 'home';
                 break;
             }
-            if (cameraState.scale === 1) {
+            if (op === 'sow' && cameraState.scale === 1) {
                 scene.zoom(homeScale);
             }
             if (screen !== 'choices') selected = null;
@@ -1381,6 +1423,8 @@ function handleButton(target) {
             return send('library', {draft: editingDraft()});
         case 'levelMap':
             return mapOpen(index);
+        case 'scout':
+            return scoutIsland(index);
         case 'map':
             return mapOpen(game.qualified ?? game.challenge?.destination ?? game.current);
         case 'close':
@@ -1436,7 +1480,7 @@ function handleButton(target) {
             const view = target.closest('#album') ? dailyAlbum.current() : null;
             if (view || screen === 'home') {
                 element('album').close();
-                category = type === 'wheat' ? 'sow' : 'build';
+                category = items.crops[type] ? 'sow' : 'build';
                 if (screen !== 'choices') selected = null;
                 if (cameraState.scale === 1) {
                     scene.zoom(homeScale);
@@ -1554,7 +1598,18 @@ document.addEventListener('click', (event) => {
         handleButton(target);
     }
 });
+element('climate').addEventListener('beforetoggle',event=>{
+    if (event.newState==='open') climateMenu();
+});
 document.addEventListener('keydown', (event) => {
+    if (event.key==='Escape' && element('climate').matches(':popover-open')) return;
+    if (game && portStudio.key(event)) {
+        return;
+    }
+    if (event.key === 'Escape' && scouting) {
+        event.preventDefault();
+        return returnToChart();
+    }
     if (event.key === 'Escape' && game) {
         if (element('albumCheckout').open || element('showcase').open || element('album').open || element('discardGround').open || balance.open) {
             return;
@@ -1591,6 +1646,9 @@ window.addEventListener('message', (event) => {
     if (event.source !== window.parent) {
         return;
     }
+    if (event.data?.wheatbay === 'portSaved') {
+        return portStudio.saved(event.data);
+    }
     if (event.data?.wheatbay === 'accessGap') {
         const action = element('accessAction');
         if (action) action.innerHTML = '<p>' + esc(event.data.gap) + '</p>' + button('library', '前往题库', 'trayLink');
@@ -1615,6 +1673,11 @@ window.addEventListener('message', (event) => {
         return;
     }
     farmForeground = event.data.foreground ?? true;
+    if (scouting && (event.data.current!==game.current || event.data.focusView)) {
+        climatePreview = scouting.climate;
+        scouting = null;
+        portStudio.leave();
+    }
     const newDay = game?.offer?.date !== event.data.offer?.date;
     const changedPaper = newDay || game?.challenge?.id !== event.data.challenge?.id;
     const changedLedger = game?.ledgerSize !== event.data.ledgerSize || game?.coins !== event.data.coins;
@@ -1648,7 +1711,17 @@ window.addEventListener('message', (event) => {
     const expanded = screen === 'area' && game.current === event.data.current &&
         event.data.islands[game.current].owned.includes(selected);
     const keepTerrain = screen === 'terrain' && game.current === event.data.current;
+    const arrived = !game || game.current !== event.data.current;
     game = event.data;
+    if (arrived) {
+        portStudio.leave();
+        if (!game.draft && !game.focusView && !game.focusReward) {
+            portView('center');
+        }
+    } else if (portStudio.active()) {
+        portStudio.refresh();
+        return;
+    }
     if (newDay) {
         folded = Boolean(game.folded);
     }
@@ -1795,13 +1868,14 @@ function pulse() {
     const time = islandTimeAt(now);
     if (clockChanged) {
         element('islandTime').outerHTML = clockFace(time);
+        if (element('climate').matches(':popover-open')) climateMenu();
         if (lastDay !== time.day) {
             lastDay = time.day;
             send('refresh', {background: true});
         }
     }
     // 详情和地图独立刷新，避免时钟跳分钟时关闭弹窗、打断选址或重置模型视角。
-    if (growthChanged) {
+    if (growthChanged && !scouting) {
         if (screen === 'home') element('tools').innerHTML = toolBar();
         if (screen === 'detail' && here().cells[selected]?.crop) renderPanel();
         markers();
@@ -1809,7 +1883,8 @@ function pulse() {
     if (status && (growthChanged || clockChanged)) {
         status.innerHTML = productionStatus(here().cells[selected], now);
     }
-    if (growthChanged || sky !== time.phase || scene.month !== time.month) {
+    const climate = islandClimate(time, viewedIsland(), climatePreview);
+    if (growthChanged || sky !== time.phase || scene.month !== time.month || scene.weather!==climate.weather || scene.season!==climate.season) {
         paint(now);
     } else {
         scene.setSun(time.hour);

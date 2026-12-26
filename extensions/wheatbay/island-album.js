@@ -13,10 +13,10 @@ const dailyAlbum = (() => {
     const checkout = field('Checkout');
     const pay = field('Pay');
     const notice = field('Notice');
-    const kinds = {
-        ...IslandItems.families, mill: '建筑', coop: '建筑',
-        glass: '建筑', beacon: '建筑', pine: '树木', tree: '树木',
-    };
+    function chapter(item) {
+        const id = (item.basic ? 'base.' : 'daily.')+item.kind;
+        return IslandItems.directory.entries[id]?.chapter || '其他';
+    }
     const tabs = field('Tabs');
     const sort = field('Sort');
     const scope = field('Scope');
@@ -63,7 +63,7 @@ const dailyAlbum = (() => {
     }
     function filters() {
         month.innerHTML = options('全部月份', catalog.filter(item => !item.basic).map(item => item.date.slice(0, 7)));
-        kind.innerHTML = options('全部类别', catalog.map(item => kinds[item.kind]));
+        kind.innerHTML = options('全部类别', catalog.map(item => chapter(item)));
         for (const input of [month, kind, owned, sort]) {
             const key = input.id.slice(5).toLowerCase();
             input.value = resume[key] || '';
@@ -105,6 +105,10 @@ const dailyAlbum = (() => {
             for (const date of island.lights || []) add(date, i, null);
         });
     }
+    function chapterOrder(item) {
+        const chapters = Object.values(items.directory.volumes).flatMap(volume=>Object.keys(volume));
+        return chapters.indexOf(chapter(item));
+    }
     function localItems() {
         const recent = [...claimed.keys()].sort().reverse();
         const keys = new Set([...returned.keys(), ...recent, ...locations.keys()]);
@@ -117,7 +121,7 @@ const dailyAlbum = (() => {
                 cards.push({date: key, basic: true, kind, name: items.objects[kind][0], color: '乳白'});
             }
         }
-        return cards;
+        return cards.sort((a,b)=>chapterOrder(a)-chapterOrder(b));
     }
     function stockCount(item) {
         const collectible = claimed.get(item.date);
@@ -140,11 +144,18 @@ const dailyAlbum = (() => {
         field('Balance').innerHTML = money(game.coins);
         notice.textContent = '';
         for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.dataset.view === view));
-        browser.hidden = detail.hidden = view === 'materials';
+        field('Label').textContent = view==='book'?'图鉴':'仓库';
+        browser.hidden = detail.hidden = view === 'materials' || view==='book';
+        element('islandBook').hidden = view!=='book';
         materials.hidden = view !== 'materials';
         if (!dialog.open) {
             dialog.showModal();
             syncVisibility();
+        }
+        if (view==='book') {
+            request++;
+            islandBook.open();
+            return;
         }
         if (view === 'materials') {
             showMaterials();
@@ -193,10 +204,10 @@ const dailyAlbum = (() => {
     }
     function matches(item) {
         if (month.value && !item.date.startsWith(month.value)) return false;
-        if ((kind.value && kinds[item.kind] !== kind.value) || !locationMatches(item)) return false;
+        if ((kind.value && chapter(item) !== kind.value) || !locationMatches(item)) return false;
         const text = query.value.trim().toLowerCase();
         if (!text) return true;
-        const terms = [item.name, item.basic ? '' : item.date, item.color, item.motif, kinds[item.kind]];
+        const terms = [item.name, item.basic ? '' : item.date, item.color, item.motif, chapter(item)];
         if (terms.join(' ').toLowerCase().includes(text)) return true;
         if (view === 'history') return false;
         const records = returned.get(item.date) || [];
@@ -302,6 +313,7 @@ const dailyAlbum = (() => {
     function sync() {
         if (game.copy && checkout.open) checkout.close();
         if (!dialog.open || !exam.hidden) return;
+        if (view==='book') return islandBook.open();
         if (view === 'materials') {
             showMaterials();
             return;
@@ -395,7 +407,7 @@ const dailyAlbum = (() => {
         for (const button of shelf.querySelectorAll('button')) {
             button.setAttribute('aria-pressed', String(Number(button.dataset.slot) === index));
         }
-        const title = heading(kinds[item.kind] + (item.basic ? '' : '　·　' + esc(item.date)));
+        const title = heading(chapter(item) + (item.basic ? '' : '　·　' + esc(item.date)));
         const info = item.basic ? description(items.objects[item.kind]) : prize(item, false);
         detail.innerHTML = modelCard(item) + title + info + '<div id="albumActions">' + collectionAction(item) + '</div>';
         preview.mount(detail.querySelector('.modelCard'), item);
@@ -411,7 +423,7 @@ const dailyAlbum = (() => {
             dialog.showModal();
             syncVisibility();
             const item = game.offer;
-            const title = heading(esc(item.date) + '　·　' + kinds[item.kind]);
+            const title = heading(esc(item.date) + '　·　' + chapter(item));
             detail.innerHTML = modelCard(item) + title + prize(item, false);
             preview.mount(detail.querySelector('.modelCard'), item);
         }

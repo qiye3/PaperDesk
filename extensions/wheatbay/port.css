@@ -1,0 +1,943 @@
+.paperPort {
+    --green: #16594f;
+    --glow: 0 6px 18px #0d384328, 0 2px 4px #10281d1a;
+}
+.paperPort #head .pill,
+.paperPort #tools,
+.paperPort #panel {
+    background: #fffdf2f7;
+    border: 1px solid #fffef6;
+}
+.paperPort #head .night {
+    background: #203145ed;
+}
+.paperPort #head .zoom button {
+    padding: 6px 8px;
+}
+.paperPort #head .zoom {
+    margin-right: auto;
+}
+.paperPort #tools {
+    gap: 2px;
+    padding: 6px;
+    bottom: 20px;
+    border-radius: 18px;
+}
+.paperPort #tools button {
+    font-size: 14px;
+    padding: 9px 11px;
+}
+.paperPort #sceneName {
+    text-shadow: 0 2px 6px #0a353c96;
+}
+.paperPort #sceneName strong {
+    font-size: 26px;
+}
+.paperPort #panel.todayCard .modelCard {
+    background: radial-gradient(ellipse at 50% 40%, #fff3cd, #ebce94);
+}
+.paperPort .todayCard .stars {
+    display: none;
+}
+.paperPort .todayCard .modelCard button {
+    background: #295f4e70;
+}
+@media (min-width: 740px) {
+    .paperPort #panel.todayCard:not([hidden]) {
+        display: grid;
+        grid-template-columns: 78px 1fr;
+        align-items: center;
+        gap: 10px 13px;
+        top: 87px;
+        right: 21px;
+        width: 265px;
+        padding: 14px;
+        transform: none;
+        max-height: calc(100vh - 188px);
+    }
+    .paperPort #panel.todayCard .kicker {
+        grid-column: 1/-1;
+        margin: 0;
+        font-size: 13px;
+    }
+    .paperPort #panel.todayCard .fold {
+        padding: 4px;
+    }
+    .paperPort #panel.todayCard .modelCard {
+        grid-row: 2/4;
+        margin: 0;
+        height: 96px;
+        width: 78px;
+        border-radius: 12px;
+    }
+    .paperPort #panel.todayCard .modelCard button {
+        width: 21px;
+        height: 21px;
+        right: 3px;
+        bottom: 3px;
+        padding: 2px;
+    }
+    .paperPort #panel.todayCard .modelCard button svg {
+        width: 14px;
+        height: 14px;
+    }
+    .paperPort #panel.todayCard h2 {
+        margin: 0;
+        font:
+            700 20px 'Songti SC',
+            serif;
+        align-self: end;
+    }
+    .paperPort #panel.todayCard p.item {
+        margin: 0;
+        line-height: 1.55;
+        font-size: 13px;
+        align-self: start;
+    }
+    .paperPort #panel.todayCard > :is(button, .designing, p:not(.item)) {
+        grid-column: 1/-1;
+        font-size: 13px;
+        margin: 0;
+    }
+    .paperPort #tools {
+        left: 50%;
+    }
+}
+@media (max-width: 1040px) {
+    .paperPort #head #islandTime span,
+    .paperPort #islandTime small {
+        display: none;
+    }
+    .paperPort #head .zoom button {
+        font-size: 13px;
+        padding-inline: 6px;
+    }
+    .paperPort #head .pill {
+        padding: 3px;
+    }
+    .paperPort #head {
+        left: 11px;
+        right: 11px;
+        top: 11px;
+    }
+    .paperPort #head .pill button {
+        padding-inline: 6px;
+    }
+    .paperPort #tools button {
+        font-size: 13px;
+        padding: 8px 7px;
+    }
+}
+@media (max-width: 779px) {
+    .paperPort #head {
+        flex-wrap: wrap;
+    }
+    .paperPort #head .zoom {
+        position: absolute;
+        top: 44px;
+        order: 4;
+    }
+    .paperPort #tools button {
+        padding-inline: 5px;
+        gap: 3px;
+    }
+    .paperPort #tools button svg {
+        width: 16px;
+    }
+}
+@media (max-width: 630px) {
+    .paperPort #tools button svg,
+    .paperPort #sceneName {
+        display: none;
+    }
+}
+.arranging #tools,
+.arranging #sceneName,
+.arranging #residentSpeech,
+.arranging #head > :first-child,
+.arranging #head #islandTime,
+.arranging #head [data-op='tour'],
+.paperPort:has(#markers.overview) #residentSpeech {
+    display: none !important;
+}
+.portPhoto :is(#head, #tools, #markers, #sceneName, #residentSpeech, #panel, #notice) {
+    display: none !important;
+}
+.arranging #head .zoom {
+    position: static;
+    max-width: calc(100vw - 315px);
+    flex-wrap: wrap;
+}
+#leavePhoto {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    color: #fff;
+    background: #153b40ae;
+    opacity: 0.34;
+    font-size: 12px;
+}
+#leavePhoto {
+    animation: hideExit 2.4s both;
+}
+@keyframes hideExit {
+    0%,
+    65% {
+        opacity: 0.69;
+    }
+    100% {
+        opacity: 0;
+    }
+}
+#leavePhoto:hover,
+#leavePhoto:focus-visible {
+    opacity: 1;
+    animation: none;
+}
+#portStudio {
+    position: fixed;
+    right: 14px;
+    top: 14px;
+    bottom: 14px;
+    display: flex;
+    flex-direction: column;
+    width: 290px;
+    padding: 16px;
+    gap: 11px;
+    overflow: auto;
+    border-radius: 19px;
+    color: #274239;
+    background: #fffdf3fa;
+    box-shadow: var(--glow);
+    font-size: 13px;
+}
+#portStudio button {
+    font-size: 13px;
+    padding: 7px 9px;
+    border-radius: 9px;
+    white-space: nowrap;
+}
+#portStudio small {
+    font-size: 12px;
+    color: #576958;
+}
+#portStudio .portTitle,
+.portMoves,
+.adjust,
+.portTabs,
+.portBottom,
+.portSwitch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 3px;
+}
+#portStudio .portTitle b {
+    font:
+        700 22px 'Songti SC',
+        serif;
+}
+#portStudio .portMoves button {
+    background: #edeedf;
+    flex: 1;
+}
+#portStudio .portHint {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 3px 6px;
+}
+#portStudio .portHint b {
+    font-size: 15px;
+}
+#portStudio .portHint small {
+    grid-column: 1;
+    line-height: 1.5;
+}
+#portStudio .portHint button {
+    grid-column: 2;
+    grid-row: 1/3;
+    color: var(--green);
+    background: #e1ebd6;
+}
+#portStudio .adjust button,
+.portTabs button {
+    padding: 7px 5px;
+}
+#portStudio .adjust button {
+    background: #f4ead2;
+    flex: 1;
+}
+#portStudio .danger {
+    color: #ad4823;
+}
+#portStudio .portTabs {
+    border-top: 1px solid #dedfcf;
+    padding-top: 11px;
+}
+#portStudio .portTabs button {
+    flex: 1;
+    padding-inline: 3px;
+}
+#portStudio .portCatalog {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+    overflow: auto;
+    align-content: start;
+    min-height: 70px;
+    flex: 1;
+}
+#portStudio .portCatalog button {
+    background: linear-gradient(145deg, #f5f1df, #ebe7d2);
+    min-height: 78px;
+    padding: 5px 2px 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 2px;
+}
+#portStudio .portCatalog img {
+    height: 46px;
+    max-width: 100%;
+    object-fit: contain;
+    filter: drop-shadow(0 3px 2px #59422630);
+}
+#portStudio .portSwitch {flex-wrap:wrap}
+#portStudio .portSwitch button {
+    font-size: 12px;
+    padding-inline: 3px;
+}
+#portStudio .portCatalog button[data-id] {
+    font-size: 12px;
+}
+#portStudio button.chosen,
+#portStudio .portCatalog button.chosen {
+    background: var(--green);
+    color: #fff;
+}
+#portStudio .portSwitch button {
+    background: #efeada;
+    flex: 1;
+}
+#portStudio .portSwitch button.on {
+    background: #dbe9d6;
+    color: var(--green);
+}
+#portStudio .portSwitch button.on:before {
+    content: '✓';
+    font-size: 11px;
+}
+#portStudio .portBottom {
+    border-top: 1px solid #dedfcf;
+    padding-top: 11px;
+}
+#portStudio .portBottom button {
+    padding: 9px 11px;
+}
+#portStudio .portBottom .primary {
+    flex: 1;
+}
+#portStudio button:not(:disabled):hover {
+    filter: brightness(0.94);
+}
+#markers .portPin {
+    width: 18px;
+    height: 18px;
+    background: #fffcedc9;
+    border: 1px solid #24533e9e;
+    color: #15513a;
+    line-height: 13px;
+}
+#markers.overview .portPin {
+    width: 10px;
+    height: 10px;
+    font-size: 0;
+}
+#markers .portPin.selected,
+#markers .portPin:hover {
+    width: 24px;
+    height: 24px;
+    background: #15513a;
+    border: 2px solid ivory;
+    color: #ffdc76;
+    box-shadow: 0 0 0 3px #ffa33390;
+    font-size: 14px;
+    z-index: 2;
+}
+body:has(.targeting) #land canvas {
+    cursor: crosshair;
+}
+.arranging #notice {
+    max-width: 55vw;
+    left: calc(50% - 147px);
+}
+@media (max-width: 739px), (max-height: 567px) {
+    #portStudio {
+        width: 243px;
+        padding: 11px;
+        gap: 6px;
+        right: 7px;
+        top: 7px;
+        bottom: 7px;
+    }
+    #portStudio button {
+        font-size: 12px;
+        padding: 5px;
+    }
+    #portStudio .portBottom button {
+        padding: 7px 6px;
+    }
+    .arranging #head .zoom {
+        max-width: calc(100vw - 274px);
+    }
+}
+
+#markers button.portBed {
+    width: auto;
+    height: 29px;
+    padding: 0 11px;
+    white-space: nowrap;
+    border: 1px solid #fffbdd;
+    font-size: 13px;
+    font-weight: 650;
+    color: #35513c;
+    background: #fffae4ed;
+    z-index: 1;
+    box-shadow: 0 3px 8px #213b253d;
+    margin-top: calc(var(--pin) * -1.23);
+}
+#markers.overview button.portBed {
+    font-size: 0;
+    width: 11px;
+    height: 11px;
+    padding: 0;
+    pointer-events: none;
+}
+#portStudio .portModes {
+    display: flex;
+    gap: 6px;
+}
+#portStudio .portModes button {
+    flex: 1;
+    padding: 5px 4px;
+    background: #f0ecdf;
+}
+#portStudio .portModes button.on {
+    background: #dbe9d6;
+    color: var(--green);
+}
+#portStudio .portModes button.on:before {
+    content: '✓ ';
+}
+#portStudio .adjust button {
+    font-size: 12px;
+    padding-inline: 1px;
+}
+#portStudio .adjust {
+    flex-wrap: wrap;
+}
+@media (max-width: 739px), (max-height: 567px) {
+    #portStudio .adjust button {
+        padding-inline: 2px;
+        font-size: 11px;
+    }
+    #portStudio .portSwitch button {
+        padding: 5px 2px;
+        font-size: 11px;
+    }
+}
+#portStudio .portTabs {
+    flex-wrap: wrap;
+}
+#portStudio .portTabs button {
+    padding-inline: 2px;
+    font-size: 12px;
+}
+.arranging #head {
+    pointer-events: none;
+}
+.arranging #head .zoom {
+    pointer-events: auto;
+}
+
+/* 建造沿用图鉴章节，已放清单可同时定位经营格、近海收藏与自由物件。 */
+#portStudio {
+    width: 328px;
+    gap: 10px;
+}
+#portStudio .portTitle b {
+    margin-right: auto;
+}
+#portStudio .portTitle button {
+    background: #eaf0e4;
+    color: #265949;
+}
+#portStudio .portTitle button.chosen {
+    background: var(--green);
+    color: #fff;
+}
+#portStudio .portTabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+    padding-top: 7px;
+}
+#portStudio .portTabs button {
+    font-weight: 580;
+    min-height: 30px;
+}
+#portStudio .portMoves small {
+    white-space: nowrap;
+    margin-left: 7px;
+}
+#portStudio .portCatalog {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    scrollbar-width: thin;
+}
+#portStudio .portCatalog button {
+    min-height: 95px;
+    line-height: 1.38;
+    gap: 1px;
+    overflow: hidden;
+}
+#portStudio .portCatalog button small {
+    font-size: 11px;
+}
+#portStudio .portCatalog button.chosen small {
+    color: #f9e6b3;
+}
+#portStudio .portCatalog h4,
+#islandBook h4 {
+    grid-column: 1/-1;
+    margin: 5px 0 1px;
+    font-size: 12px;
+    letter-spacing: 0.09em;
+    color: #8d633a;
+    font-weight: 650;
+}
+#portStudio .portHint {
+    padding: 9px 8px;
+    background: #edeeda;
+    border-radius: 11px;
+}
+#portStudio .adjust .primary {
+    color: white;
+    background: var(--green);
+}
+#markers .portPin.farmPin {
+    background: #ffe2a6;
+    border-color: #b17529;
+}
+#portStudio .portCatalog button b {
+    max-width: 96%;
+    text-overflow: ellipsis;
+    overflow: hidden;
+}
+#portStudio .portCatalog button[data-op='port-inspect'] {
+    background: #e7eddf;
+}
+#portStudio .portCatalog button.chosen {
+    background: var(--green);
+}
+.arranging #head .zoom {
+    max-width: calc(100vw - 390px);
+}
+body[data-island='1'] {
+    --green: #355538;
+}
+body[data-island='2'] {
+    --green: #365168;
+}
+#islandBook {
+    grid-column: 1/-1;
+    display: grid;
+    grid-template-columns: 16% minmax(0, 1fr) 33%;
+    gap: 16px;
+    min-height: 0;
+}
+#islandBook > * {
+    overflow: auto;
+    min-height: 0;
+    scrollbar-width: thin;
+}
+#islandBook nav {
+    padding: 0 12px 8px 0;
+    border-right: 1px solid #dedccc;
+}
+#islandBook nav h3 {
+    font:
+        700 17px 'Songti SC',
+        serif;
+    color: #764c2c;
+    margin: 16px 0 4px 9px;
+}
+#islandBook nav h3:first-child {
+    margin-top: 0;
+}
+#islandBook nav button {
+    width: 100%;
+    font-size: 13px;
+    font-weight: 540;
+    justify-content: space-between;
+    display: flex;
+    padding: 6px 10px;
+    border-radius: 10px;
+}
+#islandBook nav button small {
+    font: 500 12px system-ui;
+    opacity: 0.77;
+}
+#islandBook .current {
+    background: var(--green);
+    color: #fff;
+}
+#islandBook nav button:not(.current):hover,
+.bookLinks button:hover {
+    background: #ecedd8;
+}
+#islandBook h2 {
+    font:
+        700 25px 'Songti SC',
+        serif;
+    letter-spacing: 0.065em;
+    margin: 0;
+}
+#islandBook h4 {
+    margin: 15px 0 7px;
+}
+.bookCards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: 9px;
+}
+.bookCards button {
+    border: 1px solid #eee9d9;
+    background: #f2efe0;
+    padding: 9px 2px;
+    display: flex;
+    flex-direction: column;
+    min-height: 118px;
+    gap: 4px;
+    font-size: 14px;
+    border-radius: 13px;
+    align-items: center;
+}
+.bookCards small,
+#islandBook article small {
+    font-weight: 480;
+    color: #706d55;
+    font-size: 11px;
+}
+.bookCards button[aria-pressed='true'] {
+    background: #e2eddb;
+    box-shadow: inset 0 0 0 1.5px var(--green);
+}
+.bookCards img,
+.bookCards svg {
+    height: 65px;
+    max-width: 100%;
+    object-fit: contain;
+    filter: drop-shadow(0 3px 2px #44270c21);
+}
+.bookCards .sample {
+    height: 53px;
+    width: 54px;
+    margin: 6px;
+}
+.bookCards .unknown img {
+    filter: grayscale(0.6);
+    opacity: 0.75;
+}
+#islandBook article {
+    padding: 16px;
+    background: #f4efdf;
+    border-radius: 17px;
+}
+#islandBook article p {
+    font-size: 14px;
+    line-height: 1.75;
+    margin: 10px 0;
+}
+#islandBook article > strong {
+    font-size: 13px;
+    color: #82522e;
+    line-height: 1.7;
+}
+#islandBook article > small {
+    display: block;
+    font-size: 12px;
+}
+#islandBook article > button {
+    float: right;
+    font-size: 12px;
+    background: #e6ddc9;
+    padding: 5px 8px;
+}
+.bookArt {
+    height: 186px;
+    display: grid;
+    place-items: center;
+    margin: 16px 0;
+    background: radial-gradient(ellipse at 50% 58%, #fff5cf, #f0dfbd);
+    border-radius: 15px;
+}
+.bookArt img,
+.bookArt svg {
+    height: 84%;
+    width: 92%;
+    object-fit: contain;
+    filter: drop-shadow(0 9px 8px #7142203d);
+}
+.bookArt i {
+    height: 85px;
+    width: 85px;
+}
+.bookLinks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.bookLinks button {
+    font-size: 13px;
+    display: flex;
+    gap: 7px;
+    padding: 8px;
+    background: #fffdf5;
+    border-radius: 10px;
+}
+@media (max-width: 920px) {
+    #portStudio {
+        width: 286px;
+    }
+    #islandBook {
+        gap: 9px;
+        grid-template-columns: 125px minmax(0, 1fr) 36%;
+    }
+    .arranging #head .zoom {
+        max-width: calc(100vw - 340px);
+    }
+    .bookArt {
+        height: 140px;
+    }
+    #islandBook article {
+        padding: 10px;
+    }
+}
+@media (max-width: 700px) {
+    #portStudio {
+        width: 255px;
+    }
+    #islandBook {
+        grid-template-columns: 100px minmax(0, 1fr);
+        overflow-y: auto;
+    }
+    #islandBook article {
+        grid-column: 1/-1;
+    }
+    #islandBook nav button {
+        font-size: 11px;
+        padding-inline: 4px;
+    }
+    #islandBook section,
+    #islandBook nav {
+        max-height: 42vh;
+    }
+}
+
+#islandBook nav {
+    display: block;
+    border-radius: 0;
+    background: transparent;
+    border-width: 0 1px 0 0;
+    box-shadow: none;
+    border-color: #e3dbbf;
+}
+#islandBook .bookCards button svg {
+    width: 69px;
+}
+#islandBook section {
+    display: grid;
+    align-content: start;
+    grid-template-columns: repeat(auto-fill, minmax(119px, 1fr));
+    gap: 11px;
+}
+#islandBook section h2 {
+    grid-column: 1/-1;
+    margin-bottom: 6px;
+}
+#islandBook .bookCards {
+    display: contents;
+}
+#islandBook .bookCards button {
+    padding: 9px 3px 11px;
+    min-height: 146px;
+}
+#islandBook .bookCards button em {
+    font-style: normal;
+    font-size: 11px;
+    color: #92603d;
+}
+#islandBook .bookCards button[aria-pressed='true'] {
+    box-shadow: inset 0 0 0 2px var(--green);
+}
+#islandBook .bookCards button:hover {
+    filter: brightness(0.96);
+}
+#portStudio button.minor,
+#portStudio .adjust .primary {
+    width: auto;
+    margin: 0;
+}
+#portStudio .portTitle b {
+    white-space: nowrap;
+}
+#portStudio .portCatalog {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+}
+#portStudio .portCatalog button {
+    min-height: 99px;
+    display: flex;
+    flex-direction: column;
+}
+#portStudio .portCatalog button:hover {
+    outline: 1px solid #7a775f;
+    outline-offset: -1px;
+}
+#portStudio .buildVolumes {
+    border-bottom: 1px solid #e0decb;
+    display: flex;
+    justify-content: space-between;
+}
+#portStudio .buildVolumes button {
+    padding: 7px 8px;
+    color: #627467;
+    border-radius: 0;
+    border-bottom: 3px solid transparent;
+}
+#portStudio .buildVolumes button.current {
+    border-color: var(--green);
+    color: var(--green);
+}
+#portStudio .portTabs {
+    grid-template-columns: repeat(3, 1fr);
+    border: 0;
+    padding: 0;
+}
+#portStudio .portTabs[hidden] {
+    display: none;
+}
+#portStudio .portTabs:has(:last-child:nth-child(2)) {
+    grid-template-columns: repeat(2, 1fr);
+}
+#portStudio .portTabs button {
+    font-size: 12px;
+    padding-inline: 0;
+}
+#portStudio .portMoves button {
+    max-width: 78px;
+}
+#portStudio .portMoves small {
+    margin-left: 0;
+}
+#markers.overview .portPin {
+    opacity: 0.79;
+    width: 7px;
+    height: 7px;
+}
+.arranging #markers .portPin:not(.selected):not(:hover):not(:focus-visible) {
+    opacity: 0;
+}
+.arranging:has(.targeting) #markers .portPin:not(.selected) {
+    opacity: 0;
+    pointer-events: none;
+}
+@media (max-width: 950px) {
+    #portStudio .portTabs {
+        grid-template-columns: repeat(3, 1fr);
+    }
+}
+
+#islandTime em {
+    font: 600 13px system-ui;
+    white-space: nowrap;
+}
+#islandTime:hover {
+    outline: 2px solid #f4bd60;
+}
+#climate {
+    position: fixed;
+    inset: 76px 21px auto auto;
+    margin: 0;
+    padding: 16px 19px;
+    min-width: 276px;
+    border: none;
+    border-radius: 18px;
+    box-shadow: 0 8px 32px #0b2f3d42;
+    color: #21483e;
+    background: #fffdf5;
+}
+#climate > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+#climate b {
+    font:
+        700 21px 'Songti SC',
+        serif;
+}
+#climate small {
+    color: #54685e;
+    font-size: 12px;
+}
+#climate h3 {
+    margin: 14px 0 10px;
+    border-top: 1px solid #e8e2d3;
+    padding-top: 14px;
+    font-size: 14px;
+}
+#climate button {
+    padding: 7px 10px;
+    font-size: 13px;
+    border-radius: 9px;
+    background: #f4efdf;
+}
+#climate button[aria-pressed] {
+    flex: 1;
+    white-space: nowrap;
+    padding-inline: 6px;
+}
+#climate button[aria-pressed='true'] {
+    background: #16594f;
+    color: white;
+}
+#climate > div:last-child {
+    margin: 14px 0 0;
+}
+@media (max-width: 1165px) {
+    .paperPort #islandTime span {
+        display: none;
+    }
+}
+@media (max-width: 940px) {
+    .paperPort #islandTime {
+        gap: 5px;
+        padding: 6px 8px;
+    }
+    .paperPort #islandTime svg {
+        display: none;
+    }
+}
+@media (max-width: 846px) {
+    .paperPort #islandTime em {
+        font-size: 11px;
+    }
+    .paperPort #head .zoom {
+        gap: 0;
+    }
+}

@@ -19,9 +19,7 @@ function waterDepth(x, z) {
     return Math.max(channel, spring);
 }
 
-function riverBridge(scene) {
-    const z = 0.6;
-    const x = riverEast(z);
+function riverBridge(scene, x = riverEast(.6), z = .6) {
     for (let i = -8; i <= 8; i++) {
         const lift = 0.42 * (1 - (i / 8) ** 2);
         const height = 0.51 + lift;
@@ -79,8 +77,8 @@ function forestSpring(scene) {
     });
 }
 
-function pondGarden(scene) {
-    for (const [x, z, radius] of [[-18.3, 2.12, 0.33], [-18.7, 2.68, 0.27], [-17.65, 4.6, 0.38],
+function pondGarden(scene, pads, reeds) {
+    for (const [x, z, radius] of pads ?? [[-18.3, 2.12, 0.33], [-18.7, 2.68, 0.27], [-17.65, 4.6, 0.38],
         [-18, 5.1, 0.19], [18.8, -9.86, 0.3], [18.3, -10.22, 0.19]]) {
         scene.pole(x, 0.018, z, radius, 0.04, '#62b057');
         if (radius > 0.29) {
@@ -92,7 +90,7 @@ function pondGarden(scene) {
             scene.orb(x, 0.18, z, 0.066, '#ffca46');
         }
     }
-    for (const [x, z] of [[-19.4, 3], [-17.3, 1.2], [-17.1, 5.76], [-18.9, 4.38],
+    for (const [x, z] of reeds ?? [[-19.4, 3], [-17.3, 1.2], [-17.1, 5.76], [-18.9, 4.38],
         [18.9, -8.6], [19.76, -2.2], [19.43, 5.3], [17.27, 7.4]]) {
         for (let i = -2; i <= 2; i++) {
             const y = 0.48 + 0.14 * Math.sin(i * 2 + x);
@@ -152,4 +150,56 @@ function drawNature(scene, island) {
     riverBridge(scene);
     pondGarden(scene);
     woodland(scene, island);
+}
+
+// 沿中心线连续取样，正值在水内，负值为离岸距离。与原存档水格使用相同水位。
+function valleyRiver(z, region) {
+    if(region===1) return 7.25+2.41*Math.sin(z*.324+.35)+1.06*Math.sin(z*.59);
+    if(region===2) return -7.64+2.71*Math.sin(z*.296);
+    return 9.23+1.71*Math.sin(.44*z+.41)+Math.max(0,-z-4)*1.09;
+}
+function valleyDepth(x,z,region,layout) {
+    if(!layout||region>2)return -20;
+    let depth=-20;
+    const ripple=.188*Math.cos(x*1.13+.79*z)+.101*Math.sin(2.19*z-.71*x);
+    const pool=(cx,cz,rx,rz)=>rx-Math.hypot(x-cx,(z-cz)*rx/rz);
+    if(layout.river){
+        const center=valleyRiver(z,region);
+        const spread=region===0?Math.max(0,-z-3)*.162:0;
+        const delta=Math.abs(x-center);
+        const width=1.54+.183*Math.sin(.851*z)+spread+.26*Math.max(0,z-11);
+        depth=Math.min(width-delta,z+(region===0?10.62:15.21));
+        if(region===0)depth=Math.max(depth,pool(16.23,-9.341,3.65,2.24),pool(8.72,-2.43,3.74,2.87));
+        if(region===1) depth=Math.max(depth,pool(6.4,-11.71,2.66,3.94));
+        if(region===2)depth=Math.max(depth,pool(-6,-11,3.47,4));
+    }
+    if(layout.lake){
+        if(region===0)depth=Math.max(depth,pool(-12.39,2.28,4.83,5.43),pool(-10.87,-1.73,3.61,3.57),pool(-15.41,4.13,2.89,2.73));
+        if(region===1)depth=Math.max(depth,pool(6.79,-9.81,5.61,4.12),pool(9.1,-7.14,3.21,3.23));
+        if(region===2)depth=Math.max(depth,pool(8.28,-8.26,5.13,4.22),pool(5.14,-10.91,3.22,3.65));
+    }
+    return depth+ripple;
+}
+
+// 复用荷叶、香蒲和岸礁，按实际岸线取点。遇到玩家地块时为其留出空隙。
+function valleyShores(scene,island,layout){
+    if(scene.region===3 || !layout?.shore || !(layout.river||layout.lake))return;
+    const pads=[], reeds=[], last=[];
+    const region=scene.region;
+    for(let index=0;index<1690;index++){
+        const x=portNoise(index,14)*30-15;
+        const z=portNoise(index,19)*26-13;
+        const d=valleyDepth(x,z,region,layout);
+        if(d<.045||d>1.16||!portFieldFree(island,x,z,1.03))continue;
+        if(layout.pieces.some(p=>Math.hypot(p.x-x,p.z-z)<1.65))continue;
+        if(last.some(([east,south])=>Math.hypot(x-east,z-south)<2.25)) continue;
+        last.push([x,z]);
+        if(d<.346){
+            if(index%2===0)scene.local(x,.09,z,index,.542+portNoise(index,7)*.47,()=>harborModel(scene,'shore'));
+            else if(layout.groves)reeds.push([x,z]);
+        }else if(layout.flowers && index%3===0){
+            pads.push([x,z,.38],[x+.35,z+.29,.213],[x-.39,z+.24,.174]);
+        }
+    }
+    pondGarden(scene,pads,reeds);
 }

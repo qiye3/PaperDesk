@@ -298,7 +298,7 @@
             game.qualified = challenge.destination;
         }
     }
-    // 只有晋级和开岛卷需要判分。两道原题等权，小问先按原始分值合并。
+    // 只有晋级和开岛卷需要判分。各原题等权，小问先按原始分值合并。
     function accessResult(challenge, groups) {
         if (!challenge.promotion && !challenge.destination) {
             return null;
@@ -488,10 +488,13 @@
         const xp = credited.length * xpPerOriginal;
         const coins = game.ledger.reduce((sum, entry) =>
             entry.attemptId === attempt.id && entry.amount > 0 && entry.questionId ? sum + entry.amount : sum, 0);
-        const unlocks = [
-            [3, '路灯'], [farm.islandLevels[1], '风车湾开岛挑战'],
-            [7, '鸡舍'], [farm.islandLevels[2], '潮汐岛开岛挑战'],
-        ].filter(([rank]) => record?.from < rank && rank <= record.level).map(([, name]) => name);
+        const milestones = [[3, '路灯'], [7, '鸡舍']];
+        for (let island = 1; island < farm.names.length; island++) {
+            milestones.push([farm.islandLevels[island], farm.names[island] + '开岛挑战']);
+        }
+        const unlocks = milestones
+            .filter(([rank]) => record?.from < rank && rank <= record.level)
+            .map(([, name]) => name);
         const dailyReward = attempt.dailyDate && game.ledger.find(entry =>
             entry.dailyDate === attempt.dailyDate && entry.attemptId === attempt.id);
         return {xp, level: record?.level, unlocks, coins, dailyReward, receipt: game.receipts?.[attempt.id]};
@@ -500,6 +503,7 @@
         null,
         /微积分|导数|极限|积分|线性代数|矩阵|线代|calculus|algebra/i,
         /概率|随机|统计|probab|stochastic/i,
+        /最优化|优化|数值分析|数值计算|optimi[sz]ation|numerical/i,
     ];
     function eligibleQuestions(state, date) {
         const dailyId = daily.get(state, date)?.questionId;
@@ -529,6 +533,7 @@
         promotion: {count: 4, minutes: 60, hard: 2, mains: 0, total: 75},
         1: {count: 5, minutes: 90, hard: 3, mains: 1, total: 75},
         2: {count: 6, minutes: 120, hard: 4, mains: 2, total: 80},
+        3: {count: 7, minutes: 150, hard: 5, mains: 3, total: 85},
     };
     function qualification(game, state, kind, date) {
         const rule = specs[kind];

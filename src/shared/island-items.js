@@ -61,7 +61,7 @@
         grass: ['草地', '一格普通草地。', '可以收回原来的地形块，腾出空地种植或建造。', 0],
     };
     const objects = {
-        house: ['小屋', '一间红顶木屋。', '可以查看岛上的收成。'],
+        house: ['小屋', '一间随岛屿改变造型的农舍。', '可以查看岛上的收成。'],
         pine: ['松树', '一棵常绿针叶树。', '可以移到田边作界标。'],
         tree: ['阔叶树', '一棵圆冠落叶树。', '可以按叶色分辨季节。'],
         path: ['石板路', '一块浅色的铺路石。', '可以连成小路，分隔田地。', 1, 'wheat', 1],
@@ -174,7 +174,178 @@
         const variant = count % 4;
         return {kind, name, color: palette[(index - 1) % palette.length], variant};
     }
+    // 图鉴只按物品本体分册。经营关系连接不同条目。生成排期仍按原 families 轮换。
+    // 名称与款式均可重复。前缀区分同名的作物和收成，以及共享落格类型的收藏。
+    const volumes = {
+        动植物: {
+            作物: {
+                谷物: 'crop.wheat daily.seed', 根菜: 'crop.carrot daily.root', 经济作物: 'crop.bloom',
+            },
+            动物: {家禽:'daily.hen', 田园动物:'daily.rabbit', 伴侣动物:'port.kitty', 海洋动物:'port.reefStar port.reefFlower port.reefTube port.reefFan port.reefShelf'},
+            树木花草: {
+                果树:'daily.apple port.orchard', 乔木:'base.pine port.cedar base.tree port.oak port.magnolia port.birch port.windPoplar port.tideVine',
+                花灌木:'port.shrub port.flowerbed port.terrace port.windTulips', 水生植物:'daily.lotus',
+            },
+        },
+        建筑与设施: {
+            经营建筑: {粮食加工:'base.mill', 畜牧:'base.coop', 育苗:'base.glass daily.shed', 仓储:'daily.barn'},
+            辅助设施: {灌溉:'daily.fountain'},
+            民居街市: {
+                住宅:'base.house port.cottage port.tideHut', 公共建筑:'port.post port.tideMoon', 田园建筑:'port.windhouse port.windMill port.windBarn', 店铺:'port.bakery port.shop port.inn',
+                摊位:'port.stall port.fish',
+            },
+            港口与船只: {
+                岸上设施:'port.pier port.crane port.rope', 船只:'port.ferry port.dinghy port.sail', 航标:'port.buoy',
+            },
+            海底遗迹: {沉船:'port.reefWreck', 石构建筑:'port.reefGate port.reefPillar'},
+            照明: {陆地照明:'base.lamp port.streetlight daily.lamp', 水域照明:'base.beacon daily.float daily.duck port.headland'},
+        },
+        景观与地形: {
+            铺装围挡: {
+                路面:'base.path daily.path port.cobble port.planks port.stones',
+                墙与篱笆:'base.fence daily.fence port.picket port.hedge port.wall',
+                桥与廊架:'port.bridge port.pergola port.trellis port.windLift port.tideBridge',
+            },
+            庭院陈设: {
+                户外家具:'port.bench port.chair port.sunshade',
+                生活器具:'port.well port.drying port.cart port.boxmail',
+                货物:'port.barrel port.crates port.windHay',
+                装饰:'port.bunting port.basket port.pot port.waypost',
+            },
+            山石: {山体:'port.peak port.windAlpine', 岩石:'port.rockery port.reef port.tideBasalt', 潮间带:'port.tideShell port.tidePool'},
+            地形块: {水面:'terrain.water', 植被:'terrain.grove terrain.flowers', 地面:'terrain.sand terrain.gravel terrain.grass'},
+        },
+        物产: {
+            农产物: {粮食:'stock.wheat', 蔬菜:'stock.carrot', 种籽:'stock.bloom'},
+            畜产物: {蛋类:'stock.egg'},
+            加工品: {磨粉:'stock.flour'},
+        },
+    };
+
+    const portDescriptions = {
+        reefWreck:['金首沉船','一艘船首镶金、桅杆上挂着破帆的木船残骸。','可以放在外围海床，布置沉船遗址。'],
+        reefGate:['螺纹石门','一座拱顶刻有螺旋纹的石门。','可以放在外围海床，和石柱组成遗迹。'],
+        reefPillar:['古海石柱','一根带竖槽和方形柱头的石柱。','可以在海床上成排布置。'],
+        reefFan:['鹿角珊瑚','一丛有多层分枝的珊瑚。','可以在海床上成簇摆放。'],
+        reefTube:['紫管海绵','一簇紫色管状海绵。','可用来装饰海床。'],
+        reefShelf:['层板珊瑚','一丛边缘浅黄、层层展开的橙色珊瑚。','可以摆在海床上组成珊瑚丛。'],
+        reefFlower:['珊瑚海葵','一只长着粉色触手的海葵。','入夜后触手末端会发光。'],
+        reefStar:['橙海星','一只伏在碎石旁的橙色海星。','可以在海床上排成小径。'],
+        headland:['岬角航标塔','一座带金属灯室的红白砖塔。','入夜后塔顶会发光。'],
+        windhouse:['花田风车屋','一座有石砌底座和四片帆翼的风车屋。','帆翼会随时间缓慢转动。'],
+        terrace:['花圃台地','三层石坎上种着成带的小花。','可以旋转和更换花色。'],
+        windAlpine:['冰川雪山','一座带有常年积雪和冰川的山峰。','可放在风车湾外围作为山景。'],
+        windMill:['圩堤风车','一座有木廊和四扇帆叶的青瓦白塔。','安放后四扇帆叶会绕轮轴转动。'],
+        windBarn:['木板谷仓','一座带双扇门和尖顶的红木谷仓。','入夜后窗户会亮起。'],
+        windHay:['卷草垛','三卷堆成两层的捆扎干草。','可以在陆地上成组摆放。'],
+        windTulips:['郁金香畦','木框花畦中种着两排郁金香。','可以沿田边拼接成花带。'],
+        windPoplar:['银叶杨','一棵树冠细长、枝叶分层的杨树。','可以沿路排成树列。'],
+        windLift:['双臂吊桥','两副蓝白木架用拉索吊着一段木桥。','可以横跨东河或西岸池塘。'],
+        tideMoon:['弦月观潮台','玄武岩台上立着金色弯月和一颗悬珠。','可以放在海岸外围，入夜后弯月会发光。'],
+        tideHut:['螺顶潮屋','一间架在木桩上的螺旋顶圆屋。','可以放在近海，夜间窗户会亮起。'],
+        tideShell:['珍珠扇贝','粉紫色扇形贝壳里有一颗白珍珠。','可以放在陆地上，珍珠会发光。'],
+        tideVine:['垂花藤树','一棵垂着串串紫花的矮树。','可以种在陆地上装饰庭院。'],
+        tideBasalt:['六棱岩礁','一组高低错落的六角石柱。','可以在近海组成礁群。'],
+        tidePool:['星砂潮池','一座石沿附着海星和珊瑚的青色浅池。','可以放在陆地上装饰海岸。'],
+        tideBridge:['珊瑚木桥','一座立着珊瑚状栏柱的木拱桥。','可以横跨东河或西岸池塘。'],
+        post:['钟楼邮局','一幢带圆顶钟楼和信封招牌的邮局。','钟面按北京时间走时。'],
+        bakery:['面包铺','一间带雨棚和拱窗的面包铺。','可与民居拼成街道。'],
+        shop:['港边商店','一间带条纹雨棚的店铺。','可用来布置临街店面。'],
+        inn:['海风旅舍','一幢两层的尖顶旅舍。','入夜后窗户会亮起。'],
+        cottage:['红瓦民居','一间门前有盆花的红顶住宅。','可以成排摆放，组成街区。'],
+        stall:['水果摊','一座摆着三筐水果的摊位。','可以和鲜鱼摊拼成集市。'],
+        fish:['鲜鱼摊','一座陈列鲜鱼的条纹棚摊位。','可沿岸布置成鱼市。'],
+        bunting:['庆典彩旗','一串彩旗和小灯泡。','入夜后灯泡会亮起。'],
+        pier:['木栈桥','一座有缆绳和灯柱的木码头。','可以沿岸安放，桥头灯能在水面投下倒影。'],
+        ferry:['邮船','一艘挂有信封旗的红顶邮船。','可以放在近海，随水面起伏。'],
+        dinghy:['小艇','一艘带木桨的敞篷小船。','可以在码头旁随波起伏。'],
+        sail:['白帆船','一艘有两面三角帆的木船。','可以在近海随波起伏。'],
+        buoy:['航标浮筒','一只红白相间的浮标。','夜间亮灯并在海面留下倒影。'],
+        reef:['礁石','一组半露出水面的岩石。','可以在近海组成礁石带。'],
+        bridge:['木拱桥','一座有护栏的弧形木桥。','可跨在河道或湖面上。'],
+        crane:['吊货架','一座带滑轮和货箱的木架。','可以放在码头陆侧。'],
+        crates:['货箱','一摞带斜木条的货箱。','可用来布置货场。'],
+        barrel:['木桶','一只带箍的直立木桶。','可用来布置院子或码头。'],
+        rope:['缆桩','一根缠有绳索的木桩。','可以沿岸排列。'],
+        boxmail:['信箱','一只带小旗的红色信箱。','可以放在住宅门口。'],
+        bench:['长椅','一张木条长椅。','可以沿路布置。'],
+        drying:['晾衣架','一副挂着彩色织物的双杆架。','可以放在屋后的空地上。'],
+        well:['水井','一口带有顶棚和水桶的石井。','可放在院中作装饰。'],
+        cart:['手推车','一辆装着货物的木推车。','可以放在店铺或码头旁。'],
+        trellis:['蔷薇拱门','一座带蔷薇的拱门。','可以跨在庭院入口。'],
+        pot:['陶盆花','一盆开花植物。','可以摆在窗前或院墙边。'],
+        stones:['踏石','三块扁平的浅色石片。','可以连接成小径。'],
+        kitty:['阿橘','一只橘白色的猫。','可以安放在陆地上观赏。'],
+        basket:['花篮','一篮彩色花朵。','可以布置在小屋旁。'],
+        cobble:['灰石铺面','一块由长短石砖组成的路面。','可连成小路或广场。'],
+        planks:['木板铺面','一块带钉的木板地面。','可以拼成木平台。'],
+        wall:['石矮墙','一段有压顶的砖石矮墙。','可以连接成院墙。'],
+        picket:['白篱笆','一段白色尖顶木篱笆。','可以连续围合庭院。'],
+        hedge:['花篱','一段开着小花的树篱。','可以连成绿篱。'],
+        waypost:['指路牌','一根带两块箭头的路牌。','可以旋转到路口朝向。'],
+        streetlight:['双臂港灯','一根挂着两盏灯的港区灯柱。','可以照亮街边的地面。'],
+        pergola:['紫藤廊架','一架垂有紫藤花的木廊。','可以连续布置成花廊。'],
+        sunshade:['遮阳伞','一把红白相间的遮阳伞。','可以和沙滩椅搭配摆放。'],
+        chair:['沙滩椅','一把有条纹帆布的躺椅。','可以在海岸上摆放。'],
+        cedar:['雪松','一棵深绿色的针叶树。','可以在山坡组成林带。'],
+        magnolia:['玉兰','一棵枝头开着粉白花朵的玉兰树。','可在陆地种植，落雪时树冠会积雪。'],
+        oak:['橡树','一棵圆冠橡树。','树叶会随季节变色。'],
+        orchard:['橘树','一棵挂有橙色果实的树。','可成排布置成观赏果园。'],
+        birch:['白桦','一棵浅色树干的乔木。','可以沿路排列。'],
+        shrub:['灌木','一丛带花的矮灌木。','可以布置在庭院角落。'],
+        flowerbed:['雏菊丛','一丛彩色的小花。','可以安放在草地上。'],
+        rockery:['苔石','一组覆有青苔的石块。','可在陆地布置成石景。'],
+        peak:['青草台地','一组覆着草皮的层叠高地。','可以在岛屿外围布置成山坡。'],
+    };
+    const harvestInfo = {
+        wheat:['小麦','一份收获的小麦。','可以磨面、喂鸡或者修建道路和设施。'],
+        carrot:['胡萝卜','一份收获的胡萝卜。','两份可以用来修建一段木栅栏。'],
+        ...stockInfo,
+    };
+    const sources = {crop:crops,base:objects,daily:collection,port:portDescriptions,terrain,stock:harvestInfo};
+    const entries = {};
+    for (const [volume,chapters] of Object.entries(volumes)) {
+        for (const [chapter,groups] of Object.entries(chapters)) {
+            for (const [group,ids] of Object.entries(groups)) {
+                for (const id of ids.split(' ')) {
+                    const [origin,kind] = id.split('.');
+                    const [name,what,use] = sources[origin][kind];
+                    entries[id] = {id,volume,chapter,group,origin,kind,name,what,use,links:[]};
+                }
+            }
+        }
+    }
+    function relate(from,to,action,reverse) {
+        entries[from].links.push({id:to,label:action});
+        entries[to].links.push({id:from,label:reverse});
+    }
+    for (const id of Object.keys(crops)) relate('crop.'+id,'stock.'+id,'收获','来源');
+    for (const id of ['seed','root']) relate('daily.'+id,'stock.'+placement[id],'收获','来源');
+    for (const [kind,recipe] of Object.entries(objects)) {
+        if (recipe[4]) relate('stock.'+recipe[4],'base.'+kind,'建造','建材 ×'+recipe[5]);
+    }
+    const production = {
+        mill:{input:'wheat',count:2,output:'flour'},
+        coop:{input:'wheat',count:1,output:'egg'},
+        hen:{input:'wheat',count:1,output:'egg'},
+    };
+    for (const [kind,recipe] of Object.entries(production)) {
+        const id = kind==='hen' ? 'daily.hen' : 'base.'+kind;
+        relate('stock.'+recipe.input,id,'供给','消耗 ×'+recipe.count);
+        relate(id,'stock.'+recipe.output,'产出','来源');
+    }
+    for (const crop of ['crop.wheat','daily.seed','crop.carrot','daily.root','crop.bloom']) {
+        for (const facility of ['base.glass','daily.shed','daily.fountain']) {
+            relate(facility,crop,'加快生长','加快生长');
+        }
+        if (crop!=='crop.bloom') {
+            relate(crop==='crop.wheat'||crop==='daily.seed' ? 'daily.apple':'daily.rabbit',crop,'增产','增产');
+        }
+    }
+    const directory = {volumes,entries,production};
+
     const api = {
+        directory,
         families, isSeed, onSea, nextKind, localOffer,
         terrain,
         minutes,

@@ -31,63 +31,60 @@ function pondDepth(ground, x, z) {
     return depth;
 }
 
-// 海岸网格在三座岛之间复用。只在水格发生变化时更新内陆高度和水纹贴图。
-function shapePonds(terrain, ground) {
-    const water = Object.keys(ground).filter((key) => ground[key] === 'water');
-    const signature = water.join(',');
-    if (terrain.ponds === signature) {
-        return;
+// 自然河湖只改变空地表面。原有水格并入水系，其余经营格、地形和收藏优先。
+function shapePonds(terrain, island, region, layout) {
+    const {ground,cells}=island;
+    const signature=JSON.stringify([ground,Object.keys(cells),layout?.river,layout?.lake]);
+    if (terrain.ponds===signature)return;
+    terrain.ponds=signature;
+    const {floor,dist}=terrain;
+    const {position,color}=floor.attributes;
+    terrain.originalMask??=dist.image.data.slice();
+    dist.image.data.set(terrain.originalMask);
+    for(const [i,y,r,g,b] of terrain.banks||[]){
+        position.setY(i,y);
+        color.setXYZ(i,r,g,b);
     }
-    terrain.ponds = signature;
-    const {floor, dist} = terrain;
-    const {position, color} = floor.attributes;
-    for (const [index, y, red, green, blue] of terrain.banks || []) {
-        position.setY(index, y);
-        color.setXYZ(index, red, green, blue);
-    }
-    const banks = [];
-    const sand = new THREE.Color('#e5c779');
-    for (let index = 0; index < position.count; index++) {
-        const x = position.getX(index);
-        const z = position.getZ(index);
-        if (Math.max(Math.abs(x), Math.abs(z)) >= IslandFarm.side / 2) {
-            continue;
+    const banks=[];
+    const sand=new THREE.Color(region===1?'#c7cfb4':'#f1cf94');
+    function wet(x,z){
+        let depth=valleyDepth(x,z,region,layout);
+        if(Math.abs(x)<16&&Math.abs(z)<16){
+            const manual=pondDepth(ground,x,z);
+            if(manual>0)depth=Math.max(depth,manual*2.74-.138);
         }
-        const depth = pondDepth(ground, x, z);
-        if (depth <= 0) {
-            continue;
+        if(depth<-.56)return depth;
+        for(let j=Math.max(0,Math.floor(z+14.6));j<=Math.min(31,z+17.4);j++){
+            for(let i=Math.max(0,Math.floor(x+14.6));i<=Math.min(31,x+17.4);i++){
+                const key=j*32+i;
+                if(!cells[key]&&(!ground[key]||ground[key]==='water'))continue;
+                const dx=Math.max(0,Math.abs(x-i+15.5)-.48), dz=Math.max(0,Math.abs(z-j+15.5)-.48);
+                depth=Math.min(depth,Math.hypot(dx,dz)-.546);
+            }
         }
-        banks.push([index, position.getY(index), color.getX(index), color.getY(index), color.getZ(index)]);
-        position.setY(index, 0.445 - Math.min(0.45, depth * 1.66));
-        color.setXYZ(index, sand.r, sand.g, sand.b);
+        return depth;
     }
-    terrain.banks = banks;
-    position.needsUpdate = true;
-    color.needsUpdate = true;
+    for(let i=0;i<position.count;i++){
+        const d=wet(position.getX(i),position.getZ(i));
+        if(d<=-.54)continue;
+        const y=position.getY(i);
+        banks.push([i,y,color.getX(i),color.getY(i),color.getZ(i)]);
+        position.setY(i,Math.min(y,.445-.232*THREE.MathUtils.smoothstep(d,-.54,-.19)-.64*THREE.MathUtils.smoothstep(d,-.12,.29)));
+        if(d>-.39) color.setXYZ(i,sand.r,sand.g,sand.b);
+    }
+    terrain.banks=banks;
+    position.needsUpdate=color.needsUpdate=true;
     floor.computeVertexNormals();
-    const {data, width} = dist.image;
-    const density = 4;
-    const edge = IslandFarm.side * density / 2;
-    for (let row = -edge; row < edge; row++) {
-        for (let col = -edge; col < edge; col++) {
-            const depth = pondDepth(ground, (col + 0.5) / density, (row + 0.5) / density);
-            const offset = (row + width / 2) * width + col + width / 2;
-            data[offset] = Math.round(Math.max(0, Math.min(0.42, depth * 0.55)) * 255);
-        }
+    const {data,width}=dist.image;
+    for(let i=0;i<data.length;i++){
+        const d=wet((i%width+.5-width/2)/4,(Math.floor(i/width)+.5-width/2)/4);
+        if(d>0)data[i]=Math.max(data[i],Math.min(255,Math.round(111*d)));
     }
-    dist.needsUpdate = true;
+    dist.needsUpdate=true;
 }
 
 function drawGround(scene, ground) {
-    // 内陆水位略低于草地，让浅俯角也看得见一格宽的水道。
-    const level = 0.266;
-    if (Object.values(ground).includes('water')) {
-        const floor = new THREE.PlaneGeometry(IslandFarm.side, IslandFarm.side);
-        floor.rotateX(-Math.PI / 2);
-        const pond = new THREE.Mesh(floor, scene.water);
-        pond.position.y = level;
-        scene.world.add(pond);
-    }
+    const level = 0;
     for (const [key, type] of Object.entries(ground)) {
         const [x, z] = farmPoint(Number(key));
         switch (type) {

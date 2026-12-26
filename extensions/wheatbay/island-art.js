@@ -364,7 +364,8 @@ const preview = (() => {
         });
     }
     function displayModel(world, item, mode) {
-        const model = collectible(item, mode);
+        const model = (item.portBuilding && mode === 'preview' && scene?.buildingPreview?.(item.kind)) ||
+            collectible(item, mode);
         const pivot = new T.Group();
         pivot.add(model);
         model.position.y = -model.userData.span.y / 2;
@@ -486,7 +487,7 @@ const preview = (() => {
         }
         resume = () => {
             night = islandTimeAt(Date.now()).phase === 'night';
-            const paused = !visible || document.hidden || !farmForeground || reducedMotion.matches || !elementInFront();
+            const paused = !motion || !visible || document.hidden || !farmForeground || reducedMotion.matches || !elementInFront();
             if (paused) {
                 cancelAnimationFrame(frame);
                 frame = null;
@@ -506,9 +507,9 @@ const preview = (() => {
         visibility.observe(slot);
         document.addEventListener('visibilitychange', resume, options);
         if (!reducedMotion.matches) {
-            motion.trigger(0, true);
+            motion?.trigger(0, true);
         }
-        motion.update(0, night, true);
+        motion?.update(0, night, true);
         resume();
         let start;
         canvas.onpointerdown = (event) => {
@@ -526,7 +527,7 @@ const preview = (() => {
         canvas.onpointerup = (event) => {
             if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 4) {
                 if (!reducedMotion.matches) {
-                    motion.trigger(seconds);
+                    motion?.trigger(seconds);
                 }
                 toggle();
             }

@@ -1,0 +1,233 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const farm = require('../src/shared/island-farm.js');
+const items = require('../src/shared/island-items.js');
+const port = require('../src/shared/port-layout.js');
+
+function loadLayout() {
+    const world = vm.createContext({
+        IslandItems: items,
+        IslandFarm: farm,
+        PortLayout: port,
+        matchMedia: () => ({}),
+        document: {getElementById: () => ({})},
+    });
+    for (const name of [
+        'island-scene',
+        'island-nature',
+        'port',
+        'port-layout',
+        'island-themes',
+        'wind-models',
+        'wind-bay',
+        'tide-models',
+        'tide-bay',
+        'reef-models',
+        'reef',
+        'island-book',
+        'island-climate',
+    ]) {
+        const file = require.resolve('../extensions/wheatbay/' + name + '.js');
+        vm.runInContext(fs.readFileSync(file, 'utf8'), world);
+    }
+    return world;
+}
+
+test('纸帆港的起始布景跟随旧屋，保持九格作物与收藏计时，挪走后布景恢复', () => {
+    const view = loadLayout();
+    const island = farm.newIsland();
+    delete island.cells[496];
+    island.cells[526] = {type: 'house'};
+    for (const row of [18, 19, 20]) {
+        for (const column of [17, 18, 19]) {
+            island.cells[row * 32 + column] = {type: 'seed', crop: true, reward: '2026-11-01', at: 1000, due: 5000};
+        }
+    }
+    const original = structuredClone(island);
+    const plan = view.defaultPort(island);
+    assert.ok(port.valid(plan));
+    assert.deepEqual([...view.portHome(island)], [-1.5, 0.5]);
+    const bench = {kind: 'bench', x: 1.5, z: 2.5, turn: 0, size: 1};
+    assert.ok(view.portConflict(island, bench));
+    assert.deepEqual(island, original);
+    delete island.cells[593];
+    assert.equal(view.portConflict(island, bench), '');
+    island.ground[593] = 'water';
+    assert.ok(view.portConflict(island, bench));
+    const [x, z] = view.lampPoint(0);
+    const ferry = {...bench, kind: 'ferry', x, z};
+    assert.equal(view.portConflict(island, ferry), '');
+    island.lights = ['2026-11-02'];
+    assert.ok(view.portConflict(island, ferry));
+});
+
+test('自定义空岛不会回填默认港街。无效种类、朝向、坐标和过量布景不写入', () => {
+    const view = loadLayout();
+    const defaults = view.defaultPort(farm.newIsland());
+    const base = {...defaults, pieces: []};
+    assert.ok(port.valid(base));
+    const piece = {kind: 'post', x: 2, z: 3, size: 0.8, turn: 23, paint: 2};
+    assert.ok(port.valid({...base, pieces: [piece]}));
+    for (const delta of [{kind: 'constructor'}, {turn: 25}, {paint: -1}, {x: NaN}, {z: Infinity}, {size: 2}]) {
+        assert.equal(port.valid({...base, pieces: [{...piece, ...delta}]}), false);
+    }
+    assert.equal(port.valid({...base, pieces: Array(port.limit + 1).fill(piece)}), false);
+});
+
+test('宿主保存布景不改农场键，校验失败和存储失败时保留上一版', () => {
+    const saveKey = 'paperdesk.wheatbay.islands.v2';
+    const layoutKey = 'paperdesk.wheatbay.port.v1';
+    const original = JSON.stringify(farm.create(Date.now()));
+    const values = new Map([
+        [saveKey, original],
+        ['paperdesk.wheatbay.enabledSince', '1'],
+    ]);
+    const replies = [];
+    const frame = {contentWindow: {postMessage: data => replies.push(data)}};
+    let receive;
+    let fail = false;
+    const host = vm.createContext({
+        PortLayout: port,
+        document: {hasFocus: () => true, getElementById: () => frame},
+        localStorage: {
+            getItem: key => values.get(key),
+            setItem(key, value) {
+                if (fail) throw Error('空间不足');
+                values.set(key, value);
+            },
+        },
+        addEventListener: (event, fn) => {
+            if (event === 'message') receive = fn;
+        },
+        setInterval() {},
+    });
+    host.window = host;
+    vm.runInContext(fs.readFileSync(require.resolve('../src/renderer/wheatbay-host.js'), 'utf8'), host);
+    host.PaperdeskWheatbay.connect({getState: () => ({}), busy: () => false, toast: assert.fail});
+    const request = (layout, island) =>
+        receive({source: frame.contentWindow, data: {wheatbay: 'request', action: 'savePort', layout, island}});
+    const plan = loadLayout().defaultPort(farm.newIsland());
+    request(plan);
+    assert.equal(replies.at(-1).wheatbay, 'portSaved');
+    assert.equal(replies.at(-1).error, undefined);
+    request({...plan, format: 13});
+    assert.ok(replies.at(-1).error);
+    fail = true;
+    request({...plan, pieces: []});
+    assert.match(replies.at(-1).error, /空间不足/);
+    assert.equal(values.get(layoutKey), JSON.stringify(plan));
+    assert.equal(values.get(saveKey), original);
+    fail = false;
+    const next = JSON.parse(original);
+    for (let index = 1; index < farm.names.length; index++) {
+        const island = farm.newIsland();
+        const draft = loadLayout().islandLayout(index, island);
+        request(draft, index);
+        assert.ok(replies.at(-1).error);
+        next.islands.push(island);
+        next.current = index;
+        values.set(saveKey, JSON.stringify(next));
+        request(draft, index);
+        assert.equal(replies.at(-1).error, undefined);
+        assert.equal(values.get(layoutKey + '.' + index), JSON.stringify(draft));
+        assert.equal(values.get(layoutKey), JSON.stringify(plan));
+        assert.equal(values.get(saveKey), JSON.stringify(next));
+    }
+});
+
+test('四岛完整覆盖经营格。默认方案可以保存，海上收藏和跨岛库存独立计数', () => {
+    const view = loadLayout();
+    const state = farm.create(Date.now());
+    state.islands.push(farm.newIsland(), farm.newIsland(), farm.newIsland());
+    for (const [region, island] of state.islands.entries()) {
+        const layout = view.islandLayout(region, island);
+        assert.ok(port.valid(layout), farm.names[region]);
+        const coast = view.islandTheme(region).coast;
+        for (const position of farm.positions) {
+            const [x, z] = view.farmPoint(position);
+            assert.ok(coast(x, z, false) < 0.51 && view.waterDepth(x, z) < -0.4);
+        }
+        for (let slot = 0; slot < 8; slot++) assert.ok(coast(...view.lampPoint(slot), false) > 0.51);
+    }
+    const day = '2026-12-12';
+    state.collection.push({kind: 'hen', date: day, stock: 1}, {kind: 'duck', date: '2026-12-14', stock: 0});
+    state.islands[1].cells[522] = {type: 'coop', reward: day};
+    state.islands[2].cells[523] = {type: 'coop'};
+    state.islands[3].lights = ['2026-12-14'];
+    state.storage.push({id: 'saved', object: {type: 'coop', reward: day}});
+    state.stock.wheat = 8;
+    state.islands[0].cells[522] = {type: 'wheat', crop: true};
+    const before = structuredClone(state);
+    const directory = view.islandContents(state, (island, region) => view.islandLayout(region, island));
+    const hen = directory.get('edition.' + day);
+    assert.equal(hen.chapter, '动物');
+    assert.equal(hen.stock, 1);
+    assert.equal(hen.places.length, 1);
+    assert.equal(hen.stored[0].id, 'saved');
+    assert.equal(directory.get('base.coop').chapter, '经营建筑');
+    assert.equal(directory.get('base.coop').places[0].island, 2);
+    assert.equal(directory.get('edition.2026-12-14').places[0].island, 3);
+    assert.equal(directory.get('crop.wheat').places.length, 1);
+    assert.equal(directory.get('stock.wheat').stock, 8);
+    assert.deepEqual(state, before);
+});
+
+test('所有物品唯一归档，生产材料与效果指向有效的关联条目', () => {
+    const {volumes, entries} = items.directory;
+    const ids = Object.values(volumes).flatMap(volume =>
+        Object.values(volume).flatMap(chapter => Object.values(chapter).flatMap(group => group.split(' '))),
+    );
+    assert.equal(ids.length, new Set(ids).size);
+    for (const [type, source] of Object.entries({
+        crop: items.crops,
+        base: items.objects,
+        daily: items.collection,
+        port: port.catalog,
+        terrain: items.terrain,
+        stock: items.stock,
+    })) {
+        for (const kind of Object.keys(source)) {
+            const id = type + '.' + kind;
+            assert.ok(entries[id], id);
+            assert.ok(entries[id].what && entries[id].use, id);
+            for (const link of entries[id].links) {
+                assert.ok(entries[link.id].links.some(reverse => reverse.id === id));
+            }
+        }
+    }
+    assert.ok(entries['stock.egg'].links.some(link => link.id === 'daily.hen'));
+    assert.ok(entries['stock.egg'].links.some(link => link.id === 'base.coop'));
+});
+
+test('季节按北京时间月份切换，三小时内天气一致，试景只作用于当前画面', () => {
+    const view = loadLayout();
+    for (let month = 0; month < 12; month++) {
+        const time = {month, hour: 12, day: '2026-' + String(month + 1).padStart(2, '0') + '-01'};
+        const actual = view.islandClimate(time, 0);
+        assert.equal(actual.season, [3, 3, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3][month]);
+        assert.deepEqual(view.islandClimate({...time, hour: 14.99}, 0), actual);
+        const preview = {season: 3, weather: 'snow'};
+        assert.equal(view.islandClimate(time, 0, preview).weather, 'snow');
+        assert.deepEqual(view.islandClimate(time, 0), actual);
+    }
+});
+
+test('自然河湖可独立收起，桥随河道显示，旧布局不自动开河', () => {
+    const view = loadLayout();
+    const island = farm.newIsland();
+    const layout = view.defaultPort(island);
+    const bridge = layout.pieces.find(piece => piece.kind === 'bridge');
+    assert.equal(view.portConflict(island, bridge, 0, layout), '');
+    const dryRiver = {...layout, river: false};
+    assert.ok(view.portConflict(island, bridge, 0, dryRiver));
+    assert.ok(view.valleyDepth(-12, 2, 0, dryRiver) > 0);
+    assert.ok(view.valleyDepth(-12, 2, 0, {...layout, lake: false}) < 0);
+    assert.ok(view.valleyDepth(9, 5, 0, {}) < 0);
+    assert.equal(port.valid({...layout, river: 'false'}), false);
+    for (const region of [0, 1, 2]) {
+        for (let z = -9; z < 19; z += 0.25)
+            assert.ok(view.valleyDepth(view.valleyRiver(z, region), z, region, layout) > 0);
+    }
+});

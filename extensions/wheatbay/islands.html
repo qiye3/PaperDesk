@@ -5,11 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="islands.css">
+<link rel="stylesheet" href="port.css">
 <body>
 <div id="land"></div>
 <div id="residentSpeech" hidden></div>
 <div id="markers"><div id="pins"></div></div>
 <header id="head"></header>
+<div id="climate" popover aria-label="四季和天气"></div>
+<section id="portStudio" hidden aria-label="建造"></section>
+<button id="leavePhoto" data-op="photo" hidden>退出观景　Esc</button>
 <div id="sceneName"></div>
 <section id="tray" aria-label="经营工具" hidden></section>
 <nav id="tools" aria-label="岛屿经营"></nav><dialog id="showcase"></dialog><aside id="panel"></aside>
@@ -32,6 +36,7 @@
             <path d="M3 7L12 2L21 7V18L12 22L3 18ZM3 7L12 12L21 7M12 12V22M8 5L16 10"/>
         </svg><span id="albumLabel">每日图鉴</span></h2>
         <div id="albumTabs" role="group" aria-label="仓库分类">
+            <button data-view="book">群岛图鉴</button>
             <button data-view="mine">我的物品</button>
             <button data-view="materials">生产材料</button>
             <button data-view="history">每日图鉴</button>
@@ -41,6 +46,7 @@
         <button id="albumClose" aria-label="关闭窗口">×</button>
     </div>
     <div class="albumBody">
+        <section id="islandBook" hidden></section>
         <section id="albumMaterials" hidden></section>
         <section id="albumDetail"></section>
         <section id="albumExam" hidden></section>
@@ -85,22 +91,43 @@
 <dialog id="atlas" aria-label="群岛海图" hidden></dialog>
 <div id="notice" hidden role="status"></div>
 <script src="three.min.js"></script>
+<script src="harbor-assets.js"></script>
 <script src="../../src/shared/beijing-time.js"></script>
 <script src="../../src/shared/island-items.js"></script>
 <script src="../../src/shared/island-motion.js"></script>
 <script src="../../src/shared/island-farm.js"></script>
 <script src="island-clock.js"></script>
+<script src="island-climate.js"></script>
 <script src="glow.js"></script>
+<script src="island-miniature.js"></script>
 <script src="scene.js"></script>
 <script src="island-camera.js"></script>
 <script src="island-nature.js"></script>
 <script src="island-terrain.js"></script>
 <script src="island-resident.js"></script>
+<script src="../../src/shared/port-layout.js"></script>
+<script src="port-layout.js"></script>
+<script src="port.js"></script>
+<script src="port-houses.js"></script>
+<script src="port-garden.js"></script>
+<script src="port-districts.js"></script>
+<script src="wind-models.js"></script>
+<script src="wind-bay.js"></script>
+<script src="reef-models.js"></script>
+<script src="reef.js"></script>
+<script src="tide-models.js"></script>
+<script src="tide-bay.js"></script>
+<script src="island-themes.js"></script>
+<script src="port-waterfront.js"></script>
+<script src="port-kit.js"></script>
+<script src="port-life.js"></script>
+<script src="port-ui.js"></script>
 <script src="island-scene.js"></script>
 <script src="island-chart.js"></script>
 <script src="island-effects.js"></script>
 <script src="island-art.js"></script>
 <script src="island-editor.js"></script>
+<script src="island-book.js"></script>
 <script src="island-album.js"></script>
 <script src="island-ui.js"></script>
 </body>

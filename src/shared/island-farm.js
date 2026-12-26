@@ -83,8 +83,9 @@
         [0, 120, 300, 600],
         [240, 180, 450, 900],
         [480, 240, 600, 1200],
+        [720, 300, 750, 1500],
     ];
-    const names = ['纸帆港', '风车湾', '潮汐岛'];
+    const names = ['纸帆港', '风车湾', '潮汐岛', '珊瑚深湾'];
     // 升到二级需要 30 点，以后每一级比前一级多花 24 点。经验只累计，不扣除。
     function requiredXp(level, size) {
         return 10 * Math.ceil(Math.min(99, level - 1) * size / 99);
@@ -95,7 +96,7 @@
         return next % 10 === 0 && game.xp >= requiredXp(next, game.roundSize) ? next : null;
     }
     const promotionScore = {total: 75, each: 30}; // 旧版两题卷按开考时规则评分
-    const islandLevels = [1, 15, 25];
+    const islandLevels = [1, 15, 25, 35];
     // 各岛独立计价。建筑按用途收费，收起后再放按原有物件收费。
     const seedPrices = {carrot: 1, wheat: 2, bloom: 3, seed: 4};
     const costs = {path: 0, fence: 0, lamp: 12, mill: 48, coop: 36, glass: 72, beacon: 96};
@@ -438,21 +439,21 @@
             delete cells[index];
         } else if (cell.type === 'mill' || cell.type === 'coop') {
             const mill = cell.type === 'mill';
+            const type = cell.reward && !mill ? 'hen' : cell.type;
+            const recipe = items.directory.production[type];
             if (cell.due) {
                 if (now < cell.due) {
                     return mill ? '还在磨面' : '尚未产蛋';
                 }
-                game.stock[mill ? 'flour' : 'egg']++;
+                game.stock[recipe.output]++;
                 delete cell.due;
                 delete cell.at;
                 return;
             }
-            const count = mill ? 2 : 1;
-            if (game.stock.wheat < count) {
+            if (game.stock[recipe.input] < recipe.count) {
                 return '小麦不足';
             }
-            const type = cell.reward && !mill ? 'hen' : cell.type;
-            game.stock.wheat -= count;
+            game.stock[recipe.input] -= recipe.count;
             cell.at = now;
             cell.due = now + items.minutes[type] * 60000;
         } else {

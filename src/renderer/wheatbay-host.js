@@ -3,6 +3,20 @@
     const enabledKey = 'paperdesk.wheatbay.enabledSince';
     // v1 保留原始存档，不把售货收入导入订正金币。
     const foldedKey = 'paperdesk.wheatbay.foldedDay';
+    const portKey = 'paperdesk.wheatbay.port.v1';
+    const layoutKey = island => island === 0 ? portKey : portKey + '.' + island;
+    function readPort(island) {
+        const saved = localStorage.getItem(layoutKey(island));
+        if (!saved) {
+            return null;
+        }
+        try {
+            const layout = JSON.parse(saved);
+            return root.PortLayout?.valid(layout) ? layout : null;
+        } catch {
+            return null;
+        }
+    }
     const saveKey = 'paperdesk.wheatbay.islands.v2';
 
     function enabled() {
@@ -249,6 +263,7 @@
             frame.contentWindow.postMessage(
                 {
                     ...presentation(game, getState()),
+                    portLayouts: game.islands.map((_, index) => readPort(index)),
                     message,
                     ...details,
                     generating,
@@ -396,6 +411,24 @@
             }
         }
         function dispatch(data, state) {
+            if (data.action === 'savePort') {
+                const frame = document.getElementById('wheatbay');
+                const reply = {wheatbay:'portSaved'};
+                const savedGame = JSON.parse(localStorage.getItem(saveKey));
+                const island = data.island ?? 0;
+                if (!Number.isInteger(island) || !savedGame?.islands[island] || savedGame.current !== island ||
+                    !root.PortLayout.valid(data.layout)) {
+                    reply.error = '景观未保存，请重新进入当前岛屿';
+                } else {
+                    try {
+                        localStorage.setItem(layoutKey(island), JSON.stringify(data.layout));
+                    } catch (error) {
+                        reply.error = '布景未保存，' + error.message;
+                    }
+                }
+                frame.contentWindow.postMessage(reply, '*');
+                return;
+            }
             if (data.action === 'rememberWork') {
                 if (!Number.isInteger(data.island) || data.island < 0 || data.island >= IslandFarm.names.length) return;
                 const key = workKey(data.island);

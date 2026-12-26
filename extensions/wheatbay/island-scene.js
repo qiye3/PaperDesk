@@ -143,10 +143,14 @@ function driftingPetals(scene) {
 }
 
 // 每盏灯单独占用一个近岸位置，保留模型各自的涟漪、灯光和点击动作。
-function drawFloat(item, scene, index, firstLamp) {
+function lampPoint(index) {
     const column = index % 8;
     const x = (1.55 + Math.floor(column / 2) * 3.1) * (column % 2 ? -1 : 1);
     const z = nearWater(x, 1) + Math.floor(index / 8) * 2.9;
+    return [x,z];
+}
+function drawFloat(item, scene, index, firstLamp) {
+    const [x,z] = lampPoint(index);
     placeCollectible(scene, item, x, 0.05, z, 1.58, 2, -1 - index);
     if (item.kind === 'lotus') {
         return;
@@ -219,20 +223,9 @@ function drawBuilding(scene, cell, x, z) {
 }
 function landscape(state, scene) {
     const island = IslandFarm.current(state);
-    // 海面随岛屿变化，入夜保留暖色灯光。
-    if (state.current === 1) {
-        scene.water.uniforms.light.value.lerp(new THREE.Color('#62c6a5'), 0.32);
-        scene.water.uniforms.deep.value.lerp(new THREE.Color('#126470'), 0.23);
-    } else if (state.current === 2) {
-        scene.water.uniforms.light.value.lerp(new THREE.Color('#7eacfa'), 0.34);
-        scene.water.uniforms.deep.value.lerp(new THREE.Color('#293384'), 0.3);
-    }
-    drawShore(scene);
-    drawNature(scene, island);
+    drawDistricts(scene,state,island);
     drawGround(scene, island.ground);
-    scene.sailboat(-15.2, nearWater(-15.2, 1) + 1.3, 1.52, 0.4);
-    scene.sailboat(17.2, nearWater(17.2, -1) - 1.4, 1.14, 0);
-    driftingPetals(scene);
+    climateParticles(scene);
     for (const {id, x, z, width, height} of state.survey ? IslandFarm.parcels : []) {
         if (island.owned.includes(id)) {
             continue;
@@ -275,6 +268,10 @@ function landscape(state, scene) {
         }
     }
     // 草地细节没有碰撞和经营效果，随占地消失，不另建动画或交互节点。
+    if (!scene.port) scatterGrass(state, scene, island);
+    drawIslandObjects(state, scene, island);
+}
+function scatterGrass(state, scene, island) {
     for (const position of IslandFarm.positions) {
         if (island.cells[position] || island.ground[position] || (state.survey && !IslandFarm.available(state, position))) {
             continue;
@@ -306,19 +303,27 @@ function landscape(state, scene) {
             scene.shape('round', x, 0.589, z, 0.05, 0.046, 0.05, seed < 0.06 ? '#fff4db' : '#ffcd5c');
         }
     }
+}
+function drawIslandObjects(state, scene, island) {
     for (const [number, cell] of Object.entries(island.cells)) {
         const [x, z] = farmPoint(Number(number));
         const prize = cell.reward && state.collection.find((item) => item.date === cell.reward);
         if (prize) {
             const factor = cell.crop ? 0.24 + growth(cell) * 0.76 : 1;
             if (cell.crop) {
-                scene.box(x, 0.47, z, 0.99, 0.08, 0.99, '#865634');
+                if (scene.port) {
+                    portCropSoil(scene,x,z);
+                } else {
+                    scene.box(x, 0.47, z, 0.99, 0.08, 0.99, '#865634');
+                }
             }
             placeCollectible(scene, prize, x, cell.crop ? 0.53 : 0.45, z, 0.92 * factor, 1.48 * factor, Number(number));
             if (cell.type === 'lamp') {
                 scene.glow(x, 1.18, z, 1.8);
                 scene.glow(x, 0.48, z, 2.2);
             }
+        } else if (scene.port && regionBuilding(scene,island,Number(number),cell,x,z)) {
+            continue;
         } else if (cell.crop) {
             const id = IslandItems.crops[cell.type][4];
             scene.grow(number, x, z, {...cell, id, tint: IslandItems.colors[cell.color]});
@@ -335,6 +340,9 @@ function landscape(state, scene) {
                 firstLamp = false;
             }
         }
+    }
+    if (scene.port) {
+        finishPort(scene);
     }
     drawResident(state, scene);
     scene.finish();
@@ -430,8 +438,12 @@ function islandScene(state, scene) {
     const actors = animateCollectibles(state, scene);
     const reduced = reducedMotion.matches;
     // 只有转动的风车要实时更新阴影。静态岛景在日照变化或重建时重画一次。
-    gl.shadowMap.autoUpdate = Object.values(IslandFarm.current(state).cells).some((cell) => cell.type === 'mill');
     gl.shadowMap.needsUpdate = true;
+    const frame = miniatureFrame(scene);
+    const movingShadows = Object.values(IslandFarm.current(state).cells).some(cell=>cell.type==='mill') ||
+        state.portLayout?.pieces.some(piece=>['windhouse','windMill'].includes(piece.kind));
+    gl.shadowMap.autoUpdate=false;
+    let lastShadow=-Infinity;
     const frames = islandFrames((delta) => {
         const elapsed = reduced || sceneCovered || !farmForeground ? 0 : delta;
         camera.update(elapsed);
@@ -440,7 +452,11 @@ function islandScene(state, scene) {
         for (const animate of clock) {
             animate(islandSeconds);
         }
-        gl.render(world, cam);
+        if (movingShadows && islandSeconds-lastShadow > (cameraState.scale>2?.16:.6)) {
+            gl.shadowMap.needsUpdate=true;
+            lastShadow=islandSeconds;
+        }
+        frame.draw();
     }, reduced, () => farmForeground);
     // 保持太阳方位和北京时钟同步。每分钟只调整光源，不重新生成网格。
     let previousHour;
@@ -470,12 +486,20 @@ function islandScene(state, scene) {
                 ambient.color.set(hour < 12 ? '#e2e0ff' : '#ffd1be');
             }
         }
+        if (scene.port) {
+            islandTheme(scene.region).light(scene,hour);
+            climateLight(scene);
+            miniatureLight(scene,hour);
+        }
         frames.invalidate();
     }
     const camera = islandCamera(scene, frames.invalidate, actors.tap);
     frames.start();
     return {
         sync: frames.sync,
+        buildingPreview: scene.port ? type => portBuildingPreview(scene,type) : null,
+        ghost: scene.port ? portGhost(scene,frames.invalidate) : null,
+        thumbnail: (entry,paint) => portThumbnail(scene,entry,paint),
         highlight(id) {
             for (const plot of scene.plots) {
                 const selected = plot.userData.parcel === id;
@@ -486,6 +510,7 @@ function islandScene(state, scene) {
         },
         placed: index => actors.react(index, true),
         month: PaperdeskTime.parts().month,
+        season:scene.season, weather:scene.weather,
         setSun,
         zoom: camera.zoom,
         reset: camera.reset,
@@ -495,6 +520,7 @@ function islandScene(state, scene) {
             scene.hideSpeech?.();
             camera.dispose();
             frames.dispose();
+            frame.dispose();
             const geometries = new Set(Object.values(scene.geos)),
                 materials = new Set();
             world.traverse((mesh) => {
@@ -512,6 +538,7 @@ function islandScene(state, scene) {
             geometries.forEach((geometry) => geometry.dispose());
             materials.forEach((material) => material.dispose());
             scene.lights?.dispose();
+            scene.shadeTexture?.dispose();
             scene.sun.shadow.dispose();
         },
     };

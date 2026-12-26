@@ -2,7 +2,7 @@ const homeScale = 3.45;
 const defaultView = {scale: 1, east: 0, south: 0, yaw: 0.112, pitch: 0.76};
 const cameraState = {...defaultView, touring: false};
 
-function islandCamera({view, cam, gl}, invalidate, tap) {
+function islandCamera({view, cam, gl, port,region}, invalidate, tap) {
     const canvas = gl.domElement;
     const markers = document.getElementById('markers');
     const pins = document.getElementById('pins');
@@ -46,6 +46,10 @@ function islandCamera({view, cam, gl}, invalidate, tap) {
         const {yaw, pitch, scale} = state;
         const span = Math.max(39.6, Math.sin(pitch) * 55.6);
         pixels = Math.max(1, Math.min(usableWidth / 55.6, (usableHeight - 90) / span)) * scale;
+        if (port && scale < 2) {
+            // 全景按各岛岸线留出边距，放大后用相同的格距。
+            pixels = Math.min(pixels * (1 + ([.104,.043,.102,.127][region] ?? 0) * (2 - scale)), usableWidth / 54.8 * scale);
+        }
         cam.left = -usableWidth / 2 / pixels;
         cam.right = cam.left + width / pixels;
         cam.top = usableHeight / 2 / pixels;
@@ -71,7 +75,9 @@ function islandCamera({view, cam, gl}, invalidate, tap) {
         width = view.clientWidth;
         height = view.clientHeight;
         const compact = innerWidth < 740;
-        const reserve = compact || panel.hidden ? 0 : panel.offsetWidth + 36;
+        const studio = document.getElementById('portStudio');
+        const reserved = compact || panel.hidden ? 0 : panel.offsetWidth + 36;
+        const reserve = studio.hidden ? reserved : studio.offsetWidth + 23;
         usableWidth = width - reserve;
         // 连续收获时保持相邻地块的屏幕位置。
         const bottom = tray.hidden || tray.classList.contains('plotTray') ? 0 : height - tray.getBoundingClientRect().top;
@@ -135,7 +141,7 @@ function islandCamera({view, cam, gl}, invalidate, tap) {
             return;
         }
         stopTour();
-        const editing = markers.classList.contains('placing') && state.scale > 1;
+        const editing = (markers.classList.contains('placing') || !document.getElementById('portStudio').hidden) && state.scale > 1;
         const pan = event.shiftKey || event.button === 1 || (editing && event.button === 0 && !event.altKey);
         drag = {
             pointer: event.pointerId,
@@ -167,8 +173,8 @@ function islandCamera({view, cam, gl}, invalidate, tap) {
             const forward = dy / (pixels * Math.sin(start.pitch));
             const cos = Math.cos(start.yaw);
             const sin = Math.sin(start.yaw);
-            state.east = THREE.MathUtils.clamp(start.east - right * cos - forward * sin, -20, 20);
-            state.south = THREE.MathUtils.clamp(start.south + right * sin - forward * cos, -20, 20);
+            state.east = THREE.MathUtils.clamp(start.east - right * cos - forward * sin, -28, 28);
+            state.south = THREE.MathUtils.clamp(start.south + right * sin - forward * cos, -27, 27);
         } else {
             state.yaw = start.yaw - dx * 0.007;
             state.pitch = THREE.MathUtils.clamp(start.pitch + dy * 0.005, 0.43, 1.48);
@@ -178,7 +184,9 @@ function islandCamera({view, cam, gl}, invalidate, tap) {
     function endDrag(event) {
         if (event.pointerId === drag?.pointer) {
             if (!drag.moved && event.type === 'pointerup' && event.button === 0) {
-                tap(event);
+                if (!portStudio.tap(event, cam, canvas)) {
+                    tap(event);
+                }
             }
             drag = null;
             rememberWork();
@@ -200,6 +208,10 @@ function islandCamera({view, cam, gl}, invalidate, tap) {
     window.addEventListener('blur', () => {
         drag = null;
     }, options);
+    if (port) {
+        canvas.addEventListener('pointermove',event => portStudio.hover(event,cam,canvas),options);
+        canvas.addEventListener('pointerleave',() => portStudio.hover(null,cam,canvas),options);
+    }
     const observer = new ResizeObserver(size);
     observer.observe(view);
     size();
