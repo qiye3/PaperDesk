@@ -330,7 +330,37 @@ function portHomeScale(island, index) {
     return scale;
 }
 
+// 这些设施共用 Blender 网格。秋千的绳与座板单独绕横梁转动，缩略图保持静止。
+function productionBuilding(scene, cell, x, z) {
+    const type = cell.type;
+    if (!Object.hasOwn(IslandFarm.costs, type) || !Object.hasOwn(harborFiles, type)) return false;
+    const growing = type === 'citrus' && cell.due > Date.now();
+    harborModel(scene, type, 0, growing ? {growing} : {}, [x, .462, z]);
+    if (type === 'swing') {
+        if (scene.preview || reducedMotion.matches) {
+            scene.local(x, .7, z, 0, 1, () => harborModel(scene, 'swing_seat'));
+        } else {
+            const seat = scene.portGroup(() => {
+                scene.local(0, -.572, 0, 0, 1, () => harborModel(scene, 'swing_seat'));
+            });
+            seat.position.set(x, 1.272, z);
+            scene.clock.push(time => {
+                seat.rotation.x = Math.sin(time * 2.08 + x + z) * .19;
+            });
+        }
+    }
+    if (type === 'pavilion' && !scene.preview && scene.bright) scene.glow(x, 1.12, z, .86);
+    return true;
+}
+
 function portFixture(scene, island, index, cell, x, z) {
+    if (cell.upgraded) {
+        const model = {mill: 'sacks', coop: 'nest', glass: 'tank'}[cell.type] || 'crate';
+        const east = cell.type === 'mill' ? -.372 : .345;
+        const front = cell.type === 'mill' ? .462 : .438;
+        harborModel(scene, model, 0, {}, [x + east, .479, z + front, 1, 1, 1, 0, -.07]);
+    }
+    if (productionBuilding(scene, cell, x, z)) return true;
     if (cell.type !== 'house') return valleyFarm(scene, island, index, cell, x, z);
     const scale = portHomeScale(island, index);
     scene.smokeOutlet = (dx, dy, dz) =>
@@ -402,14 +432,14 @@ function portRidge(scene) {
 }
 
 // 只复制预览需要单独释放的资源，Blender 几何由岛屿缓存统一管理。
-function portBuildingPreview(scene, type) {
-    if (!['house', 'lamp', 'fence', 'path', 'glass', 'beacon', 'coop', 'pine', 'tree', 'mill', 'wheat', 'carrot', 'bloom'].includes(type)) {
+function portBuildingPreview(scene, type, upgraded = false) {
+    const crop = Object.hasOwn(IslandItems.crops, type);
+    if (!crop && !Object.hasOwn(IslandItems.objects, type)) {
         return null;
     }
     const preview = {...scene, preview: true, night: false, bright: false, buildingSmoke: [], glow() {}};
     const body = scene.portGroup(() => {
-        const crop = ['wheat', 'carrot', 'bloom'].includes(type);
-        if (!regionBuilding(preview, {cells: {}}, 0, {type, crop}, 0, 0)) {
+        if (!regionBuilding(preview, {cells: {}}, 0, {type, crop, upgraded}, 0, 0)) {
             drawBuilding(preview, {type}, 0, 0);
         }
     });

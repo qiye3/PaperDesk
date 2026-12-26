@@ -33,14 +33,20 @@ window.PaperdeskAttemptsUI = {
             const progress = [];
             // 每日答题与订正分别入账，复盘只汇总本场已经结算的奖励。
             const dailyCoins = rewards.dailyReward?.amount ?? 0;
-            if (eligible || xp || coins || dailyCoins) {
-                const coinIcon = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9h6v6H9z"/></svg>';
-                const breakdown = dailyCoins ? `每日一题 +${dailyCoins}，订正 +${coins}` : '订正金币 +' + coins;
+            if (xp) {
                 parts.push(`<button class="rewardLink earned-xp" data-page="wheatbay" data-farm-view="level" title="查看麦穗湾等级">${ic('sprout')}+${xp} 经验</button>`);
+            }
+            if (coins || dailyCoins) {
+                const coinIcon = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9h6v6H9z"/></svg>';
+                const breakdown = [dailyCoins && '每日一题 +' + dailyCoins, coins && '订正金币 +' + coins]
+                    .filter(Boolean).join('，');
                 parts.push(`<button class="rewardLink earned-coins" data-page="wheatbay" data-farm-view="wallet" title="${breakdown} · 查看钱包">${coinIcon}+${coins + dailyCoins} 金币</button>`);
             }
             if (level) progress.push('升至 Lv.' + level);
-            if (rewards.unlocks?.length) progress.push('解锁' + rewards.unlocks.join('、'));
+            if (rewards.unlocks?.length) {
+                const names = rewards.unlocks.slice(0, 2).join('、');
+                progress.push('解锁' + names + (rewards.unlocks.length > 2 ? '等' : ''));
+            }
             if (progress.length) parts.push(link('level', progress.join(' · ')));
             if (receipt?.newItem) {
                 parts.unshift(`<span>已获得 <b>${esc(receipt.name)}</b></span>`);
@@ -74,9 +80,9 @@ window.PaperdeskAttemptsUI = {
                 parts.push('<span>未批题目评分后结算经验</span>');
             }
             if (!parts.length && !back) return '';
-            const goal = resume && PaperdeskWheatbay.sowingGoal?.(attempt);
+            const goal = resume && PaperdeskWheatbay.earningGoal?.(attempt);
             if (goal?.missing) {
-                parts.push('<span>播种还差 ' + goal.missing + ' 枚金币</span>');
+                parts.push('<span>' + esc(goal.label) + '还差 ' + goal.missing + ' 枚金币</span>');
                 back = '返回麦穗湾';
             }
             const action = back ? `<button class="btn small${goal?.ready ? ' on' : ''}" data-page="wheatbay" ${destination}>${esc(back)}${ic('arrowright')}</button>` : '';
@@ -460,7 +466,7 @@ window.PaperdeskAttemptsUI = {
         }
 
         function nextCorrectionHTML(attempt, index) {
-            const goal = PaperdeskWheatbay.sowingGoal?.(attempt);
+            const goal = PaperdeskWheatbay.earningGoal?.(attempt);
             if (goal) {
                 const target = goal.next;
                 if (goal.ready || !target || target.id === attempt.id && target.index === index) return '';
@@ -527,7 +533,10 @@ window.PaperdeskAttemptsUI = {
                 return historyHTML();
             }
             if (!modes.has(attempt.id)) {
-                const goal = PaperdeskWheatbay.sowingGoal?.(attempt);
+                if (attempt.dailyDate && PaperdeskWheatbay.returnLabel?.(attempt.id)) {
+                    PaperdeskWheatbay.examRewards(attempt);
+                }
+                const goal = PaperdeskWheatbay.earningGoal?.(attempt);
                 if (goal?.next?.id === attempt.id) {
                     prepare(attempt.id, goal.next.index, goal.next.grading ? 'earn' : 'correction');
                 }

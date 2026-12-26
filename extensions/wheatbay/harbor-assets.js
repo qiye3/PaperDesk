@@ -19,6 +19,7 @@ function harborMesh(spec, snow, bright, paint, colors, layer) {
         const glow = name.startsWith('glow') || glass;
         if (
             (!name.startsWith('snow') || snow) &&
+            (!colors.growing || !(name.startsWith('fruit') || name.startsWith('harvest'))) &&
             (layer === 'plain' || layer === 'full' || glow === (layer === 'lit'))
         ) {
             const tint = new THREE.Color(r, g, b);

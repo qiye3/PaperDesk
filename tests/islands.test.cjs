@@ -241,7 +241,7 @@ test('各岛独立解锁 16 块共 768 格，累计付费和每一步面积正�
         ['house', 'pine', 'tree'],
     );
     game.level = 9;
-    game.coins = 21240;
+    game.coins = 13680;
     for (const index of [0, 1, 2]) {
         if (index) {
             game.qualified = index;

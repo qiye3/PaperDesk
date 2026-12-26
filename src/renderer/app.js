@@ -2524,6 +2524,11 @@ PaperdeskWheatbay.connect({
     busy: () => Boolean(exam || transitionBusy || modalSession || page !== 'wheatbay'),
     toast,
     openQuestion: openQuestionInLibrary,
+    startDaily(date) {
+        dailyView.prepare();
+        if (PaperdeskDaily.get(db, date)) dailyView.openRecord(date);
+        else toast('今日暂无可用题目');
+    },
     openLibrary(add) {
         islandQuestionGoal = add;
         page = 'library';
@@ -3479,7 +3484,7 @@ function finalizeExam() {
     page = 'history';
     historyId = attempt.id;
     render();
-    if (attempt.training?.islandId) return;
+    if (attempt.training?.islandId || PaperdeskWheatbay.returnLabel(attempt.id)) return;
     toast(attempt.training?.kind === 'calc' ? '速练已完成' : '作答已归档，可导出给 ChatGPT 批改');
 }
 function submissionMD(attempt) {

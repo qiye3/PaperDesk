@@ -78,10 +78,17 @@ function valleyCrop(scene, x, z, type, factor = 1, tint) {
 
 function valleyFarm(scene, island, index, cell, x, z) {
     const type = cell.type;
-    if (cell.crop && ['wheat', 'carrot', 'bloom'].includes(type)) {
+    if (cell.crop && Object.hasOwn(IslandItems.crops, type)) {
         valleySoil(scene, x, z, cell.at != null);
         const progress = cell.due > cell.at ? growth(cell) : 1;
-        valleyCrop(scene, x, z, type, progress, IslandItems.colors[cell.color]);
+        if (Object.hasOwn(IslandItems.cropLevels, type)) {
+            const scale = .32 + .68 * progress;
+            // 甘蔗和杉树按整株长高，只有玉米穗和棉铃需要分阶段显示。
+            const growing = progress < .55 && (type === 'corn' || type === 'cotton');
+            harborModel(scene, type, 0, growing ? {growing} : {}, [x, .533, z, scale, scale, scale, 0, .14]);
+        } else {
+            valleyCrop(scene, x, z, type, progress, IslandItems.colors[cell.color]);
+        }
         return true;
     }
     if (type === 'path') {

@@ -197,20 +197,28 @@ test('同款独立计件。无须考试即可搬迁、播种、生产和跨日�
 });
 
 function connectFarm(game, state, handlers) {
-    let save = JSON.stringify(game);
+    const saveKey = 'paperdesk.wheatbay.islands.v2';
+    const local = new Map([[saveKey, JSON.stringify(game)], ['paperdesk.wheatbay.enabledSince', '1']]);
+    function storage(entries) {
+        return {
+            getItem: key => entries.get(key) ?? null,
+            setItem: (key, text) => entries.set(key, text),
+            removeItem: key => entries.delete(key),
+        };
+    }
     const replies = [];
     const frame = {isConnected: true, contentWindow: {postMessage: data => replies.push(data)}};
     let receive;
     const context = vm.createContext({
         IslandFarm: farm, IslandStudy: study, Date: {now: () => now},
-        PaperdeskDaily: {localDate: value => time.date(value ?? now)},
+        IslandItems: require('../src/shared/island-items.js'),
+        IslandProduction: require('../src/shared/island-production.js'),
+        IslandPicnic: require('../src/shared/island-picnic.js'),
+        PaperdeskDaily: {...require('../src/shared/daily-question.js'), localDate: value => time.date(value ?? now)},
         crypto: {randomUUID: () => 'locked'},
         paperdesk: {onWindowFocus() {}, islandAlbum: async () => [lamp]},
-        localStorage: {
-            getItem: key => key.endsWith('enabledSince') ? '1' : save,
-            setItem(key, text) { save = text; },
-        },
-        sessionStorage: {getItem: () => null, removeItem() {}},
+        localStorage: storage(local),
+        sessionStorage: storage(new Map()),
         setInterval() {},
         document: {hasFocus: () => true, getElementById: () => frame},
         addEventListener: (type, handler) => { receive = handler; },
@@ -224,7 +232,7 @@ function connectFarm(game, state, handlers) {
     function request(data) {
         receive({source: frame.contentWindow, data: {wheatbay: 'request', ...data}});
     }
-    return {request, replies, saved: () => JSON.parse(save), host: context.PaperdeskWheatbay};
+    return {request, replies, saved: () => JSON.parse(local.get(saveKey)), host: context.PaperdeskWheatbay};
 }
 
 test('复盘按场累计评分经验，与订正金币分开，重新打开或重复保存不重复计酬', () => {
@@ -719,4 +727,130 @@ test('草稿、空白、未交卷或不匹配的每日记录均无额外金币',
     state.dailyQuestions[0].attemptId = 'other';
     study.settle(game, state);
     assert.equal(game.coins, 56);
+});
+
+test('轻点小禾直接说话，连续轻点更新气泡，不打开送礼弹窗', () => {
+    const THREE = require('../extensions/wheatbay/three.min.js');
+    const bubble = {hidden: true, style: {}};
+    const context = {
+        THREE, document: {getElementById: () => bubble}, screen: 'home', game: {},
+        farmForeground: true, sceneCovered: false, innerHeight: 610, innerWidth: 900,
+        islandSeconds: 0, PaperdeskTime: {parts: () => ({hour: 12})},
+        clearTimeout() {}, setTimeout() {}, openPicnic() { assert.fail('点小禾不应打开弹窗'); },
+    };
+    vm.runInNewContext(fs.readFileSync(require.resolve('../extensions/wheatbay/island-resident.js'), 'utf8'), context);
+    const scene = {cam: new THREE.OrthographicCamera(-6, 6, 4, -4), clock: [], gl: {domElement: {}}};
+    context.residentSpeech(scene, new THREE.Group(), new THREE.Group());
+    const pointer = {target: scene.gl.domElement, clientX: 450, clientY: 305};
+    assert.equal(scene.greet({...pointer, clientX: 800}), false);
+    assert.equal(scene.greet(pointer), true);
+    assert.equal(bubble.hidden, false);
+    const line = bubble.textContent;
+    assert.ok(line);
+    assert.equal(scene.greet(pointer), true);
+    assert.notEqual(bubble.textContent, line);
+    context.game.picnic = {spot: 593};
+    const marker = Object.assign(new EventTarget(), {dataset: {index: '592'}});
+    const onMarker = {...pointer, target: {closest: () => marker}};
+    assert.equal(scene.greet(onMarker), false);
+    marker.dataset.index = '593';
+    assert.equal(scene.greet(onMarker), true);
+    let open = 0;
+    marker.addEventListener('click', () => open++);
+    marker.dispatchEvent(new Event('click'));
+    assert.equal(open, 0);
+    marker.dispatchEvent(new Event('click'));
+    assert.equal(open, 1);
+    context.screen = 'plan';
+    assert.equal(scene.greet(pointer), false);
+});
+
+test('风车计划从每日一题到评分订正，查看钱包仍能回到原格确认', () => {
+    const {game, state} = ready();
+    game.islands.push(farm.newIsland());
+    game.level = 15;
+    game.stock.wheat = 8;
+    game.coins = 20;
+    const date = time.date(now);
+    const record = {date, questionId: 'a'};
+    state.dailyQuestions = [record];
+    const reviews = [];
+    const {host, request, replies, saved} = connectFarm(game, state, {
+        toast() {},
+        startDaily(day) {
+            assert.equal(day, date);
+            record.attemptId = 'daily';
+            state.active = {
+                id: 'daily', dailyDate: day, practice: true, start: now,
+                questions: state.questions.slice(0, 1), minutes: 0, answers: ['解题步骤'],
+            };
+        },
+        review: (...args) => reviews.push(args),
+    });
+    request({action: 'ready'});
+    assert.equal(replies.at(-1).dailyAvailable, true);
+    request({action: 'project', island: 0, task: 'save', type: 'mill', index: 558});
+    const [plan] = farm.current(saved()).plans;
+    const draft = {island: 0, project: plan.id, camera: {scale: 3}};
+    request({action: 'rememberWork', island: 0, draft});
+    request({action: 'daily', date, draft});
+    const attempt = state.active;
+    state.active = null;
+    attempt.stage = 'done';
+    attempt.finishTime = new Date(now + 500).toISOString();
+    state.attempts.push(attempt);
+    assert.equal(host.examRewards(attempt).dailyReward.amount, 10);
+    assert.equal(host.earningGoal(attempt).missing, 6);
+    host.continueEarning(attempt);
+    assert.deepEqual(reviews, [['daily', 0, 'earn']]);
+    attempt.questionGrades = {a: {score: 8}};
+    assert.equal(host.earningGoal(attempt).next.grading, undefined);
+    const corrections = require('../src/shared/corrections.js');
+    const meta = corrections.source(state, attempt, attempt.questions[0]);
+    corrections.save(state, meta, '补全最后一步', true, new Date(now + 1000).toISOString());
+    host.correctionReward(meta, true);
+    assert.equal(host.earningGoal(attempt).ready, true);
+    assert.equal(host.returnLabel('daily'), '回岛继续建风车');
+    host.focusReward('', 'wallet');
+    request({action: 'ready'});
+    assert.equal(replies.at(-1).draft.project, plan.id);
+    assert.equal(replies.at(-1).focusView, 'wallet');
+    request({action: 'ready'});
+    assert.equal(replies.at(-1).draft.camera.scale, 3);
+    assert.equal(replies.at(-1).dailyAvailable, false);
+    assert.equal(saved().coins, 36);
+    request({action: 'project', island: 0, task: 'build', ...plan, cost: 36});
+    assert.equal(saved().coins, 0);
+    assert.equal(saved().stock.wheat, 0);
+    assert.equal(farm.current(saved()).cells[558].type, 'mill');
+    request({action: 'ready'});
+    assert.equal(replies.at(-1).draft, undefined);
+});
+
+test('从缺钱入口去复盘时按移动、安放和试铺的实际差价显示，返回不代扣', () => {
+    const {game, state} = ready();
+    game.coins = 2;
+    game.tileStock.water = 1;
+    game.storage.push({id: 'wind', from: 560, island: 0, object: {type: 'mill', upgraded: true}});
+    const attempt = {
+        id: 'task', stage: 'done', start: now, minutes: 30, questions: state.questions,
+        answers: ['原题作答', ''], questionGrades: {a: {score: 6}},
+    };
+    state.attempts.push(attempt);
+    const {host, request, replies, saved} = connectFarm(game, state, {review() {}});
+    for (const [work, label, missing] of [
+        [{moving: 496, destination: 558, type: 'house'}, '移动', 10],
+        [{id: 'wind', index: 558}, '安放', 22],
+        [{terrain: true, changes: {558: 'water', 559: 'water'}}, '铺设', 4],
+    ]) {
+        const draft = {island: 0, ...work};
+        request({action: 'correct', draft});
+        assert.equal(host.earningGoal(attempt).missing, missing);
+        assert.equal(host.returnLabel(attempt.id), '回岛继续' + label);
+        request({action: 'ready'});
+        assert.equal(replies.at(-1).draft.attemptId, attempt.id);
+        assert.equal(saved().coins, 2);
+        assert.equal(saved().tileStock.water, 1);
+        assert.equal(farm.current(saved()).cells[558], undefined);
+    }
 });

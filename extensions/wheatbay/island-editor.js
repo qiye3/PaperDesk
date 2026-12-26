@@ -123,6 +123,9 @@ const terrainEditor = (() => {
         element('discardNow').onclick = () => {
             dialog.close();
             changes = {};
+            history = [];
+            redo = [];
+            screen = 'home';
             handleButton(target);
         };
         dialog.showModal();

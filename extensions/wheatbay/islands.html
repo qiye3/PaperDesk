@@ -7,7 +7,22 @@
 <link rel="stylesheet" href="islands.css">
 <link rel="stylesheet" href="port.css">
 <link rel="stylesheet" href="picnic.css">
+<link rel="stylesheet" href="operations.css">
 <body>
+<dialog class="bayDialog" id="catalog" aria-labelledby="catalogTitle">
+    <header>
+        <h2 id="catalogTitle"></h2>
+        <span class="catalogBalance"></span>
+        <button data-op="catalogClose" aria-label="关闭" class="trayClose">×</button>
+    </header>
+    <div class="catalogFilters">
+        <div role="group" aria-label="筛选"></div>
+        <input type="search" placeholder="搜索名称" aria-label="搜索名称" hidden>
+    </div>
+    <section></section>
+</dialog>
+<dialog class="bayDialog" id="projectDialog" aria-label="建设计划"></dialog>
+<dialog class="bayDialog" id="workshop" aria-label="设施与生产"></dialog>
 <dialog id="picnic" aria-label="小禾的小屋"></dialog>
 <div id="land"></div>
 <div id="residentSpeech" hidden></div>
@@ -26,7 +41,7 @@
     <div>
         <h2 id="discardTitle">放弃这次试铺？</h2>
         <div class="flex">
-            <button class="primary" id="keepGround" autofocus>继续编辑</button>
+            <button class="primary" id="keepGround">继续编辑</button>
             <button class="minor" type="button" id="discardNow">放弃试铺</button>
         </div>
     </div>
@@ -37,10 +52,10 @@
             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 7L12 2L21 7V18L12 22L3 18ZM3 7L12 12L21 7M12 12V22M8 5L16 10"/>
         </svg><span id="albumLabel">每日图鉴</span></h2>
-        <div id="albumTabs" role="group" aria-label="仓库分类">
+        <div id="albumTabs" role="group" aria-label="分类">
+            <button data-view="mine">物品</button>
+            <button data-view="materials">收成与材料</button>
             <button data-view="book">群岛图鉴</button>
-            <button data-view="mine">我的物品</button>
-            <button data-view="materials">生产材料</button>
             <button data-view="history">每日图鉴</button>
         </div>
         <span id="albumNotice" role="status"></span>
@@ -57,13 +72,12 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
                     <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
                 </svg>
-                <input type="search" id="albumQuery" aria-label="搜索物品" placeholder="搜索名称、颜色或日期" autofocus>
+                <input type="search" id="albumQuery" aria-label="搜索物品" placeholder="搜索名称、颜色或日期">
             </label>
             <div class="albumFilters">
                 <div id="albumScope" role="group" aria-label="物品用途">
                     <button data-scope="">全部</button>
                     <button data-scope="可安放">可安放</button>
-                    <button data-scope="可播种">可播种</button>
                     <button data-scope="岛上">岛上</button>
                 </div>
                 <select id="albumMonth" aria-label="月份"></select>
@@ -86,7 +100,7 @@
     <h2 id="albumProduct"></h2>
     <div id="albumAmount"></div>
     <div class="flex">
-        <button class="minor" id="albumCancel" autofocus>取消</button>
+        <button class="minor" id="albumCancel">取消</button>
         <button class="primary" id="albumPay">确认购买</button>
     </div>
 </dialog>
@@ -98,6 +112,7 @@
 <script src="../../src/shared/beijing-time.js"></script>
 <script src="../../src/shared/island-items.js"></script>
 <script src="../../src/shared/island-motion.js"></script>
+<script src="../../src/shared/island-production.js"></script>
 <script src="../../src/shared/island-picnic.js"></script>
 <script src="../../src/shared/island-farm.js"></script>
 <script src="island-clock.js"></script>
@@ -133,7 +148,11 @@
 <script src="island-art.js"></script>
 <script src="island-editor.js"></script>
 <script src="island-book.js"></script>
+<script src="supplies.js"></script>
 <script src="island-album.js"></script>
+<script src="projects.js"></script>
+<script src="catalog.js"></script>
+<script src="production-ui.js"></script>
 <script src="picnic.js"></script>
 <script src="island-ui.js"></script>
 </body>

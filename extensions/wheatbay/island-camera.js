@@ -9,7 +9,17 @@ const homeScale = 3.45;
 const defaultView = {scale: 1, east: 0, south: 0, yaw: 0.112, pitch: 0.76};
 const cameraState = {...defaultView, touring: false};
 
-function islandCamera({view, cam, gl, port,region}, invalidate, tap) {
+// 拖动和按键都以屏幕为参照，缩放、旋转和俯仰不会改变操作方向。
+function panIsland(state, start, x, y, pixels) {
+    const right = x / pixels;
+    const down = y / (pixels * Math.sin(start.pitch));
+    const cos = Math.cos(start.yaw);
+    const sin = Math.sin(start.yaw);
+    state.east = THREE.MathUtils.clamp(start.east + right * cos + down * sin, -28, 28);
+    state.south = THREE.MathUtils.clamp(start.south - right * sin + down * cos, -27, 27);
+}
+
+function islandCamera({view, cam, gl, port, region}, invalidate, tap) {
     const canvas = gl.domElement;
     const markers = document.getElementById('markers');
     const pins = document.getElementById('pins');
@@ -120,7 +130,56 @@ function islandCamera({view, cam, gl, port,region}, invalidate, tap) {
         project();
         invalidate();
     }
+    const held = new Set();
+    let stepTime;
+    function stopKeys() {
+        if (!held.size) return;
+        held.clear();
+        rememberWork();
+    }
+    function blocked() {
+        return drag || document.hidden || !farmForeground || sceneCovered ||
+            document.querySelector('dialog[open], :popover-open') ||
+            document.activeElement?.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+    }
+    function moveKeys(now) {
+        if (!held.size) return;
+        if (blocked()) return stopKeys();
+        const x = Number(held.has('KeyD')) - Number(held.has('KeyA'));
+        const y = Number(held.has('KeyS')) - Number(held.has('KeyW'));
+        const dt = Math.min(0.065, (now - stepTime) / 1000);
+        stepTime = now;
+        if ((!x && !y) || dt <= 0) return;
+        const speed = Math.min(540, Math.max(240, usableHeight * .62));
+        const step = speed * dt / Math.hypot(x, y);
+        panIsland(state, state, x * step, y * step, pixels);
+        projectionDirty = true;
+    }
+    function pressKey(event) {
+        if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return stopKeys();
+        if (event.defaultPrevented || !['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code) || blocked()) return;
+        event.preventDefault?.();
+        if (event.repeat || held.has(event.code)) return;
+        stopTour();
+        const now = performance.now();
+        moveKeys(now);
+        stepTime = now;
+        held.add(event.code);
+        invalidate();
+    }
+    function releaseKey(event) {
+        if (!held.has(event.code)) return;
+        moveKeys(performance.now());
+        held.delete(event.code);
+        if (!held.size) rememberWork();
+        invalidate();
+    }
     function update(delta) {
+        // 复用岛屿的绘制循环，减弱动态效果时也只在按键期间刷新。
+        if (held.size) {
+            moveKeys(performance.now());
+            if (held.size) invalidate();
+        }
         if (state.touring && delta > 0) {
             state.yaw += delta * 0.095;
             projectionDirty = true;
@@ -143,6 +202,7 @@ function islandCamera({view, cam, gl, port,region}, invalidate, tap) {
         }
     }
     function reset(scale = 1) {
+        stopKeys();
         stopTour();
         Object.assign(state, defaultView, {scale});
         refresh();
@@ -160,9 +220,10 @@ function islandCamera({view, cam, gl, port,region}, invalidate, tap) {
         if (!event.isPrimary || drag) {
             return;
         }
+        stopKeys();
         stopTour();
-        const editing = (markers.classList.contains('placing') || !document.getElementById('portStudio').hidden) && state.scale > 1;
-        const pan = event.shiftKey || event.button === 1 || (editing && event.button === 0 && !event.altKey);
+        // 选地与观景共用同一组手势，Shift 或中键拖动平移，其余拖动旋转。
+        const pan = event.shiftKey || event.button === 1;
         drag = {
             pointer: event.pointerId,
             x: event.clientX,
@@ -189,12 +250,7 @@ function islandCamera({view, cam, gl, port,region}, invalidate, tap) {
         }
         const start = drag.start;
         if (drag.pan) {
-            const right = dx / pixels;
-            const forward = dy / (pixels * Math.sin(start.pitch));
-            const cos = Math.cos(start.yaw);
-            const sin = Math.sin(start.yaw);
-            state.east = THREE.MathUtils.clamp(start.east - right * cos - forward * sin, -28, 28);
-            state.south = THREE.MathUtils.clamp(start.south + right * sin - forward * cos, -27, 27);
+            panIsland(state, start, -dx, -dy, pixels);
         } else {
             state.yaw = start.yaw - dx * 0.007;
             state.pitch = THREE.MathUtils.clamp(start.pitch + dy * 0.005, 0.43, 1.48);
@@ -223,10 +279,22 @@ function islandCamera({view, cam, gl, port,region}, invalidate, tap) {
         target.addEventListener('pointerdown', startDrag, options);
         target.addEventListener('pointermove', moveDrag, options);
     }
+    window.addEventListener('message', event => {
+        if (event.source !== window.parent || event.data?.wheatbay !== 'cameraKey') return;
+        if (event.data.down) pressKey(event.data);
+        else releaseKey(event.data);
+    }, options);
+    window.addEventListener('keydown', pressKey, options);
+    window.addEventListener('keyup', releaseKey, options);
+    document.addEventListener('visibilitychange', stopKeys, options);
+    document.addEventListener('focusin', () => {
+        if (held.size && blocked()) stopKeys();
+    }, options);
     window.addEventListener('pointerup', endDrag, options);
     window.addEventListener('pointercancel', endDrag, options);
     window.addEventListener('blur', () => {
         drag = null;
+        stopKeys();
     }, options);
     if (port) {
         canvas.addEventListener('pointermove',event => portStudio.hover(event,cam,canvas),options);
@@ -237,11 +305,13 @@ function islandCamera({view, cam, gl, port,region}, invalidate, tap) {
     size();
     return {
         update,
+        stopKeys,
         size,
         reset,
         zoom,
         focus: () => reset(homeScale),
         dispose() {
+            clearTimeout(cameraSave);
             controls.abort();
             observer.disconnect();
         },

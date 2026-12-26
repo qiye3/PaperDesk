@@ -1,32 +1,25 @@
 // 一座小屋、一处野餐位。每次操作携带上次看到的版本，避免连点或旧弹窗重复消费。
 (function (root, factory) {
     if (typeof module === 'object') {
-        module.exports = factory();
+        module.exports = factory(require('./island-items.js'), require('./island-production.js'));
     } else {
-        root.IslandPicnic = factory();
+        root.IslandPicnic = factory(root.IslandItems, root.IslandProduction);
     }
-})(globalThis, () => {
+})(globalThis, (items, production) => {
     const meals = {
         carrot: {name: '胡萝卜', cost: {carrot: 2}, line: '咔嚓！你种的胡萝卜好脆。', style: '红格布'},
         biscuit: {name: '麦饼', cost: {biscuit: 1}, line: '我从中间掰开，咱俩一人一半。', style: '麦穗格布'},
         bread: {name: '面包', cost: {bread: 1}, line: '面包还暖着呢，闻闻看！', style: '面包篮'},
+        cheese: {name: '橘子奶酪', level: 11, cost: {cheese: 1, orange: 1}, line: '橘子酸酸甜甜，配奶酪刚好！', style: '水果盘'},
+        jam: {name: '果酱面包', level: 16, cost: {jam: 1, bread: 1}, line: '这罐果酱里还有小橘瓣呢。', style: '橘子酱罐'},
+        omelet: {name: '烘蛋', island: 2, cost: {omelet: 1}, line: '边上烤得脆脆的，我最喜欢这块！', style: '烘蛋盘'},
         breakfast: {name: '鸡蛋早餐', cost: {bread: 1, egg: 1}, line: '我把小桌子也搬来了。', style: '小木桌'},
     };
-    const recipes = {
-        biscuit: {cost: {wheat: 2}, count: 1},
-        bread: {cost: {flour: 1}, count: 2},
-    };
+    const recipes = items.processes.oven;
+    const {afford, spend} = production;
     const oven = {cost: {wheat: 4}, price: 12, level: 5, hours: 2};
     function initial() {
         return {version: 0, styles: [], spot: null, oven: false, gift: null, batch: null};
-    }
-    function afford(game, cost) {
-        return Object.entries(cost).every(([type, count]) => game.stock[type] >= count);
-    }
-    function spend(game, cost) {
-        for (const [type, count] of Object.entries(cost)) {
-            game.stock[type] -= count;
-        }
     }
     function bake(game, request, now) {
         const kitchen = game.picnic;
@@ -39,21 +32,30 @@
             kitchen.oven = true;
             return;
         }
+        if (request.task === 'upgrade') {
+            if (!kitchen.oven) return '请先加建烤炉';
+            const facility = {type: 'oven', upgraded: kitchen.upgraded, batch: kitchen.batch};
+            const error = production.upgrade(game, facility);
+            if (!error) kitchen.upgraded = true;
+            return error;
+        }
         if (request.task === 'collect') {
             const batch = kitchen.batch;
             if (!batch || now < batch.due) {
                 return '烘焙还未完成';
             }
-            game.stock[batch.type] += recipes[batch.type].count;
+            game.stock[batch.type] += batch.count ?? recipes[batch.type].count;
             kitchen.batch = null;
             return;
         }
-        const {type} = request;
-        if (!kitchen.oven || kitchen.batch || !Object.hasOwn(recipes, type) || !afford(game, recipes[type].cost)) {
+        const cell = {type: 'oven', upgraded: kitchen.upgraded};
+        const order = production.quote(game, cell, request.type, request.units);
+        if (!kitchen.oven || kitchen.batch || !request.type || !order || !afford(game, order.cost)) {
             return '请核对烤炉和原料';
         }
-        spend(game, recipes[type].cost);
-        kitchen.batch = {type, due: now + oven.hours * 3600000};
+        spend(game, order.cost);
+        if (kitchen.upgraded) kitchen.units = order.units;
+        kitchen.batch = {type: order.type, count: order.count, due: now + order.minutes * 60000};
     }
 
     // 和居民散步共用同一扇门，不能跨过池塘、树木和未开放区域。
@@ -152,6 +154,7 @@
         }
         if (task === 'meal' && Object.hasOwn(meals, type)) {
             const meal = meals[type];
+            if (meal.level > game.level || meal.island >= game.islands.length) return '尚未解锁这份野餐';
             if (!afford(game, meal.cost)) {
                 return '食材不足';
             }
@@ -181,7 +184,7 @@
         if (game.current !== 0 || request.version !== game.picnic.version) {
             return '小屋状态已更新，请重新选择';
         }
-        const kitchen = ['install', 'bake', 'collect'].includes(request.task);
+        const kitchen = ['install', 'bake', 'collect', 'upgrade'].includes(request.task);
         const error = kitchen ? bake(game, request, now) : picnicAction(game, request, farm);
         if (!error) {
             game.picnic.version++;

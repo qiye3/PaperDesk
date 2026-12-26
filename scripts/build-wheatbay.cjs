@@ -29,6 +29,8 @@ function inlineScript(_, name) {
 
 const page = read('islands.html')
     .replace(/<link rel="stylesheet" href="([^"]+)"\s*\/?>/g, (_, name) => '<style>' + read(name) + '</style>')
+    .replace('production_icons.png', 'data:image/png;base64,' +
+        fs.readFileSync(path.join(directory, 'production_icons.png')).toString('base64'))
     .replace(/<script src="([^"]+)"><\/script>/g, inlineScript)
     .replace("script-src 'self'", 'script-src ' + allowed.join(' '));
 if (!allowed.length || page.includes('<script src=') || page.includes('<link rel="stylesheet"')) {

@@ -1,0 +1,215 @@
+/* 生产配方与库存清单 */
+.bayDialog {
+    box-sizing: border-box;
+    width: min(480px, 94vw);
+    max-height: 88vh;
+    margin: auto;
+    padding: 22px;
+    border: 1px solid #fffbed;
+    border-radius: 24px;
+    color: #244537;
+    background: #fffcf2;
+    box-shadow: 0 22px 74px #102e2442;
+}
+.bayDialog[open] {display:flex; flex-direction:column; gap:14px}
+.bayDialog::backdrop {background:#0c302e4a; backdrop-filter:blur(5px)}
+.bayDialog header, .bayDialog footer {display:flex; position:static; align-items:center; gap:12px}
+.bayDialog header {justify-content:space-between}
+.bayDialog h2, .bayDialog p {margin:0}
+.bayDialog h2 {font-size:20px; letter-spacing:.02em}
+.bayDialog p {line-height:1.6; font-size:14px; color:#486655}
+.bayDialog footer {justify-content:flex-end}
+.bayDialog footer button {margin:0; width:auto}
+.bayDialog section {min-height:0; overflow:auto}
+.batchSize {display:flex; width:max-content; border-radius:13px; background:#eceedd; padding:3px; flex-shrink:0}
+.batchSize button {margin:0; padding:7px 11px; background:none; color:#587360; font-size:13px; border-radius:10px}
+.batchSize button[aria-pressed="true"] {background:#fffefa; color:#174633; box-shadow:0 1px 4px #1b352125}
+#picnic .batchSize {margin:2px 0 6px 6px}
+.workHero, .recipeLine, .billLine {display:flex; gap:12px; align-items:center}
+.workHero {background:#f3efdd; padding:12px; border-radius:16px}
+.workHero img {width:95px; height:79px; object-fit:contain}
+.recipeLine {padding:14px 0}
+.recipeLine + .recipeLine {border-top:1px solid #e8e7d9}
+.recipeLine div, .billLine b {flex:1; text-align:left}
+.recipeLine small {display:block; color:#587360; margin-top:5px}
+.billLine {box-sizing:border-box; width:100%; padding:6px 10px; font-size:14px; color:#274638; border-radius:12px}
+.billLine.short {color:#82421c; background:#faecd6}
+.billLine.short:hover {background:#f4dcb5}
+.billLine svg, .recipeLine svg {height:36px; width:36px; flex-shrink:0}
+.billLine span {font-size:13px; opacity:.85}
+#tray.plotTray {flex-wrap:wrap}
+
+svg.stockSprite {
+    background-image: url("production_icons.png");
+    background-size: 600% 300%;
+    background-repeat: no-repeat;
+    flex-shrink: 0;
+}
+
+#markers button.planPin {
+    width:25px; height:25px; z-index:3; padding:5px; border:1px dashed #225b4a;
+    border-radius:50%; color:#215945; background:#fffce4; box-shadow:0 2px 5px #1a4d3c26;
+}
+#markers .planPin svg {display:block; width:14px; height:14px}
+#markers button.planPin.chosen {color:white; background:#215945; border:1px solid #fffbe6}
+#projectDialog {width:min(540px, 94vw)}
+#projectDialog footer {flex-wrap:wrap; gap:7px}
+#projectDialog footer button {font-size:13px; padding:9px 12px}
+#projectDialog [data-op="projectRemove"] {color:#974a37; margin-right:auto}
+#tools [data-op="projectBack"] {background:#f5dfab; color:#563f1c}
+
+#markers:not(.overview) .planPin::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    width: calc(var(--pin) * 2.4);
+    height: calc(var(--pin) * 1.48);
+    border: 1.5px dashed #fffbe0;
+    border-radius: 50%;
+    box-shadow: 0 1px 4px #36442254;
+    pointer-events: none;
+}
+
+/* 中央目录专注选工具，位置与库存的变更回到岛上确认。 */
+#catalog {
+    width: min(950px, 93vw);
+    padding: clamp(18px, 2.3vw, 28px);
+    overflow: hidden;
+    gap: 15px;
+}
+#catalog header {flex-shrink: 0; gap: 18px}
+#catalog h2 {margin-right:auto; font-size:22px}
+.catalogBalance {font-weight:680; font-variant-numeric: tabular-nums}
+.catalogBalance svg, .catalogCopy ~ .flex svg {width:18px; height:18px}
+#catalog .trayClose {padding:0; background:#eeefdf}
+.catalogFilters, .catalogFilters [role=group] {display:flex; align-items:center; gap:6px}
+.catalogFilters {justify-content: space-between; flex-shrink:0}
+.catalogFilters [role=group] {gap:3px; border-radius:14px; padding:4px; background:#efefe1}
+.catalogFilters button {border-radius:11px; padding:7px 14px; font-size:14px; color:#526953}
+.catalogFilters [aria-pressed=true] {background:#215c49; color:white}
+.catalogFilters input {
+    box-sizing:border-box; min-width:0; width:min(182px, 21vw); border:1px solid #dfe2cf;
+    background:#fffef8; color:inherit; font:inherit; font-size:14px; padding:9px 12px; border-radius:13px;
+}
+#catalog section {margin:-3px -9px -6px -5px; padding:4px 8px 7px 5px; overscroll-behavior:contain}
+#catalog h3 {margin: 1px 0 8px 2px; font-size:14px; font-weight:650; color:#6c7866}
+#catalog .catalogGrid + h3 {margin-top:18px}
+.catalogGrid {display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:11px}
+.catalogCard {
+    padding:13px 12px; font-size:15px; gap:10px; overflow:hidden; position:relative;
+    min-height:106px; justify-content:flex-start; text-align:left; border:1px solid #e8e6d6;
+    background:#fffef8; border-radius:17px;
+}
+.catalogCard:hover {border-color:#95b69a; background:#f3f7e8}
+.catalogImage {
+    display:grid; place-items:center; width:33%; flex:none; height:75px; border-radius:13px;
+    background:radial-gradient(ellipse at 50% 78%, #e6e3ca 0%, #f6f3e5 63%);
+}
+.catalogImage img {width:100%; height:68px; object-fit:contain}
+.catalogImage svg {width:53px; height:53px}
+#catalog .catalogImage .sample {height:48px; width:48px; border-radius:40%}
+.catalogCopy {display:flex; flex-direction:column; min-width:0; gap:3px; flex:1; line-height:1.5}
+.catalogCopy b {font-size:16px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+.catalogCopy:has(+ .flex) b {padding-right:41px}
+.catalogCard > .flex {position:absolute; top:14px; right:12px; font-size:13px; gap:3px; color:#7c5219}
+.catalogCopy small {font-size:13px; font-weight:510; color:#526954; overflow-wrap:anywhere}
+.catalogCopy strong {font-size:12px; font-weight:560; color:#54745f}
+@media (max-width: 980px) {
+    .catalogGrid {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .catalogImage {width:29%; max-width:102px}
+    .catalogCard {min-height:98px; padding:10px 13px; gap:15px}
+    .catalogCard > .flex {top:16px}
+}
+@media (max-width: 710px) {
+    #catalog {gap:10px; padding:15px}
+    .catalogFilters {flex-wrap:wrap}
+    .catalogFilters button {font-size:13px; padding:6px 9px}
+    .catalogCard {padding:8px; gap:8px}
+    .catalogCopy b {font-size:14px}
+    .catalogCard > .flex {right:8px}
+}
+@media (max-width: 540px) {
+    .catalogGrid {grid-template-columns:1fr}
+}
+
+/* 货架只放有库存的物品，配方随选中项展开。 */
+#albumMaterials {
+    min-height:0;
+    min-width:0;
+    grid-template-columns:minmax(0,1.5fr) minmax(290px,1fr);
+    overflow:hidden;
+    gap:clamp(13px,2vw,30px);
+}
+#albumMaterials .supplyShelf, #albumMaterials article {
+    min-height:0;
+    overflow:auto;
+    overscroll-behavior:contain;
+}
+.supplyShelf {padding:0 4px 10px}
+.supplyShelf h3 {margin:0 0 9px; font-size:15px; color:#597263}
+.supplyRows + h3 {margin-top:18px}
+.supplyRows {
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(118px,1fr));
+    gap:9px;
+}
+.supplyRows button {
+    min-width:0; padding:10px 8px; display:grid; justify-items:center;
+    grid-template-rows:46px auto; border:1px solid #e7e5d6; position:relative;
+    background:#faf7eb; font-size:14px; gap:4px; border-radius:15px;
+}
+.supplyRows button:hover {background:#eff4e4}
+.supplyRows button[aria-pressed=true] {border-color:#386650; background:#e5f0dc; box-shadow:inset 0 0 0 .5px #386650}
+.supplyRows svg, #albumMaterials .supplyRows .sample {width:40px; height:40px}
+.supplyRows strong {
+    position:absolute; top:4px; right:7px; background:#fffef5dd; color:#3e5e42; font-size:12px;
+    border-radius:8px; padding:1px 5px; line-height:18px; font-variant-numeric:tabular-nums;
+}
+#albumMaterials article {padding:20px; background:#f4efdf; border-radius:18px}
+.supplyHead {display:flex; align-items:center; gap:15px}
+.supplyHead svg, #albumMaterials .supplyHead .sample {width:72px; height:72px; margin:0}
+.supplyHead h2, .supplyEmpty h2 {margin:0; font-size:22px}
+.supplyHead small {color:#47624f; font-size:14px}
+.supplyLinks {display:flex; gap:6px; flex-wrap:wrap; margin:12px 0 16px}
+.supplyLinks button {background:#e5e9d7; color:#2a543f; padding:7px 10px; font-size:13px}
+#albumMaterials article p {font-size:14px; line-height:1.7; margin:12px 0}
+.supplyUse {
+    width:100%; margin-top:8px; border-radius:12px; background:#fffdf5;
+    text-align:left; justify-content:space-between; gap:7px; padding:10px 13px;
+}
+.supplyUse:hover, .supplyLinks button:hover {background:#dde8d0}
+.supplyUse small, .supplyUse b {display:block; font-size:14px}
+.supplyUse small {font-size:12px; font-weight:500; color:#61715b}
+.supplyUse i {font-size:21px; font-style:normal}
+.supplyEmpty {grid-column:1/-1; align-self:center; justify-self:center; text-align:center}
+.supplyEmpty button {margin:18px auto}
+@media (min-width:661px) and (max-width:920px) {
+    .supplyRows {grid-template-columns:repeat(3,minmax(0,1fr))}
+    #albumMaterials article {padding:15px}
+}
+@media (max-width:660px) {
+    #albumMaterials {grid-template-columns:1fr; overflow:auto}
+    #albumMaterials .supplyShelf, #albumMaterials article {overflow:visible}
+    .supplyRows {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+#islandBook .bookAction {margin-top:12px}
+#islandBook .bookAction button {width:100%; font-size:14px; padding:9px}
+@media (min-width:661px) and (max-height:700px) {
+    .bookArt {height:125px; margin:9px 0}
+    #islandBook article {padding:13px}
+    #islandBook article h2 {font-size:20px}
+    #islandBook article p {margin:6px 0; line-height:1.6}
+}
+@media (max-width:950px) {
+    #tools button {font-size:13px; padding:8px; gap:4px}
+    #tools button svg {width:17px; height:17px}
+}
+
+.bookArt svg.stockSprite {width:auto; aspect-ratio:1 / 1}
+
+.bookAction {display:flex; gap:6px; flex-wrap:wrap}
+#islandBook .bookAction button {width:auto; min-width:90px; flex:1 0 auto; margin:0}
+#islandBook .bookAction .minor {background:#e4e7d3}

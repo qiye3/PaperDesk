@@ -254,7 +254,7 @@
         };
     }
 
-    function connect({getState, busy, toast, launch, openQuestion, openLibrary, review, refreshReceipt}) {
+    function connect({getState, busy, toast, launch, startDaily, openQuestion, openLibrary, review, refreshReceipt}) {
         let generating = false;
         let focusReward = '';
         let focusView = '';
@@ -266,27 +266,89 @@
         const draftKey = 'paperdesk.wheatbay.plan';
         // 经营草稿跟随当前窗口和岛屿。复盘跳转只指定要打开的窗口，不消耗经营草稿。
         const workKey = island => draftKey + '.island.' + island;
+        const planKey = island => draftKey + '.construction.' + island;
+        let dailyAvailable = false;
+        function canStartDaily(state, game) {
+            if (!startDaily) return false;
+            const date = PaperdeskDaily.localDate();
+            const record = PaperdeskDaily.get(state, date);
+            if (record?.attemptId || game.ledger.some(row => row.dailyDate === date)) return false;
+            if (record) return state.questions.some(q => q.id === record.questionId && !q.deletedAt);
+            return PaperdeskDaily.candidates(state, date).length > 0;
+        }
+        // 只将仍在查看的建设计划跨重启恢复。领款去向和未确认选地仍按窗口隔离。
+        function lastPlan(game) {
+            const plans = IslandFarm.current(game).plans;
+            if (!plans?.length) return;
+            const saved = JSON.parse(localStorage.getItem(planKey(game.current)));
+            if (saved && plans.some(plan => plan.id === saved.project)) return saved;
+        }
+        function expense(game, draft) {
+            if (!game || game.current !== draft?.island) return;
+            if (Number.isInteger(draft.moving)) {
+                const cell = IslandFarm.current(game).cells[draft.moving];
+                if (cell?.type === draft.type && cell.reward === draft.reward) {
+                    return {price: IslandFarm.moveCost(cell.type), label: '移动'};
+                }
+                return;
+            }
+            if (draft.terrain) {
+                const quote = IslandFarm.terrainQuote(game, draft.changes);
+                if (!quote.error) return {price: quote.cost, label: '铺设'};
+                return;
+            }
+            if (draft.id && Number.isInteger(draft.index)) {
+                const placement = IslandFarm.placementFor(game, draft.id, draft.index);
+                if (placement) return {price: placement.price, label: '安放'};
+                return;
+            }
+            if (draft.project) {
+                const plan = IslandFarm.current(game).plans?.find(row => row.id === draft.project);
+                if (!plan) return;
+                const quote = IslandFarm.projectStatus(game, plan);
+                const name = IslandItems.objects[plan.type][0];
+                return {price: quote.price, label: '建' + name, ready: !quote.occupied && !quote.lock &&
+                    !Object.keys(quote.missing).length};
+            }
+            if (draft.parcel !== undefined && IslandFarm.parcels[draft.parcel]) {
+                return {price: IslandFarm.parcelQuote(game, draft.parcel, draft.supplyLand).price, label: '扩地'};
+            }
+            if (draft.indices?.length && IslandFarm.seedPrices[draft.type]) {
+                const price = IslandFarm.seedPrice(draft.type, draft.reward);
+                return {price: draft.indices.length * price, label: '播种'};
+            }
+            if (draft.type && !draft.reward && !draft.id && IslandFarm.costs[draft.type]) {
+                return {price: IslandFarm.costs[draft.type], label: '建' + IslandItems.objects[draft.type][0]};
+            }
+            if (draft.oven) return {price: IslandPicnic.oven.price, label: '建烤炉'};
+            if (draft.facility !== undefined) {
+                const cell = IslandFarm.current(game).cells[draft.facility];
+                const quote = cell && IslandProduction.quote(game, cell, draft.output, draft.units);
+                if (quote?.price) return {price: quote.price, label: '开采'};
+            }
+        }
         root.PaperdeskWheatbay.returnLabel = id => {
             const draft = JSON.parse(sessionStorage.getItem(draftKey));
             if (draft?.attemptId !== id) return '';
-            return draft.indices && IslandFarm.seedPrices[draft.type] ? '回岛继续播种' : '返回麦穗湾';
+            const goal = expense(JSON.parse(localStorage.getItem(saveKey)), draft);
+            if (!goal) return '返回麦穗湾';
+            return goal.ready === false ? '回岛查看计划' : '回岛继续' + goal.label;
         };
-        root.PaperdeskWheatbay.sowingGoal = attempt => {
+        root.PaperdeskWheatbay.earningGoal = attempt => {
             const draft = JSON.parse(sessionStorage.getItem(draftKey));
-            if (draft?.attemptId !== attempt.id || !draft.indices?.length || !enabled()) return;
+            if (draft?.attemptId !== attempt.id || !enabled()) return;
             const game = JSON.parse(localStorage.getItem(saveKey));
-            if (!game || game.current !== draft.island) return;
-            const price = IslandFarm.seedPrice(draft.type, draft.reward);
-            const missing = draft.indices.length * price - game.coins;
-            if (!price) return;
+            const goal = expense(game, draft);
+            if (!goal) return;
+            const missing = goal.price - game.coins;
             if (missing <= 0) return {ready: true};
             const state = getState();
             const next = IslandStudy.correctionTarget({...state, attempts: [attempt]}, game) ||
                 IslandStudy.correctionTarget(state, game);
-            return {missing, next};
+            return {missing, next, label: goal.label};
         };
         root.PaperdeskWheatbay.continueEarning = attempt => {
-            const next = root.PaperdeskWheatbay.sowingGoal(attempt)?.next;
+            const next = root.PaperdeskWheatbay.earningGoal(attempt)?.next;
             if (!next) return;
             const draft = JSON.parse(sessionStorage.getItem(draftKey));
             sessionStorage.setItem(draftKey, JSON.stringify({...draft, attemptId: next.id}));
@@ -384,9 +446,13 @@
             if (!frame || busy() || !enabled() || getState().active) {
                 return;
             }
+            // 在侧栏进入后即可使用键盘移动，不必先点一下画布。
+            if (details.initial && !document.activeElement?.matches('input, textarea, select, [contenteditable]')) {
+                frame.focus?.({preventScroll: true});
+            }
             const intent = JSON.parse(sessionStorage.getItem(draftKey));
             const work = details.initial && JSON.parse(sessionStorage.getItem(workKey(game.current)));
-            const draft = work || intent;
+            const draft = intent?.attemptId ? intent : work || intent || (details.initial && lastPlan(game));
             if (intent) sessionStorage.removeItem(draftKey);
             frame.contentWindow.postMessage(
                 {
@@ -395,7 +461,7 @@
                     message,
                     ...details,
                     generating,
-                    focusReward, focusView, earning,
+                    focusReward, focusView, earning, dailyAvailable,
                     draft,
                     foreground,
                     folded: localStorage.getItem(foldedKey) === PaperdeskDaily.localDate(),
@@ -404,6 +470,19 @@
             );
             focusReward = focusView = '';
         }
+        // 进入沙箱页时 Chromium 可能只把焦点交给 iframe 标签，第一次点地图前按键仍由宿主收到。
+        function forwardCameraKey(event) {
+            if (!['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code)) return;
+            const frame = document.getElementById('wheatbay');
+            if (!frame || busy() || !enabled() || getState().active) return;
+            const down = event.type === 'keydown';
+            if (down && (event.defaultPrevented || event.metaKey || event.altKey || event.ctrlKey ||
+                event.isComposing || (event.target !== frame && event.target !== document.body))) return;
+            if (down) event.preventDefault();
+            if (!event.repeat) frame.contentWindow.postMessage({wheatbay: 'cameraKey', down, code: event.code}, '*');
+        }
+        document.addEventListener?.('keydown', forwardCameraKey);
+        document.addEventListener?.('keyup', forwardCameraKey);
         root.paperdesk?.onWindowFocus((focused) => {
             foreground = focused;
             document.getElementById('wheatbay')?.contentWindow.postMessage(
@@ -562,6 +641,13 @@
                 const key = workKey(data.island);
                 if (data.draft) sessionStorage.setItem(key, JSON.stringify(data.draft));
                 else sessionStorage.removeItem(key);
+                const saved = planKey(data.island);
+                if (data.draft?.project) {
+                    const {island, project, camera} = data.draft;
+                    localStorage.setItem(saved, JSON.stringify({island, project, camera}));
+                } else if (!data.draft?.returnProject) {
+                    localStorage.removeItem(saved);
+                }
                 return;
             }
             if (data.action === 'foldToday') {
@@ -588,6 +674,7 @@
                 const {xp, coins, level} = game;
                 IslandStudy.refresh(game, state, now);
                 const target = IslandStudy.correctionTarget(state, game);
+                dailyAvailable = canStartDaily(state, game);
                 earning = target ? (target.grading ? 'grade' : 'correct') : 'challenge';
                 save(game);
                 const rewards = [];
@@ -658,6 +745,17 @@
             }
             if (action === 'startArchive') {
                 return startArchive(data);
+            }
+            if (action === 'daily') {
+                if (!data.draft || !canStartDaily(state, game) || data.date !== PaperdeskDaily.localDate()) {
+                    return dispatch({action: 'refresh', background: true}, state);
+                }
+                startDaily(data.date);
+                const active = getState().active;
+                if (active?.dailyDate === data.date) {
+                    sessionStorage.setItem(draftKey, JSON.stringify({...data.draft, attemptId: active.id}));
+                }
+                return;
             }
             if (action === 'correct') {
                 const target = IslandStudy.correctionTarget(state, game);
@@ -731,13 +829,19 @@
             const before = game.coins;
             const message = IslandFarm.act(game, data, now);
             if (!message) {
-                if (['sow', 'buildLine', 'terrain', 'place', 'restore', 'unlock'].includes(action)) {
+                if (['sow', 'buildLine', 'terrain', 'place', 'restore', 'move', 'unlock'].includes(action) ||
+                    (action === 'project' && ['build', 'cancel'].includes(data.task))) {
                     sessionStorage.removeItem(workKey(game.current));
                 }
                 save(game);
             }
             // 一次性落地动作不写入存档，重新进入岛屿或切换昼夜时不会重复播放。
-            const placed = !message && ['place', 'move', 'restore'].includes(action) ? data.index : undefined;
+            const built = action === 'project' && data.task === 'build';
+            const placed = !message && (built || ['place', 'move', 'restore'].includes(action)) ? data.index : undefined;
+            const projectResult = action === 'project' ? {
+                id: data.task === 'save' && !message ? IslandFarm.current(game).plans.at(-1).id : data.id,
+                task: data.task, error: message,
+            } : undefined;
             const copy = action === 'copy' ? {date: data.reward, error: message} : undefined;
             let feedback = message;
             if (!message && (action === 'light' || action === 'takeLight' || action === 'copy' && data.place)) {
@@ -751,10 +855,13 @@
             if (!message && action === 'buildLine') {
                 feedback = '已铺设 ' + data.indices.length + ' 格' + (data.type === 'path' ? '石板路' : '木栅栏');
             }
-            const produced = action === 'produce' ? data.index : undefined;
+            if (!message && action === 'upgrade') {
+                feedback = IslandItems.objects[data.type][0] + ' · 已' + IslandItems.upgrades[data.type].name;
+            }
+            const produced = ['produce', 'upgrade'].includes(action) ? data.index : undefined;
             const harvested = action === 'harvestCrops' && !message;
             const picnicResult = action === 'picnic' ? {task: data.task, error: message} : undefined;
-            send(game, feedback, {placed, copy, sowing, produced, harvested, picnicResult});
+            send(game, feedback, {placed, copy, sowing, produced, harvested, picnicResult, projectResult});
         }
         const pane = islandPane(getState, () => {
             if (busy() || !enabled() || getState().active) return;

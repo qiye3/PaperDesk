@@ -25,6 +25,17 @@ const dailyAlbum = (() => {
     const materials = field('Materials');
     const views = new Map();
     let view = 'mine';
+    let inventoryView;
+    let guideView = 'book';
+    const guide = name => name === 'book' || name === 'history';
+    const boxIcon = field('Title').querySelector('path');
+    const boxPath = boxIcon.getAttribute('d');
+    const guidePath = 'M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21';
+    function inventory() {
+        const material = Object.values(game.stock).some(Boolean) || Object.values(game.tileStock).some(Boolean);
+        const objects = game.storage.length || game.collection.some(item => !items.isSeed(item.kind) && farm.inStock(item));
+        open(inventoryView || (material && !objects ? 'materials' : 'mine'));
+    }
     let resume;
     let size;
     let pendingLight = false;
@@ -54,7 +65,7 @@ const dailyAlbum = (() => {
             [...new Set(values)].map((name) => `<option>${esc(name)}</option>`).join('');
     }
     function remember() {
-        if (ready && view !== 'materials') {
+        if (ready && (view === 'history' || view === 'mine')) {
             views.set(view, {
                 query: query.value, month: month.value, kind: kind.value, owned: owned.value,
                 sort: sort.value, page, selected, top: dialog.open && !browser.hidden ? shelf.scrollTop : scrollTop,
@@ -64,6 +75,10 @@ const dailyAlbum = (() => {
     function filters() {
         month.innerHTML = options('全部月份', catalog.filter(item => !item.basic).map(item => item.date.slice(0, 7)));
         kind.innerHTML = options('全部类别', catalog.map(item => chapter(item)));
+        if (view === 'mine') {
+            kind.innerHTML += '<optgroup label="所在岛屿">' + game.islands.map((_, i) =>
+                '<option value="island.' + i + '">' + farm.names[i] + '</option>').join('') + '</optgroup>';
+        }
         for (const input of [month, kind, owned, sort]) {
             const key = input.id.slice(5).toLowerCase();
             input.value = resume[key] || '';
@@ -72,26 +87,15 @@ const dailyAlbum = (() => {
         ready = true;
         search(resume.page || 0);
     }
-    function showMaterials() {
-        const foods = ['biscuit', 'bread'];
-        const showFood = game.picnic.oven || foods.some(type => game.stock[type]);
-        const rows = Object.entries(game.stock).filter(([id]) => showFood || !foods.includes(id));
-        const harvest = rows.map(([id, count]) => harvestRow(id, count)).join('');
-        const tiles = Object.entries(items.terrain).filter(([, tile]) => tile[3]).map(([type, [name, what, use]]) =>
-            `<div class="row harvest"><i class="sample ${type}"></i>
-                <div><b>${name}</b><span class="sub">${what}<br>${use}</span></div>
-                <strong>${game.tileStock[type] || 0}</strong></div>`
-        ).join('');
-        materials.innerHTML = '<div>' + heading('收成', picnicShortcut()) + harvest + '</div><div>' +
-            heading('地形块', button('terrainOpen', screen === 'terrain' ? '继续试铺' : '编辑地形', 'minor')) +
-            tiles + '</div>';
+    // 普通设施分开保存不同升级状态，限定款按原定稿日期查找。
+    function assetKey(cell) {
+        return cell.reward || 'base-' + cell.type + (cell.upgraded ? '.2' : '');
     }
-    // 收藏按定稿日识别。普通建筑按类型合并，保留每件原岛和原位，不改动存档。
     function indexStorage() {
         returned.clear();
         locations.clear();
         for (const record of game.storage.slice().reverse()) {
-            const key = record.object.reward || 'base-' + record.object.type;
+            const key = assetKey(record.object);
             if (!returned.has(key)) returned.set(key, []);
             returned.get(key).push(record);
         }
@@ -103,7 +107,7 @@ const dailyAlbum = (() => {
         game.islands.forEach((island, i) => {
             for (const [index, cell] of Object.entries(island.cells)) {
                 if (cell.type === 'house' || cell.type === 'picnic' || (cell.crop && !cell.reward)) continue;
-                add(cell.reward || 'base-' + cell.type, i, Number(index));
+                add(assetKey(cell), i, Number(index));
             }
             for (const date of island.lights || []) add(date, i, null);
         });
@@ -118,13 +122,15 @@ const dailyAlbum = (() => {
         const cards = [];
         for (const key of keys) {
             if (claimed.has(key)) {
-                cards.push(claimed.get(key));
+                const item = claimed.get(key);
+                if (!items.isSeed(item.kind)) cards.push(item);
             } else if (key.startsWith('base-')) {
-                const kind = key.slice(5);
-                cards.push({date: key, basic: true, kind, name: items.objects[kind][0], color: '乳白'});
+                const [kind, tier] = key.slice(5).split('.');
+                const name = items.objects[kind][0] + (tier ? ' Ⅱ' : '');
+                cards.push({date: key, basic: true, kind, upgraded: Boolean(tier), name, color: '乳白'});
             }
         }
-        return cards.sort((a,b)=>chapterOrder(a)-chapterOrder(b));
+        return cards.sort((a, b) => Number(!stockCount(a)) - Number(!stockCount(b)) || chapterOrder(a) - chapterOrder(b));
     }
     function stockCount(item) {
         const collectible = claimed.get(item.date);
@@ -136,18 +142,24 @@ const dailyAlbum = (() => {
         request++;
         clearSelection();
         ready = false;
-        view = next;
+        const focus = date && game.collection.find(item => item.date === date);
+        view = next === 'mine' && focus && items.isSeed(focus.kind) ? 'history' : next;
+        if (guide(view)) guideView = view;
+        else inventoryView = view;
         resume = date ? {selected: date} : filter || views.get(view) || {};
         selected = resume.selected || '';
         query.value = resume.query || '';
         claimed.clear();
         for (const item of game.collection) claimed.set(item.date, item);
         indexStorage();
-        field('Label').textContent = '仓库';
         field('Balance').innerHTML = money(game.coins);
         notice.textContent = '';
-        for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.dataset.view === view));
-        field('Label').textContent = view==='book'?'图鉴':'仓库';
+        for (const tab of tabs.children) {
+            tab.hidden = guide(tab.dataset.view) !== guide(view);
+            tab.setAttribute('aria-pressed', String(tab.dataset.view === view));
+        }
+        field('Label').textContent = guide(view) ? '图鉴' : '仓库';
+        boxIcon.setAttribute('d', guide(view) ? guidePath : boxPath);
         browser.hidden = detail.hidden = view === 'materials' || view==='book';
         element('islandBook').hidden = view!=='book';
         materials.hidden = view !== 'materials';
@@ -157,22 +169,24 @@ const dailyAlbum = (() => {
         }
         if (view==='book') {
             request++;
-            islandBook.open();
+            islandBook.open(date);
             return;
         }
         if (view === 'materials') {
-            showMaterials();
+            supplies.show(date);
             return;
         }
         query.focus({preventScroll: true});
         const history = view === 'history';
         size = pageSize();
-        query.placeholder = history ? '搜索名称、颜色或日期' : '搜索名称、颜色、岛屿或日期';
+        query.placeholder = '搜索名称、颜色或日期';
+        sort.options[0].textContent = history ? '最近优先' : '库存优先';
+        kind.setAttribute('aria-label', history ? '类别' : '类别或所在岛屿');
         month.hidden = owned.hidden = !history;
         scope.hidden = history;
         owned.innerHTML = history
             ? '<option value="">全部状态</option><option value="yes">已获得</option><option value="no">未获得</option>'
-            : options('全部', ['可安放', '可播种', '岛上']);
+            : options('全部', ['可安放', '岛上']);
         if (history) {
             retry();
         } else {
@@ -181,7 +195,7 @@ const dailyAlbum = (() => {
         }
     }
     function resizeShelf() {
-        if (!dialog.open || !exam.hidden || view === 'materials' || size === pageSize()) return;
+        if (!dialog.open || !exam.hidden || !['mine', 'history'].includes(view) || size === pageSize()) return;
         size = pageSize();
         if (!ready) return;
         resume = {selected};
@@ -201,21 +215,20 @@ const dailyAlbum = (() => {
     function locationMatches(item) {
         if (!owned.value) return true;
         if (view === 'history') return claimed.has(item.date) === (owned.value === 'yes');
-        if (owned.value === '可播种') return items.isSeed(item.kind);
         if (owned.value === '可安放') return !items.isSeed(item.kind) && stockCount(item) > 0;
         return locations.has(item.date) || game.picnic.gift === item.date;
     }
     function matches(item) {
         if (month.value && !item.date.startsWith(month.value)) return false;
-        if ((kind.value && chapter(item) !== kind.value) || !locationMatches(item)) return false;
+        if (!locationMatches(item)) return false;
+        if (kind.value.startsWith('island.')) {
+            const index = Number(kind.value.slice(7));
+            if (!locations.get(item.date)?.[index]?.length && !(index === 0 && game.picnic.gift === item.date)) return false;
+        } else if (kind.value && chapter(item) !== kind.value) return false;
         const text = query.value.trim().toLowerCase();
         if (!text) return true;
         const terms = [item.name, item.basic ? '' : item.date, item.color, item.motif, chapter(item)];
-        if (terms.join(' ').toLowerCase().includes(text)) return true;
-        if (view === 'history') return false;
-        const records = returned.get(item.date) || [];
-        return game.islands.some((_, i) => farm.names[i].includes(text) &&
-            (records.some(record => record.island === i) || locations.get(item.date)?.[i].length));
+        return terms.join(' ').toLowerCase().includes(text);
     }
     function clearSelection() {
         preview.mount(null);
@@ -259,6 +272,7 @@ const dailyAlbum = (() => {
         }
         // 继续输入但结果页没变时，保留当前模型的朝向和缩放。
         if (dates.length === models.length && models.every((item, index) => item.date === dates[index])) {
+            resume = {};
             return;
         }
         if (view === 'history') {
@@ -271,6 +285,7 @@ const dailyAlbum = (() => {
     function archiveAction(item) {
         const fee = farm.archiveFee;
         const blocked = farm.archiveBlock(game, item, Date.now());
+        if (!game.challenge && (blocked === '暂无可用限时卷' || blocked === '金币不足')) return libraryAction();
         if (blocked === '金币不足' && game.challenge && !game.challenge.archive) {
             return `<div class="albumPrice"><small>补开 ${fee} 枚 · 还差 ${fee - game.coins} 枚</small>
                 <button id="albumArchive" class="minor">预览试卷</button></div>`;
@@ -318,7 +333,7 @@ const dailyAlbum = (() => {
         if (!dialog.open || !exam.hidden) return;
         if (view==='book') return islandBook.open();
         if (view === 'materials') {
-            showMaterials();
+            supplies.show();
             return;
         }
         if (!ready) return;
@@ -334,7 +349,12 @@ const dailyAlbum = (() => {
             pendingLight = false;
             notice.textContent = copy?.error || game.message || '';
             const prior = models;
+            // 安放、收回或添购同款时，数量排序可能让它换页。保留正在看的那件。
+            if (view === 'mine' && item && !locationMatches(item)) owned.value = '';
+            if (view === 'mine' && item && kind.value.startsWith('island.') && !matches(item)) kind.value = '';
+            resume = {selected};
             search(page);
+            if (view === 'mine') resume = {};
             // 只更新库存与动作，保留正在查看的模型朝向。
             if (models === prior && field('Actions')) {
                 const current = models.find(entry => entry.date === selected);
@@ -362,16 +382,19 @@ const dailyAlbum = (() => {
         start.textContent = '支付 ' + farm.archiveFee + ' 金币并开考';
         element('grade').disabled = false;
     }
+    function libraryAction() {
+        return '<div class="albumPrice"><small>' + esc(game.gap) + '</small>' +
+            button('addQuestion', '添加题目', 'primary') + '</div>';
+    }
     function collectionAction(item) {
         const unlocked = claimed.get(item.date);
         if (!unlocked && !item.basic) {
             if (selected !== PaperdeskTime.date()) {
                 return archiveAction(item);
             }
-            if (selected === game.offer.date && game.challenge && !game.claimed && !game.generating) {
-                return button('exam', '查看限时卷　·　' + game.challenge.minutes + ' 分钟　›', 'primary');
-            }
-            return '';
+            if (!game.challenge) return libraryAction();
+            if (game.generating) return '<small>今日物品准备中</small>';
+            return button('exam', '查看限时卷　·　' + game.challenge.minutes + ' 分钟　›', 'primary');
         }
         const type = items.placement[item.kind];
         const attributes = `data-type="${type}" data-reward="${esc(item.date)}"`;
@@ -385,12 +408,18 @@ const dailyAlbum = (() => {
         const stock = stockCount(item);
         let action;
         if (stored.length) {
-            action = button('stored', '安放', 'primary', `data-id="${esc(stored[0].id)}"`);
+            const original = stored.some(row => farm.canReturn(game, row));
+            const price = farm.moveCost(stored[0].object.type);
+            const label = unlocked && farm.inStock(unlocked) ? '免费安放' : original ? '原位免费 · 移位 ' + price + ' 金币' : '移位 ' + price + ' 金币';
+            action = button('stored', label, 'primary', 'data-id="' + esc(stored[0].id) + '"');
         } else if (stock > 0) {
             action = water ? '<button class="primary" id="albumLight">放到海上</button>' :
-                button('plan', '安放', 'primary', attributes);
+                button('plan', '免费安放', 'primary', attributes);
         } else if (item.basic) {
-            action = local.length ? button('locate', '在岛上查看', 'primary', `data-index="${local[0]}"`) : '';
+            const island = local.length ? game.current : islands.findIndex(plots => plots.length);
+            const label = local.length ? '在岛上查看' : '去' + farm.names[island] + '查看';
+            action = island < 0 ? '' : button('itemLocate', label, 'primary',
+                'data-index="' + islands[island][0] + '" data-island="' + island + '"');
         } else {
             const price = farm.copyPrices[item.kind];
             action = game.coins >= price
@@ -401,7 +430,9 @@ const dailyAlbum = (() => {
         const counts = islands.flatMap((slots, i) => slots.length ? [farm.names[i] + ' ×' + slots.length] : []);
         const withResident = game.picnic.gift === item.date;
         const holder = withResident ? '小禾 ×1' : '';
-        const status = [stock ? '库存 ' + stock : '', holder, ...counts].filter(Boolean).join('　');
+        const fresh = unlocked ? farm.inStock(unlocked) : 0;
+        const amount = stored.length && fresh ? '新物品 ' + fresh + ' · 收回 ' + stored.length : stock ? '库存 ' + stock : '';
+        const status = [amount, holder, ...counts].filter(Boolean).join('　');
         if (!item.basic && game.current === 0 && !editingDraft() && !portStudio.active() && !takeBack) {
             if (withResident) {
                 action = button('picnicOpen', '从小禾处取回', 'minor', 'data-type="display"') + action;
@@ -420,12 +451,14 @@ const dailyAlbum = (() => {
             button.setAttribute('aria-pressed', String(Number(button.dataset.slot) === index));
         }
         const title = heading(chapter(item) + (item.basic ? '' : '　·　' + esc(item.date)));
-        const info = item.basic ? description(items.objects[item.kind]) : prize(item, false);
+        const info = item.basic ? description(items.storedDescription(item)) : prize(item, false);
         detail.innerHTML = modelCard(item) + title + info + '<div id="albumActions">' + collectionAction(item) + '</div>';
         preview.mount(detail.querySelector('.modelCard'), item);
     }
     // 今日卡片和图鉴共用同一份挑战。确认前不启动计时，也不重选题目。
-    function showExam(archive = false) {
+    let examDraft;
+    function showExam(archive = false, draft = null) {
+        examDraft = draft;
         if (game.offer.date !== PaperdeskTime.date()) {
             dialog.close();
             send('refresh');
@@ -476,6 +509,7 @@ const dailyAlbum = (() => {
         field('Label').focus({preventScroll: true});
     }
     function clearExam() {
+        examDraft = null;
         cancelArchive();
         notice.textContent = '';
         exam.hidden = true;
@@ -483,7 +517,7 @@ const dailyAlbum = (() => {
         browser.hidden = false;
         tabs.hidden = false;
         field('Balance').hidden = false;
-        field('Label').textContent = '仓库';
+        field('Label').textContent = guide(view) ? '图鉴' : '仓库';
     }
     function returnFromExam() {
         if (!ready) {
@@ -518,7 +552,6 @@ const dailyAlbum = (() => {
     }
     function caption(item) {
         if (view === 'history') return item.date;
-        if (items.isSeed(item.kind)) return '可播种';
         const count = stockCount(item);
         if (!count && game.picnic.gift === item.date) {
             return '小禾';
@@ -641,5 +674,5 @@ const dailyAlbum = (() => {
     function draft() {
         return {island: game.current, album: view, date: selected};
     }
-    return {open, receive, showExam, sync, archiveError, draft, confirmCopy, copyPrice, current: () => view};
+    return {open, inventory, guide: () => open(guideView), receive, showExam, sync, archiveError, draft, examDraft: () => examDraft, confirmCopy, copyPrice, current: () => view};
 })();

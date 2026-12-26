@@ -224,6 +224,6 @@ window.PaperdeskDailyUI = {
             }
         });
 
-        return {prepare, cardHTML, rollover, settingsHTML, bindSettings};
+        return {prepare, openRecord, cardHTML, rollover, settingsHTML, bindSettings};
     },
 };

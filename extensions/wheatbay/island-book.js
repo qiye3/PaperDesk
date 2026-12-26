@@ -55,12 +55,7 @@ function islandIllustration(entry, paint = 0) {
 }
 
 function recipeLock(type) {
-    const level = items.objects[type]?.[3];
-    if (!level) return '';
-    if (game.level < level) return 'Lv.' + level + ' 解锁';
-    if (type === 'mill' && game.islands.length < 2) return '需开通风车湾';
-    if (level === 9 && game.islands.length < 3) return '需开通潮汐岛';
-    return '';
+    return farm.lock(game, type)?.label || '';
 }
 
 function islandCost(entry) {
@@ -80,7 +75,7 @@ function islandCost(entry) {
     if (origin === 'terrain')
         return kind === 'grass' ? '收回地形' : '库存 ' + stock + ' · ' + items.terrain[kind][3] + ' 金币';
     if (origin === 'stock') return '库存 ' + stock;
-    if (origin === 'crop' && kind === 'bloom' && game.islands.length < 3) return '需开通潮汐岛';
+    if (origin === 'crop' && recipeLock(kind)) return recipeLock(kind);
     if (origin === 'crop') return items.duration(items.minutes[kind]) + ' · ' + farm.seedPrices[kind] + ' 金币';
     if (origin === 'daily') {
         if (!item) return '每日收藏 · 未获得';
@@ -90,9 +85,8 @@ function islandCost(entry) {
     }
     if (stored.length) return '已收回 ×' + stored.length;
     if (!Object.hasOwn(farm.costs, kind)) return '初始安放';
-    const [, , , , ingredient, amount] = items.objects[kind];
     const price = farm.costs[kind];
-    return recipeLock(kind) || items.stock[ingredient] + ' ×' + amount + (price ? ' · ' + price + ' 金币' : '');
+    return recipeLock(kind) || picnicCost(items.buildingMaterials(kind)) + (price ? ' · ' + price + ' 金币' : '');
 }
 
 // 四册共用同一索引。切换章节不会更改仓库数量、经营计时或每日图鉴的获取记录。
@@ -155,6 +149,38 @@ const islandBook = (() => {
         }
         return html;
     }
+    function action(entry) {
+        const {kind, origin, item, stock, stored, places} = entry;
+        const attr = 'data-type="' + kind + '"';
+        const jump = (op, name, data = attr) => button(op, name, 'trayPay', data);
+        if (origin === 'terrain') return jump('terrainOpen', '去铺设');
+        if (origin === 'port') {
+            const island = districtOf(kind);
+            if (island !== null && island !== game.current) {
+                return jump('bookGate', '查看' + farm.names[island], 'data-index="' + island + '"');
+            }
+            return jump('bookPort', '布置景观');
+        }
+        if (origin === 'stock') {
+            const source = jump('source', materialAction(kind));
+            return source + (stock ? button('materials', '查看库存', 'minor', attr) : '');
+        }
+        if (origin === 'crop') {
+            const lock = farm.lock(game, kind);
+            return lock ? jump('bookGate', lock.label) : jump('plan', '选地播种');
+        }
+        if (origin === 'daily') {
+            if (!item || items.isSeed(kind)) {
+                return jump('bookHistory', '查看每日图鉴', item ? 'data-reward="' + item.date + '"' : '');
+            }
+            return jump('collection', '在仓库查看', 'data-reward="' + item.date + '"');
+        }
+        if (stored.length) return jump('collection', '安放库存', 'data-reward="base-' + kind + (stored[0].object.upgraded ? '.2' : '') + '"');
+        if (Object.hasOwn(farm.costs, kind)) return jump('plan', recipeLock(kind) ? '预先规划' : '选址建造');
+        const placed = places.find(row => row.island === game.current);
+        if (placed) return jump('locate', '在岛上查看', 'data-index="' + placed.index + '"');
+        return '';
+    }
     function details(entry) {
         const text = entry.item ? items.describe(entry.item) : entry;
         const locations = game.islands
@@ -173,7 +199,8 @@ const islandBook = (() => {
                 statuses.push('小禾 ×1');
             }
         }
-        const connections = entry.links.map(({id, label}) => {
+        const links = [...entry.links].sort((a, b) => Number(b.label === '来源') - Number(a.label === '来源'));
+        const connections = links.map(({id, label}) => {
             const matches = [...records.values()].filter(row => row.id === id);
             return matches.map(match => link(match, '<small>' + label + '</small>' + esc(match.name) + '　›')).join('');
         });
@@ -195,7 +222,7 @@ const islandBook = (() => {
             '</p>' +
             '<strong>' +
             esc(statuses.join('　·　')) +
-            '</strong>' +
+            '</strong><div class="bookAction">' + action(entry) + '</div>' +
             info
         );
     }
@@ -219,7 +246,7 @@ const islandBook = (() => {
     }
     page.onclick = event => {
         const target = event.target.closest('button');
-        if (!target) return;
+        if (!target || target.dataset.op) return;
         if (target.hasAttribute('data-prev')) {
             chosen = history.pop();
         } else if (target.dataset.book !== chosen) {
@@ -229,8 +256,12 @@ const islandBook = (() => {
         }
         display();
     };
-    function open() {
+    function open(key) {
         records = islandContents(game, portStudio.layout);
+        if (key && records.has(key)) {
+            chosen = key;
+            history = [];
+        }
         display();
     }
     return {open};

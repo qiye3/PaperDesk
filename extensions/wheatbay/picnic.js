@@ -10,12 +10,6 @@ function giftImage(item) {
     return scene.thumbnail({item, origin: 'daily', kind: item.kind, key: 'edition.' + item.date});
 }
 
-function picnicShortcut() {
-    if (game.current !== 0 || editingDraft() || portStudio.active()) {
-        return '';
-    }
-    return button('picnicOpen', '送给小禾', 'minor');
-}
 function picnicGift() {
     return game.collection.find(item => item.date === game.picnic.gift);
 }
@@ -33,11 +27,13 @@ function picnicMealList() {
     const cards = [picnicOption('麦穗帽饰', detail, hasPin ? action : '送小麦 ×1',
         'data-task="pin"' + (!hasPin && !game.stock.wheat ? ' disabled' : ''), cropIcon('wheat'))];
     for (const [type, meal] of Object.entries(IslandPicnic.meals)) {
-        const ready = IslandPicnic.afford(game, meal.cost);
+        if (meal.level > game.level || meal.island >= game.islands.length) continue;
+        const missing = Object.keys(IslandProduction.missing(game, meal.cost))[0];
         const amounts = Object.entries(meal.cost).map(([id, count]) => items.stock[id] + ' ' + game.stock[id] + '/' + count);
         const effect = game.picnic.styles.includes(type) ? '一起野餐' : '解锁' + meal.style;
-        cards.push(picnicOption(meal.name, amounts.join(' · '), ready ? effect : '缺食材',
-            'data-task="meal" data-type="' + type + '"' + (ready ? '' : ' disabled'),
+        const source = missing && 'data-task="source" data-type="' + missing + '" data-count="' + meal.cost[missing] + '"';
+        cards.push(picnicOption(meal.name, amounts.join(' · '), missing ? materialAction(missing) : effect,
+            source || 'data-task="meal" data-type="' + type + '"',
             cropIcon(type === 'breakfast' ? 'egg' : type)));
     }
     return cards.join('');
@@ -69,26 +65,44 @@ function picnicKitchen() {
     const {oven, batch} = game.picnic;
     const rule = IslandPicnic.oven;
     if (!oven) {
-        const ready = game.level >= rule.level && game.coins >= rule.price && IslandPicnic.afford(game, rule.cost);
-        return '<p>一座红砖小烤炉。<br>可以把小麦烤成麦饼，或用面粉烤面包。</p>' +
+        const locked = game.level < rule.level;
+        const ready = IslandPicnic.afford(game, rule.cost);
+        const label = locked ? '查看等级' : !ready ? '去种小麦' : game.coins < rule.price ? earningLabel() : '建造';
+        const task = locked ? 'level' : !ready ? 'source' : game.coins < rule.price ? 'earn' : 'install';
+        return '<p>一座红砖小烤炉。<br>可以烘焙麦饼和面包，也能做果酱和烘蛋。</p>' +
             picnicOption('加建烤炉', 'Lv.' + rule.level + ' · 小麦 ' + game.stock.wheat +
             '/' + rule.cost.wheat + ' · 金币 ' + game.coins + '/' + rule.price,
-            ready ? '建造' : '条件未满足', 'data-task="install"' + (ready ? '' : ' disabled'));
+            label, 'data-task="' + task + '" data-type="wheat" data-count="' + rule.cost.wheat + '"');
     }
     const cards = [];
     if (batch) {
         const ready = Date.now() >= batch.due;
         const label = ready ? '已经烤好' : maturityTime(batch.due) + ' 出炉';
-        const amount = IslandPicnic.recipes[batch.type].count;
+        const amount = batch.count ?? IslandPicnic.recipes[batch.type].count;
         return picnicOption(items.stock[batch.type] + ' ×' + amount, label, ready ? '收取' : '烘焙中',
             'data-task="collect"' + (ready ? '' : ' disabled'));
     }
-    for (const [type, recipe] of Object.entries(IslandPicnic.recipes)) {
-        const ready = IslandPicnic.afford(game, recipe.cost);
-        const material = Object.keys(recipe.cost)[0];
-        const detail = picnicCost(recipe.cost) + ' · 库存 ' + game.stock[material] + ' · ' + rule.hours + ' 小时';
-        cards.push(picnicOption(items.stock[type] + ' ×' + recipe.count, detail, ready ? '烘焙' : '缺原料',
-            'data-task="bake" data-type="' + type + '"' + (ready ? '' : ' disabled'), cropIcon(type)));
+    const {upgraded} = game.picnic;
+    const cell = {type: 'oven', upgraded};
+    if (upgraded) cards.push(workshop.amountPicker(workshop.ovenUnits(), 'picnicUnits'));
+    for (const type of Object.keys(IslandPicnic.recipes)) {
+        const order = IslandProduction.quote(game, cell, type, workshop.ovenUnits());
+        if (!order) continue;
+        const shortage = Object.keys(order.missing)[0];
+        const detail = picnicCost(order.cost) + ' · ' + items.duration(order.minutes);
+        const action = shortage ? '缺' + items.stock[shortage] + ' ›' : '烘焙';
+        const attr = shortage ? 'data-task="source" data-type="' + shortage + '" data-count="' + order.cost[shortage] + '"' :
+            'data-task="bake" data-type="' + type + '"';
+        cards.push(picnicOption(workshop.productName(order), detail, action, attr, cropIcon(type)));
+    }
+    if (!upgraded) {
+        const upgrade = items.upgrades.oven;
+        const missing = Object.keys(IslandProduction.missing(game, upgrade.cost))[0];
+        const locked = game.islands.length <= upgrade.island;
+        const action = locked ? '需开通风车湾' : missing ? '缺' + items.stock[missing] + ' ›' : '升级';
+        const attr = locked ? 'data-task="map"' : missing ? 'data-task="source" data-type="' + missing + '" data-count="' + upgrade.cost[missing] + '"' :
+            'data-task="upgrade"';
+        cards.push(picnicOption(upgrade.name + ' · 可烤双份', picnicCost(upgrade.cost), action, attr));
     }
     return cards.join('');
 }
@@ -135,7 +149,7 @@ picnicDialog.oninput = event => {
     picnicSearch = event.target.value;
     element('giftInventory').innerHTML = giftInventory();
 };
-function confirmPicnic(task, type, reward) {
+function confirmPicnic(task, type, reward, count) {
     const current = picnicGift();
     let question;
     let price;
@@ -151,10 +165,28 @@ function confirmPicnic(task, type, reward) {
             question = '给小屋加建烤炉？';
             price = picnicCost(IslandPicnic.oven.cost) + ' ＋ ' + IslandPicnic.oven.price + ' 金币';
             break;
-        case 'bake':
-            question = '烘焙' + items.stock[type] + '？';
-            price = picnicCost(IslandPicnic.recipes[type].cost) + ' · 2 小时后出炉';
+        case 'level':
+            picnicDialog.close();
+            return showLevel();
+        case 'earn': {
+            const draft = {oven: true, island: game.current, camera: {...cameraState}};
+            picnicDialog.close();
+            if (game.earning !== 'challenge') return send('correct', {draft});
+            if (!game.challenge) return send('library', {add: true, draft});
+            return dailyAlbum.showExam(false, draft);
+        }
+        case 'map':
+            picnicDialog.close();
+            return mapOpen(1);
+        case 'source':
+            picnicDialog.close();
+            return findMaterial(type, count || 1);
+        case 'upgrade':
+            question = '给烤炉多加一层烤盘？';
+            price = picnicCost(items.upgrades.oven.cost) + '。双份用料和产量翻倍，时间不变。';
             break;
+        case 'bake':
+            return submitPicnic({task, type, units: workshop.ovenUnits()});
         case 'store':
             question = '收起野餐布？';
             price = current ? current.name + '会一起回到仓库' : '之后可以免费铺回岛上';
@@ -212,6 +244,9 @@ function submitPicnic(data) {
 function picnicButton(target) {
     const {op, task, type, reward} = target.dataset;
     switch (op) {
+        case 'picnicUnits':
+            workshop.setOvenUnits(Number(target.dataset.units));
+            return openPicnic('oven');
         case 'picnicMore':
             giftLimit += 8;
             element('giftInventory').innerHTML = giftInventory();
@@ -228,13 +263,13 @@ function picnicButton(target) {
             if (['give', 'meal', 'move'].includes(task)) {
                 return choosePicnic(task, type, reward);
             }
-            return confirmPicnic(task, type, reward);
+            return confirmPicnic(task, type, reward, Number(target.dataset.count));
         case 'picnicSubmit':
             if (screen === 'picnic') {
                 const {task, type, reward} = picnicChoice;
                 return submitPicnic({task, type, reward, index: selected});
             }
-            return submitPicnic({task, type});
+            return submitPicnic({task, type, units: workshop.ovenUnits()});
         case 'picnicCancel':
             Object.assign(cameraState, picnicChoice.camera);
             picnicChoice = null;
@@ -244,7 +279,7 @@ function picnicButton(target) {
             return openPicnic(picnicTab);
     }
 }
-function picnicResponse({task, error}) {
+function picnicResponse({task, error}, previousStock) {
     picnicPending = false;
     if (error) {
         notify(error);
@@ -263,7 +298,8 @@ function picnicResponse({task, error}) {
         portView('focus');
         notify(game.picnic.wheatPin ? '小禾把麦穗别在了草帽上' : '小禾把麦穗收好了');
     } else if (task === 'collect') {
-        openPicnic('gift', '出炉啦！已放进仓库。');
+        const gain = Object.keys(IslandPicnic.recipes).find(type => game.stock[type] > previousStock[type]);
+        openPicnic('oven', gain ? items.stock[gain] + ' +' + (game.stock[gain] - previousStock[gain]) : '已收取');
     } else if (picnicDialog.open) {
         openPicnic(picnicTab);
     }
@@ -286,7 +322,10 @@ function drawPicnic(state, scene) {
         const [east, south] = farmPoint(house);
         const scale = portHomeScale(farm.current(state), house);
         scene.local(east - scale * .61, .468, south + scale * .53, .15, scale * .38,
-            () => harborModel(scene, 'oven'));
+            () => {
+                harborModel(scene, 'oven');
+                if (state.picnic.upgraded) scene.local(0, .48, .432, 0, 1, () => harborModel(scene, 'tray'));
+            });
     }
     const index = state.picnicView ?? spot;
     if (index === null) {
@@ -303,7 +342,9 @@ function drawPicnic(state, scene) {
     if (keepsake) {
         placeCollectible(scene, keepsake, east + .36, .49, south - .04, .47, .59, -9999);
     }
-    if (style === 'breakfast') {
+    if (['cheese', 'jam', 'omelet'].includes(style)) {
+        scene.local(east + .16, .49, south + .27, -.16, 1.14, () => harborModel(scene, style));
+    } else if (style === 'breakfast') {
         scene.local(east + .21, .49, south + .28, .18, .92, () => harborModel(scene, 'board'));
     } else if (style === 'bread') {
         scene.local(east - .3, .71, south - .31, .35, .8, () => harborModel(scene, 'biscuit'));
@@ -339,7 +380,7 @@ function picnicReaction(state, scene, rig, route) {
     }
     let food;
     if (active && Object.hasOwn(IslandPicnic.meals, serving)) {
-        const kind = serving === 'carrot' ? 'carrot' : 'biscuit';
+        const kind = ['carrot', 'omelet', 'cheese'].includes(serving) ? serving : 'biscuit';
         food = wearable(kind, arms[0], [.04,-.24,.047], .92);
     }
     let seen = false;

@@ -337,7 +337,7 @@ function drawIslandObjects(state, scene, island) {
             const id = IslandItems.crops[cell.type][4];
             scene.grow(number, x, z, {...cell, id, tint: IslandItems.colors[cell.color]});
         } else {
-            drawBuilding(scene, cell, x, z);
+            if (!productionBuilding(scene, cell, x, z)) drawBuilding(scene, cell, x, z);
         }
     }
     let firstLamp = true;
@@ -518,8 +518,12 @@ function islandScene(state, scene) {
     else if (state.wheatbay === 'prepareScene') frames.start();
     else frames.invalidate();
     return {
-        sync: frames.sync,
-        buildingPreview: scene.port ? type => portBuildingPreview(scene,type) : null,
+        sync() {
+            if (!farmForeground || sceneCovered) camera.stopKeys();
+            frames.sync();
+        },
+        buildingPreview: scene.port ? (type, upgraded) => portBuildingPreview(scene, type, upgraded) : null,
+        construction: constructionPreview(scene, IslandFarm.current(state), frames.invalidate),
         ghost: scene.port ? portGhost(scene,frames.invalidate) : null,
         thumbnail: (entry,paint) => portThumbnail(scene,entry,paint),
         highlight(id) {

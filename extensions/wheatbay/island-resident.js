@@ -224,8 +224,10 @@ function residentSpeech(scene, hat, body) {
     const point = new THREE.Vector3();
     let hideTimer;
     let talking = false;
+    let tapped = false;
     function hide() {
         talking = false;
+        tapped = false;
         bubble.hidden = true;
         clearTimeout(hideTimer);
     }
@@ -250,7 +252,8 @@ function residentSpeech(scene, hat, body) {
         hideTimer = setTimeout(hide, 4700);
     }
     function update() {
-        if (screen !== 'home' || sceneCovered || !farmForeground) {
+        const visible = screen === 'home' || (tapped && screen === 'detail');
+        if (!visible || sceneCovered || !farmForeground) {
             if (talking) {
                 hide();
             }
@@ -260,7 +263,10 @@ function residentSpeech(scene, hat, body) {
             return;
         }
         project();
-        if (point.x < 84 || point.x > innerWidth - 84 || point.y < 130 || point.y > innerHeight - 60) {
+        if (tapped && point.x >= 0 && point.x <= innerWidth && point.y >= -60 && point.y <= innerHeight) {
+            point.x = Math.max(92, Math.min(innerWidth - 92, point.x));
+            point.y = Math.max(132, Math.min(innerHeight - 70, point.y));
+        } else if (point.x < 84 || point.x > innerWidth - 84 || point.y < 130 || point.y > innerHeight - 60) {
             bubble.hidden = true;
             return;
         }
@@ -275,7 +281,8 @@ function residentSpeech(scene, hat, body) {
         bubble.textContent = line;
     };
     scene.greet = event => {
-        if (screen !== 'home' || event.target !== scene.gl.domElement) {
+        const marker = event.target.closest?.('[data-op="cell"]');
+        if (!['home', 'detail'].includes(screen) || sceneCovered || (event.target !== scene.gl.domElement && !marker)) {
             return false;
         }
         project();
@@ -284,8 +291,16 @@ function residentSpeech(scene, hat, body) {
             event.clientY < point.y - 6 || event.clientY > point.y + height + 8) {
             return false;
         }
+        // 坐在野餐布上时，脚下的地块按钮也会收到这次点击。
+        if (marker) {
+            if (marker.dataset.index !== String(game.picnic?.spot)) return false;
+            const stop = click => click.stopImmediatePropagation();
+            marker.addEventListener('click', stop, {once: true, capture: true});
+            setTimeout(() => marker.removeEventListener('click', stop, true), 0);
+        }
+        tapped = true;
         show();
-        openPicnic('gift', bubble.textContent);
+        update();
         return true;
     };
     scene.clock.push(update);

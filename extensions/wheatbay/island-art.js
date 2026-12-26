@@ -359,7 +359,7 @@ const preview = (() => {
         });
     }
     function displayModel(world, item, mode) {
-        const model = (item.portBuilding && mode === 'preview' && scene?.buildingPreview?.(item.kind)) ||
+        const model = ((item.basic || item.portBuilding) && scene?.buildingPreview?.(item.kind, item.upgraded)) ||
             collectible(item, mode);
         const pivot = new T.Group();
         pivot.add(model);

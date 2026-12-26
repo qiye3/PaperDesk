@@ -488,11 +488,12 @@
         const xp = credited.length * xpPerOriginal;
         const coins = game.ledger.reduce((sum, entry) =>
             entry.attemptId === attempt.id && entry.amount > 0 && entry.questionId ? sum + entry.amount : sum, 0);
-        const milestones = [[3, '路灯'], [7, '鸡舍']];
+        const milestones = [...farm.milestones];
         for (let island = 1; island < farm.names.length; island++) {
             milestones.push([farm.islandLevels[island], farm.names[island] + '开岛挑战']);
         }
         const unlocks = milestones
+            .sort((a, b) => a[0] - b[0])
             .filter(([rank]) => record?.from < rank && rank <= record.level)
             .map(([, name]) => name);
         const dailyReward = attempt.dailyDate && game.ledger.find(entry =>

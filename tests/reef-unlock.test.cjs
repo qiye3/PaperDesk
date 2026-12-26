@@ -119,7 +119,7 @@ test('三岛旧档补评分后保留每日卷和资格，确认购买才扣费�
     assert.equal(restored.coins, 719);
     assert.equal(restored.qualified, 3);
     assert.deepEqual(restored.ledger, []);
-    restored.coins = 12120;
+    restored.coins = 7920;
     assert.equal(act('buy', 3), undefined);
     assert.equal(restored.current, 3);
     assert.equal(restored.qualified, null);
@@ -133,7 +133,7 @@ test('三岛旧档补评分后保留每日卷和资格，确认购买才扣费�
     assert.equal(act('unlock', 0), '请先解锁相邻地块');
     assert.deepEqual(
         [2, 1, 0].map(id => farm.parcelPrice(restored, id)),
-        [300, 750, 1500],
+        [300, 450, 750],
     );
     const available = () => farm.positions.filter(index => farm.available(restored, index)).length;
     assert.equal(available(), 256);

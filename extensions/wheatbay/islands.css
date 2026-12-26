@@ -133,6 +133,7 @@ header > * {
 }
 #residentSpeech {
     position: fixed;
+    z-index: 5;
     left: 0;
     top: -12px;
     pointer-events: none;
@@ -147,6 +148,7 @@ header > * {
     line-height: 1.5;
     text-align: center;
     white-space: pre-line;
+    text-wrap: balance;
     box-shadow: 0 2px 8px #143b3030;
 }
 #residentSpeech::after {
@@ -1715,7 +1717,7 @@ body:has(.todayCard) #markers .built:not(:hover):not(:focus-visible) {
 .trayPay {background: #215c49; color: #fffdf1; padding: 11px 16px; gap: 8px}
 .trayPay:hover {background: #174633}
 #markers.placing button.space:not(.chosen, .origin, .painted, :hover, :focus-visible) {
-    opacity: .52;
+    opacity: .20;
 }
 #markers button.space.chosen {
     background: #15553b;
@@ -1810,7 +1812,7 @@ body:has(#tray:not([hidden])) #notice {bottom: auto; top: 82px}
 }
 
 body:has(.plotTray) #markers .built:not(.chosen):not(:hover):not(:focus-visible) {opacity: 0}
-body:has(.plotTray) #markers button.chosen {
+body:has(.plotTray) #markers button.chosen:not(.planPin) {
     color: transparent;
     background: transparent;
     box-shadow: 0 0 0 2px #fff1aa, 0 0 0 4px #285236b0;

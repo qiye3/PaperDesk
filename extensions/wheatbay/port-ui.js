@@ -25,7 +25,6 @@ const portStudio = (() => {
     let snap = false;
     let template = null;
     let tab = '民居街市';
-    let inspected = '';
     let environment = false;
     let pending;
     let records;
@@ -48,13 +47,12 @@ const portStudio = (() => {
         waiting = false;
         clearTimeout(saveTimer);
         pending = null;
-        inspected = '';
         pane.hidden = true;
         confirmation = '';
         document.body.classList.remove('arranging');
         photo(false);
     }
-    function start() {
+    function start(kind) {
         originalView = {...cameraState, touring: false};
         if (tab === '已放') tab = '民居街市';
         original = layout(here());
@@ -64,6 +62,11 @@ const portStudio = (() => {
         adding = '';
         choice = -1;
         screen = 'decor';
+        if (kind && Object.hasOwn(catalog, kind)) {
+            adding = kind;
+            template = {kind, turn: 0, size: 1};
+            tab = items.directory.entries['port.' + kind].chapter;
+        }
         pane.hidden = false;
         document.body.classList.add('arranging');
         cameraState.touring = false;
@@ -158,7 +161,6 @@ const portStudio = (() => {
         future = [];
     }
     function rollback(from, to) {
-        inspected = '';
         const entry = from.pop();
         if (entry) {
             to.push({layout: draft, choice});
@@ -170,7 +172,6 @@ const portStudio = (() => {
     function choose(index, focus) {
         adding = '';
         choice = index;
-        inspected = '';
         if (focus && selectedPiece()) {
             const {x, z} = selectedPiece();
             Object.assign(cameraState, {east: x, south: z, scale: Math.max(cameraState.scale, 3.4), touring: false});
@@ -318,55 +319,6 @@ const portStudio = (() => {
         const label = next;
         return control('tab', label, 'data-tab="' + next + '"', tab === next ? 'chosen' : '');
     }
-    function nativeEntry(row) {
-        const artwork = islandIllustration(row);
-        const label = artwork + '<b>' + esc(row.name) + '</b><small>' + esc(islandCost(row)) + '</small>';
-        return control('inspect', label, 'data-key="' + esc(row.key) + '"', inspected === row.key ? 'chosen' : '');
-    }
-    function inspectActions(row) {
-        const actions = [];
-        const {item, kind, stored, origin} = row;
-        if (stored.length) actions.push(button('stored', '重新安放', '', 'data-id="' + esc(stored[0].id) + '"'));
-        if (origin === 'base' && Object.hasOwn(farm.costs, kind) && !recipeLock(kind)) {
-            actions.push(button('plan', stored.length ? '另建' : '选址建造', 'primary', 'data-type="' + kind + '"'));
-        }
-        if (item && row.stock && !stored.length && !items.onSea(kind)) {
-            actions.push(
-                button(
-                    'plan',
-                    '安放',
-                    'primary',
-                    'data-type="' + items.placement[kind] + '" data-reward="' + esc(item.date) + '"',
-                ),
-            );
-        }
-        if (item)
-            actions.push(
-                button(
-                    'collection',
-                    items.onSea(kind) ? '海上安放与收回' : '查看收藏',
-                    '',
-                    'data-reward="' + esc(item.date) + '"',
-                ),
-            );
-        const local = row.places.filter(place => place.island === game.current && place.cell);
-        if (local.length) actions.push(button('locate', '岛上查看', '', 'data-index="' + local[0].index + '"'));
-        if (origin === 'daily' && !item) actions.push(button('worldHistory', '查看每日图鉴'));
-        const text = item ? items.describe(item) : row;
-        const note = origin === 'base' ? recipeLock(kind) : '';
-        return (
-            '<div class="portHint"><b>' +
-            esc(row.name) +
-            '</b><small>' +
-            esc(text.what + text.use) +
-            (note ? '<br>' + esc(note) : '') +
-            '</small>' +
-            control('deselect', '关闭') +
-            '</div><div class="adjust">' +
-            actions.join('') +
-            '</div>'
-        );
-    }
     function palette() {
         const tabs = [...new Set([...records.values()].filter(allowed).map(row => row.chapter))];
         if (tab !== '已放' && !tabs.includes(tab)) tab = '民居街市';
@@ -401,7 +353,7 @@ const portStudio = (() => {
         for (const row of visible) {
             const local = row.places.filter(place => place.island === game.current);
             if (tab === '已放' && !local.length) continue;
-            const heading = tab === '已放' ? row.chapter : row.group;
+            const heading = tab === '已放' ? row.chapter : '';
             if (heading !== lastGroup) {
                 lastGroup = heading;
                 content += '<h4>' + heading + '</h4>';
@@ -409,38 +361,15 @@ const portStudio = (() => {
             if (tab === '已放') {
                 for (const place of local) {
                     const label = esc(row.name);
-                    const detail = place.hidden
-                        ? '暂时隐藏'
-                        : place.cell
-                          ? '地块 ' + (place.index + 1)
-                          : place.piece
-                            ? '自由摆放'
-                            : '海上收藏';
-                    const html =
-                        islandIllustration(row, place.piece?.paint) +
-                        '<b>' +
-                        label +
-                        '</b><small>' +
-                        detail +
-                        '</small>';
-                    if (place.piece) {
-                        content += control(
-                            'locate',
-                            html,
-                            'data-id="' + place.number + '"',
-                            choice === place.number ? 'chosen' : '',
-                        );
-                    } else if (place.cell) {
-                        content += button('locate', html, '', 'data-index="' + place.index + '"');
-                    } else {
-                        content += button('collection', html, '', 'data-reward="' + esc(row.item.date) + '"');
-                    }
+                    const detail = place.hidden ? '暂时隐藏' : '自由摆放';
+                    const html = islandIllustration(row, place.piece.paint) + '<b>' +
+                        label + '</b><small>' + detail + '</small>';
+                    content += control('locate', html, 'data-id="' + place.number + '"',
+                        choice === place.number ? 'chosen' : '');
                 }
-            } else if (row.origin === 'port') {
+            } else {
                 const html = islandIllustration(row) + '<b>' + row.name + '</b><small>' + islandCost(row) + '</small>';
                 content += control('add', html, 'data-kind="' + row.kind + '"', adding === row.kind ? 'chosen' : '');
-            } else {
-                content += nativeEntry(row);
             }
         }
         return (
@@ -454,8 +383,7 @@ const portStudio = (() => {
         );
     }
     function allowed(row) {
-        if (row.chapter === '作物' || ['stock', 'terrain'].includes(row.origin)) return false;
-        if (row.origin !== 'port') return true;
+        if (row.origin !== 'port') return false;
         const local = row.places.some(place => place.island === game.current);
         const district = districtOf(row.kind);
         return local || district === null || district === game.current;
@@ -487,7 +415,7 @@ const portStudio = (() => {
             control('snap', '对齐格心', 'aria-pressed="' + snap + '"', snap ? 'on' : '') +
             '</div>';
         const title =
-            '<div class="portTitle"><b>建造</b>' +
+            '<div class="portTitle"><b>景观</b>' +
             panelControl('已放') +
             button('terrainOpen', '地形') +
             control('environment', '环境', '', environment ? 'chosen' : '') +
@@ -517,12 +445,7 @@ const portStudio = (() => {
             ' / ' +
             limit +
             '</small></div>';
-        const tools =
-            inspected && records.has(inspected)
-                ? inspectActions(records.get(inspected))
-                : adding || selectedPiece()
-                  ? selection() + modes
-                  : '<small class="portHelp">点物件底部选中，也可在「已放」里定位</small>';
+        const tools = adding || selectedPiece() ? selection() + modes : '';
         const options = environment ? '<div class="portSwitch">' + toggles + '</div>' : '';
         pane.innerHTML = title + options + tools + palette() + edits + '<div class="portBottom">' + bottom + '</div>';
         if (scroll) pane.querySelector('.portCatalog').scrollTop = scroll;
@@ -532,13 +455,6 @@ const portStudio = (() => {
         leave();
         screen = 'home';
         selected = null;
-        if (target.dataset.op === 'collection' || target.dataset.op === 'worldHistory') {
-            render();
-            return dailyAlbum.open(
-                target.dataset.op === 'collection' ? 'mine' : 'history',
-                target.dataset.reward || '',
-            );
-        }
         handleButton(target);
     }
     function commit() {
@@ -556,14 +472,9 @@ const portStudio = (() => {
             case 'environment':
                 environment = !environment;
                 break;
-            case 'inspect':
-                inspected = target.dataset.key;
-                choice = -1;
-                adding = '';
-                break;
             case 'volume':
             case 'tab':
-                inspected = adding = '';
+                adding = '';
                 choice = -1;
                 tab = target.dataset.tab ?? target.dataset.chapter;
                 pane.querySelector('.portCatalog').scrollTop = 0;
@@ -580,7 +491,6 @@ const portStudio = (() => {
                 choice = -1;
                 break;
             case 'add':
-                inspected = '';
                 template = {kind, turn: 0, size: 1};
                 choice = -1;
                 adding = kind;
@@ -652,7 +562,7 @@ const portStudio = (() => {
                               gulls: false,
                           };
                 choice = -1;
-                inspected = adding = confirmation = '';
+                adding = confirmation = '';
                 break;
         }
         refresh();
@@ -669,7 +579,7 @@ const portStudio = (() => {
     }
     function action(target) {
         const {op} = target.dataset;
-        if (active() && ['plan', 'stored', 'terrainOpen', 'locate', 'collection', 'worldHistory'].includes(op)) {
+        if (active() && op === 'terrainOpen') {
             if (waiting) return true;
             if (JSON.stringify(draft) !== JSON.stringify(original)) {
                 pending = target;
@@ -681,8 +591,13 @@ const portStudio = (() => {
             return true;
         }
         if (
-            ['sow', 'plan', 'stored', 'terrainOpen'].includes(op) &&
-            Math.max(Math.abs(cameraState.east), Math.abs(cameraState.south)) >= 9
+            ['plan', 'stored', 'terrainOpen'].includes(op) &&
+            Math.max(Math.abs(cameraState.east), Math.abs(cameraState.south)) >= 9 &&
+            !IslandFarm.positions.some(index => {
+                if (!IslandFarm.available(game, index)) return false;
+                const [x, z] = farmPoint(index);
+                return Math.hypot(x - cameraState.east, z - cameraState.south) < 4;
+            })
         ) {
             portView('focus');
         }
@@ -741,7 +656,7 @@ const portStudio = (() => {
                 confirmation = '';
                 pending = null;
                 showDesk();
-            } else if (adding || selectedPiece() || inspected) {
+            } else if (adding || selectedPiece()) {
                 choose(-1, false);
             } else {
                 command(pane.querySelector('[data-op="port-cancel"]'));
@@ -825,9 +740,12 @@ async function renderThumbnail(scene, entry, paint) {
     };
     let subject;
     if (origin === 'port') {
-        subject = scene.portGroup(() => portModel(preview, kind, paint));
+        subject = scene.portGroup(() => {
+            if (kind === 'oven') harborModel(preview, 'oven');
+            else portModel(preview, kind, paint);
+        });
     } else if (origin === 'base') {
-        subject = portBuildingPreview(scene, kind);
+        subject = portBuildingPreview(scene, kind, entry.upgraded);
     } else {
         subject = collectible(item || {kind, color: '金黄'}, 'thumbnail');
     }

@@ -16,6 +16,7 @@
     ].join('\n');
     // 新一轮生产的时长统一以分钟存放。已开始的生产沿用存档里的到期时间。
     const minutes = {carrot: 60, wheat: 300, bloom: 540, seed: 240, mill: 120, coop: 360, hen: 240};
+    Object.assign(minutes, {corn: 180, log: 480, cotton: 360, cane: 480});
     function duration(value) {
         const hours = Math.floor(value / 60);
         const rest = value % 60;
@@ -50,8 +51,15 @@
     const crops = {
         wheat: ['小麦', '一种结金色麦穗的谷物。', useText('wheat'), minutes.wheat, 1],
         carrot: ['胡萝卜', '一种橙色根菜。', useText('carrot'), minutes.carrot, 0],
+        corn: ['玉米', '一种结黄色棒穗的谷物。', '3 小时成熟，可磨成饲料。', minutes.corn],
+        log: ['杉树苗', '一株常绿的杉树幼苗。', '8 小时长成，每格可收两份原木。', minutes.log],
+        cotton: ['棉花', '一种结白色棉絮的作物。', '6 小时成熟，可用来织布。', minutes.cotton],
+        cane: ['甘蔗', '一种有竹节状茎秆的高秆作物。', '8 小时成熟，可以榨汁制糖。', minutes.cane],
         bloom: ['向日葵', '一种黄色的大花。', useText('bloom'), minutes.bloom, 5],
     };
+    const cropLevels = {corn: 9, log: 6, cotton: 12, cane: 16};
+    const islandGates = {mill: 1, bloom: 2, glass: 2, beacon: 2, pavilion: 3};
+    const yields = {log: 2};
     const terrain = {
         water: ['水地块', '一格浅蓝色的水面。', '相邻的水地块可以连成池塘或水道。', 6],
         grove: ['松林', '一格长着松树的林地。', '可以连成一排树篱。', 4],
@@ -67,19 +75,106 @@
         path: ['石板路', '一块浅色的铺路石。', '可以连成小路，分隔田地。', 1, 'wheat', 1],
         fence: ['木栅栏', '一段白色木栏。', '可以围出田地的边界。', 1, 'carrot', 2],
         lamp: ['路灯', '一盏木杆灯。', '可以在夜间照亮附近的地面。', 3, 'wheat', 4],
+        grinder: ['饲料坊', '一座带石磨和粮斗的小作坊。', '一份玉米磨 2 小时，可得两份饲料。', 9, 'wheat', 3],
+        sawmill: ['锯木棚', '一间堆着圆木的敞口木棚。', '一份原木锯 2 小时，可得两块木板。', 6, 'log', 2],
+        quarry: ['采石场', '一处装有木吊架的石坑。', '每次开采需要 5 小时，可得两份石料。', 8, 'plank', 2],
+        kiln: ['砖窑', '一座带烟囱的圆顶砖窑。', '用一份原木烧制两份石料，3 小时可得两块砖。', 8, 'stone', 2],
+        cowshed: ['牛棚', '一座养着黑白花奶牛的红顶棚。', '喂两份饲料，6 小时后可收两瓶牛奶。', 9, 'plank', 2],
+        citrus: ['橘树', '一棵圆冠常绿果树。', '每 12 小时结两个橘子，采摘后重新结果。', 10, 'carrot', 4],
+        dairy: ['奶酪坊', '一间带铜锅的蓝顶作坊。', '用两瓶牛奶，3 小时可做一块奶酪。', 11, 'brick', 2],
+        pen: ['羊圈', '一座带草棚的木围栏，里面养着绵羊。', '喂两份饲料，8 小时后可剪两份羊毛。', 12, 'plank', 2],
+        loom: ['织布房', '一间架着织机的木屋。', '可以把棉花织成布，再配羊毛织成毯子。', 12, 'plank', 3],
+        press: ['压榨坊', '一座带木制压榨机的作坊。', '可以用甘蔗制糖，或用花籽榨油。', 16, 'brick', 3],
+        seat: ['羊毛软椅', '一把铺着羊毛毯的木椅。', '可以摆放在庭院里，也能收回仓库。', 12, 'plank', 2],
+        swing: ['布篷秋千', '一座带条纹布篷的木秋千。', '可以放在草地上，座板会轻轻摆动。', 14, 'plank', 3],
+        pavilion: ['观海茶亭', '一座青瓦顶的六角木亭。', '入夜后，檐下的窗格会亮起。', 35, 'brick', 4],
         mill: ['风车', '一座有四片叶轮的磨坊。', useText('mill'), 5, 'wheat', 8],
-        coop: ['鸡舍', '一间养鸡的木棚。', useText('coop'), 7, 'flour', 3],
+        coop: ['鸡舍', '一间养鸡的木棚。', useText('coop'), 7, 'wheat', 6],
         glass: ['温室', '一间有玻璃顶的育苗房。', greenhouse, 9, 'bloom', 6],
         beacon: ['灯塔', '一座红白相间的塔。', '可以在夜间照亮一片海面。', 9, 'egg', 6],
     };
+    const extraMaterials = {seat: {blanket: 1}, swing: {cloth: 2}, pavilion: {plank: 4, cloth: 2}};
+    function buildingMaterials(kind) {
+        const [, , , , material, amount] = objects[kind];
+        return {[material]: amount, ...extraMaterials[kind]};
+    }
+    const upgrades = {
+        grinder: {name: '加装粮斗', cost: {feed: 2, wheat: 3}},
+        sawmill: {name: '加装锯台', cost: {plank: 4, log: 2}},
+        quarry: {name: '加装吊篮', cost: {plank: 3, stone: 4}},
+        kiln: {name: '加层窑架', cost: {brick: 4, plank: 2}},
+        cowshed: {name: '加装食槽', cost: {plank: 3, milk: 4}},
+        pen: {name: '扩建羊栏', cost: {plank: 3, wool: 4}},
+        dairy: {name: '增设铜锅', cost: {brick: 2, cheese: 2}},
+        loom: {name: '增设织机', cost: {cloth: 3, plank: 3}},
+        press: {name: '加装压辊', cost: {brick: 3, sugar: 4}},
+        oven: {name: '加装烤盘', island: 1, cost: {flour: 3, wheat: 2}},
+        mill: {name: '加装磨盘', cost: {flour: 2, wheat: 4}},
+        coop: {name: '增设鸡窝', cost: {egg: 3, wheat: 4}},
+        glass: {name: '加装滴灌', cost: {bloom: 4, flour: 2}, boost: 40},
+    };
+    function storedDescription(item) {
+        const [, what, use] = objects[item.kind];
+        if (!item.upgraded) return [item.name, what, use];
+        const effect = item.kind === 'glass'
+            ? '相邻八格新播作物的生长时间缩短 ' + upgrades.glass.boost + '%，最短 1 小时。'
+            : '可以同时加工两份，用料和产量翻倍，用时不变。';
+        return [item.name, what, effect];
+    }
+    const processes = {
+        oven: {
+            biscuit: {cost: {wheat: 2}, count: 1, minutes: 120},
+            bread: {cost: {flour: 1}, count: 2, minutes: 120},
+            jam: {cost: {orange: 2, sugar: 1}, count: 1, minutes: 120, level: 16},
+            omelet: {cost: {egg: 2, oil: 1}, count: 2, minutes: 90, island: 2},
+        },
+        grinder: {feed: {cost: {corn: 1}, count: 2, minutes: 120}},
+        sawmill: {plank: {cost: {log: 1}, count: 2, minutes: 120}},
+        quarry: {stone: {cost: {}, price: 1, count: 2, minutes: 300}},
+        kiln: {brick: {cost: {stone: 2, log: 1}, count: 2, minutes: 180}},
+        cowshed: {milk: {cost: {feed: 2}, count: 2, minutes: 360}},
+        citrus: {orange: {cost: {}, count: 2, minutes: 720}},
+        dairy: {cheese: {cost: {milk: 2}, count: 1, minutes: 180}},
+        pen: {wool: {cost: {feed: 2}, count: 2, minutes: 480}},
+        loom: {
+            cloth: {cost: {cotton: 2}, count: 1, minutes: 180},
+            blanket: {cost: {cloth: 1, wool: 2}, count: 1, minutes: 240},
+        },
+        press: {
+            sugar: {cost: {cane: 2}, count: 2, minutes: 180},
+            oil: {cost: {bloom: 2}, count: 1, minutes: 120, island: 2},
+        },
+        mill: {flour: {cost: {wheat: 2}, count: 1, minutes: minutes.mill}},
+        coop: {egg: {cost: {wheat: 1}, count: 1, minutes: minutes.coop}},
+        hen: {egg: {cost: {wheat: 1}, count: 1, minutes: minutes.hen}},
+    };
     const stockInfo = {
+        corn: ['玉米', '一根金黄的玉米棒。', '可以磨成饲料喂牛和羊。'],
+        feed: ['饲料', '一袋磨碎的玉米粒。', '两份可以喂一次奶牛或绵羊。'],
+        milk: ['牛奶', '一瓶新鲜牛奶。', '两瓶可以制成一块奶酪。'],
+        cheese: ['奶酪', '一块黄色的奶酪。', '可以与橘子一起送给小禾。'],
+        wool: ['羊毛', '一束剪下的白色羊毛。', '两份羊毛配一块布，可以织一条毯子。'],
+        cotton: ['棉花', '一团采下的白色棉絮。', '两份可以织成一块棉布。'],
+        cloth: ['棉布', '一卷织好的布。', '可以做秋千布篷、茶亭帷幔或织毯子。'],
+        blanket: ['羊毛毯', '一条带条纹的厚毯子。', '可以给羊毛软椅做坐垫。'],
+        log: ['原木', '一段带树皮的杉木。', '可以锯成木板，也可以用来烧砖。'],
+        plank: ['木板', '一块锯好的杉木板。', '可以建造、升级设施或用来扩地。'],
+        stone: ['石料', '从采石场采出的石块。', '可以建砖窑，也能在窑里烧成砖。'],
+        brick: ['砖', '一块烧好的红砖。', '可以建造、升级设施或用来扩地。'],
+        orange: ['橘子', '一只圆滚滚的橘子。', '可以做果酱，也可以搭配奶酪送给小禾。'],
+        cane: ['甘蔗', '一捆收下的甘蔗。', '可以拿到压榨坊制糖。'],
+        sugar: ['蔗糖', '一包从甘蔗汁中提取的糖。', '可以和橘子一起熬成果酱。'],
+        jam: ['橘子酱', '一罐橙色果酱。', '可以配面包送给小禾。'],
+        oil: ['葵花籽油', '一瓶从花籽里榨出的食用油。', '可以和鸡蛋一起做烘蛋。'],
+        omelet: ['烘蛋', '一块烤至金黄的鸡蛋。', '可以送给小禾，解锁烘蛋盘。'],
         biscuit: ['麦饼', '一块烤得金黄的圆麦饼。', '可以送给小禾，解锁麦穗格布。'],
         bread: ['面包', '一只松软的面包。', '可以送给小禾，也可以配鸡蛋做早餐。'],
-        flour: ['面粉', '用两份小麦磨成的粉。', '可以烤面包，三份面粉可用来建一座鸡舍。'],
+        flour: ['面粉', '用两份小麦磨成的粉。', '可以烤面包，也可以用来给小屋烤炉加一层烤盘。'],
         egg: ['鸡蛋', '母鸡产下的蛋。', '可以搭配面包做早餐，六枚可用于建造灯塔。'],
         bloom: ['花籽', '向日葵的种子。', '六份花籽可用于建造温室。'],
     };
-    const stock = {biscuit: '麦饼', bread: '面包', wheat: '小麦', carrot: '胡萝卜', flour: '面粉', egg: '鸡蛋', bloom: '花籽'};
+    const stock = {wheat: '小麦', carrot: '胡萝卜'};
+    for (const [type, [name]] of Object.entries(stockInfo)) stock[type] = name;
     const placement = {
         apple: 'apple', rabbit: 'rabbit', fountain: 'fountain', barn: 'barn',
         root: 'carrot', seed: 'wheat', shed: 'glass', hen: 'coop', lamp: 'lamp', fence: 'fence', path: 'path',
@@ -181,16 +276,20 @@
     const volumes = {
         动植物: {
             作物: {
-                谷物: 'crop.wheat daily.seed', 根菜: 'crop.carrot daily.root', 经济作物: 'crop.bloom',
+                谷物: 'crop.wheat daily.seed crop.corn', 根菜: 'crop.carrot daily.root',
+                经济作物: 'crop.log crop.cotton crop.cane crop.bloom',
             },
             动物: {家禽:'daily.hen', 田园动物:'daily.rabbit', 伴侣动物:'port.kitty', 海洋动物:'port.reefStar port.reefFlower port.reefTube port.reefFan port.reefShelf'},
             树木花草: {
-                果树:'daily.apple port.orchard', 乔木:'base.pine port.cedar base.tree port.oak port.magnolia port.birch port.windPoplar port.tideVine',
+                果树:'daily.apple base.citrus port.orchard', 乔木:'base.pine port.cedar base.tree port.oak port.magnolia port.birch port.windPoplar port.tideVine',
                 花灌木:'port.shrub port.flowerbed port.terrace port.windTulips', 水生植物:'daily.lotus',
             },
         },
         建筑与设施: {
-            经营建筑: {粮食加工:'base.mill', 畜牧:'base.coop', 育苗:'base.glass daily.shed', 仓储:'daily.barn'},
+            经营建筑: {
+                粮食加工: 'base.grinder base.mill base.press', 畜牧: 'base.coop base.cowshed base.pen base.dairy',
+                工坊: 'base.sawmill base.quarry base.kiln base.loom', 育苗:'base.glass daily.shed', 仓储:'daily.barn',
+            },
             辅助设施: {灌溉:'daily.fountain'},
             民居街市: {
                 住宅:'base.house port.cottage port.tideHut', 公共建筑:'port.post port.tideMoon', 田园建筑:'port.windhouse port.windMill port.windBarn', 店铺:'port.bakery port.shop port.inn',
@@ -209,7 +308,7 @@
                 桥与廊架:'port.bridge port.pergola port.trellis port.windLift port.tideBridge',
             },
             庭院陈设: {
-                户外家具:'port.bench port.chair port.sunshade',
+                户外家具:'base.seat base.swing base.pavilion port.bench port.chair port.sunshade',
                 生活器具:'port.well port.drying port.cart port.boxmail',
                 货物:'port.barrel port.crates port.windHay',
                 装饰:'port.bunting port.basket port.pot port.waypost',
@@ -218,9 +317,12 @@
             地形块: {水面:'terrain.water', 植被:'terrain.grove terrain.flowers', 地面:'terrain.sand terrain.gravel terrain.grass'},
         },
         物产: {
-            农产物: {粮食:'stock.wheat', 蔬菜:'stock.carrot', 种籽:'stock.bloom'},
-            畜产物: {蛋类:'stock.egg'},
-            加工品: {磨粉:'stock.flour', 烘焙:'stock.biscuit stock.bread'},
+            农产物: {
+                粮食: 'stock.wheat stock.corn', 果蔬: 'stock.carrot stock.orange', 经济作物: 'stock.cotton stock.cane stock.bloom',
+            },
+            畜产物: {蛋奶: 'stock.egg stock.milk', 毛料: 'stock.wool'},
+            加工品: {原料: 'stock.feed stock.flour stock.sugar stock.oil', 食品: 'stock.biscuit stock.bread stock.cheese stock.jam stock.omelet'},
+            工艺材料: {木石: 'stock.log stock.plank stock.stone stock.brick', 织物: 'stock.cloth stock.blanket'},
         },
     };
 
@@ -323,33 +425,40 @@
     }
     for (const id of Object.keys(crops)) relate('crop.'+id,'stock.'+id,'收获','来源');
     for (const id of ['seed','root']) relate('daily.'+id,'stock.'+placement[id],'收获','来源');
-    for (const [kind,recipe] of Object.entries(objects)) {
-        if (recipe[4]) relate('stock.'+recipe[4],'base.'+kind,'建造','建材 ×'+recipe[5]);
+    for (const [kind, info] of Object.entries(objects)) {
+        if (!info[4]) continue;
+        for (const [type, count] of Object.entries(buildingMaterials(kind))) {
+            relate('stock.' + type, 'base.' + kind, '建造', '建材 ×' + count);
+        }
     }
-    relate('stock.wheat', 'stock.biscuit', '烘焙', '原料 ×2');
-    relate('stock.flour', 'stock.bread', '烘焙', '原料 ×1');
-    const production = {
-        mill:{input:'wheat',count:2,output:'flour'},
-        coop:{input:'wheat',count:1,output:'egg'},
-        hen:{input:'wheat',count:1,output:'egg'},
-    };
-    for (const [kind,recipe] of Object.entries(production)) {
-        const id = kind==='hen' ? 'daily.hen' : 'base.'+kind;
-        relate('stock.'+recipe.input,id,'供给','消耗 ×'+recipe.count);
-        relate(id,'stock.'+recipe.output,'产出','来源');
+    for (const [kind, recipes] of Object.entries(processes)) {
+        const id = kind === 'hen' ? 'daily.hen' : 'base.' + (kind === 'oven' ? 'house' : kind);
+        for (const [output, recipe] of Object.entries(recipes)) {
+            for (const [material, count] of Object.entries(recipe.cost)) {
+                relate('stock.' + material, id, kind === 'oven' ? '烘焙' : '供给', '消耗 ×' + count);
+                relate('stock.' + material, 'stock.' + output, '加工', '原料 ×' + count);
+            }
+            relate(id, 'stock.' + output, '产出', '来源');
+        }
     }
-    for (const crop of ['crop.wheat','daily.seed','crop.carrot','daily.root','crop.bloom']) {
+    for (const [kind, upgrade] of Object.entries(upgrades)) {
+        const id = 'base.' + (kind === 'oven' ? 'house' : kind);
+        for (const [type, amount] of Object.entries(upgrade.cost)) {
+            relate('stock.' + type, id, '升级', '升级 ×' + amount);
+        }
+    }
+    for (const crop of [...Object.keys(crops).map(kind => 'crop.' + kind), 'daily.seed', 'daily.root']) {
         for (const facility of ['base.glass','daily.shed','daily.fountain']) {
             relate(facility,crop,'加快生长','加快生长');
         }
-        if (crop!=='crop.bloom') {
+        if (['crop.wheat', 'daily.seed', 'crop.carrot', 'daily.root'].includes(crop)) {
             relate(crop==='crop.wheat'||crop==='daily.seed' ? 'daily.apple':'daily.rabbit',crop,'增产','增产');
         }
     }
-    const directory = {volumes,entries,production};
+    const directory = {volumes, entries};
 
     const api = {
-        directory,
+        directory, processes, upgrades, storedDescription, buildingMaterials, cropLevels, yields, islandGates,
         families, isSeed, onSea, nextKind, localOffer,
         terrain,
         minutes,

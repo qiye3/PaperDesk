@@ -80,3 +80,16 @@ test('四岛地形法线与逐三角面计算一致，改水、撤销与换季�
         assert.notEqual(runtime.islandSurface(region, 3, true), terrain);
     }
 });
+
+test('生长中的橘树和作物不会提前显示果实，远近景共用成熟状态', () => {
+    for (const id of ['citrus', 'corn', 'cotton', 'cane', 'log']) {
+        for (const spec of runtime.harborFiles[id]) {
+            const mature = runtime.harborMesh(spec, false, false, 0, {}, 'solid');
+            const growing = runtime.harborMesh(spec, false, false, 0, {growing: true}, 'solid');
+            const separateFruit = ['citrus', 'corn', 'cotton'].includes(id);
+            if (separateFruit) assert.ok(growing.index.count < mature.index.count, id);
+            else assert.equal(growing.index.count, mature.index.count, id);
+            assert.ok(growing.index.count > 0);
+        }
+    }
+});
