@@ -85,6 +85,61 @@ window.PaperdeskAttemptsUI = {
                 ${ic('sprout')}<div class="rewardDetails">${parts.join('')}</div>${action}</div>`;
         }
 
+        function rewardMenu(attempt) {
+            const content = rewardLine(attempt);
+            if (!content) {
+                return '';
+            }
+            return `<details class="review-harvest"><summary class="btn small">${ic('sprout')}收获</summary>${content}</details>`;
+        }
+
+        function navigationTools() {
+            const modes = [['line', '单行'], ['expanded', '展开'], ['hidden', '收起']];
+            const choices = modes.map(([mode, label]) =>
+                `<button data-review-layout="${mode}" title="${label}题号">${label}</button>`);
+            return `<div class="review-tools">
+                <button class="btn small" data-toggle-stats aria-controls="reviewStats"></button>
+                <div class="analysis-tabs" role="group" aria-label="题号导航">${choices.join('')}</div></div>`;
+        }
+
+        // 只更新展示状态，避免重建编辑器导致光标或尚未保存的内容丢失。
+        function bindReviewLayout(root) {
+            const stats = root.querySelector('#reviewStats');
+            const toggle = root.querySelector('[data-toggle-stats]');
+            const nav = root.querySelector('.review-question-nav');
+            const choices = root.querySelectorAll('[data-review-layout]');
+            function showStats(visible) {
+                stats.hidden = !visible;
+                toggle.textContent = visible ? '收起统计' : '展开统计';
+                toggle.setAttribute('aria-expanded', String(visible));
+            }
+            function setLayout(mode) {
+                nav.dataset.layout = mode;
+                for (const choice of choices) {
+                    choice.setAttribute('aria-pressed', String(choice.dataset.reviewLayout === mode));
+                }
+                nav.querySelector('.active')?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+            }
+            showStats(localStorage.getItem('review.stats') !== 'hidden');
+            setLayout(localStorage.getItem('review.layout') || 'line');
+            toggle.onclick = () => {
+                showStats(stats.hidden);
+                localStorage.setItem('review.stats', stats.hidden ? 'hidden' : 'visible');
+            };
+            for (const choice of choices) {
+                choice.onclick = () => {
+                    setLayout(choice.dataset.reviewLayout);
+                    localStorage.setItem('review.layout', nav.dataset.layout);
+                };
+            }
+            root.addEventListener('click', event => {
+                const menu = root.querySelector('.review-harvest[open]');
+                if (menu && !menu.contains(event.target)) {
+                    menu.open = false;
+                }
+            });
+        }
+
         const outcomeIcons = {correct: 'check', partial: 'partial', incorrect: 'close', pending: 'clock'};
         const positions = new Map();
         const modes = new Map();
@@ -134,7 +189,9 @@ window.PaperdeskAttemptsUI = {
         function refreshRewards() {
             const rewards = document.getElementById('reviewRewards');
             const attempt = currentAttempt();
-            if (rewards && attempt) rewards.innerHTML = rewardLine(attempt);
+            if (rewards && attempt) {
+                rewards.innerHTML = rewardMenu(attempt);
+            }
         }
 
         function refreshCorrections() {
@@ -529,17 +586,25 @@ window.PaperdeskAttemptsUI = {
             } else if (isCorrection) {
                 body = '<div class="empty">当前没有错题或半对题，可切换为全部题目</div>';
             }
-            return header('作答复盘', PaperdeskTrainingUI.summary(attempt, result, fmtTime, esc), returnToFarm + retry + actions) + `<section class="attempt-review">${recoveryHTML()}${PaperdeskAI.badge(attempt, esc, true)}
-                <div class="review-summary">${modeControls}<strong id="reviewTotal">${gradeText(attempt)}</strong><span id="reviewProgress">${result.gradedCount}/${result.count} 题已批</span>${correctionControls}
+            const compactAI = attempt.aiGrading?.status === 'done' && !attempt.aiGrading.message;
+            const badge = PaperdeskAI.badge(attempt, esc, !compactAI);
+            const summary = PaperdeskTrainingUI.summary(attempt, result, fmtTime, esc);
+            const elapsed = attempt.training ? '' : ' · ' + fmtTime(attempt.elapsed);
+            const subtitle = summary + elapsed + ' · ' + esc(attempt.date);
+            return header('作答复盘', subtitle, returnToFarm + retry + actions) + `<section class="attempt-review">${recoveryHTML()}${compactAI ? '' : badge}
+                <div class="review-summary">${modeControls}${correctionControls}
+                    <div id="reviewStats"><strong id="reviewTotal">${gradeText(attempt)}</strong><span id="reviewProgress">${result.gradedCount}/${result.count} 题已批</span>
+                    ${compactAI ? `<div title="${esc(attempt.aiGrading.model)} · ${esc(attempt.aiGrading.effort)}">${badge}</div>` : ''}
                     <div class="review-outcome-counts" aria-label="判定统计">${['correct', 'partial', 'incorrect'].map(value => `<span class="review-outcome-count ${value}" data-review-count="${value}" aria-label="${grading.outcomeLabels[value]} ${result.outcomes[value]} 题" title="${grading.outcomeLabels[value]}">${ic(outcomeIcons[value])}${result.outcomes[value]}</span>`).join('')}</div>
-                    <span class="smallmuted">${esc(attempt.date)} · ${fmtTime(attempt.elapsed)}</span>
                     ${result.legacy && !result.legacyOnly ? `<span class="smallmuted">原录入总分 ${result.legacy.score}/${result.legacy.total}</span>` : ''}
                     ${!attempt.practice ? '<button class="btn small on" data-diagnosis>考后诊断</button>' : ''}
                     ${native?.openZhiyan && !getState().active && attempt.stage === 'done' && attempt.training?.kind !== 'calc'
                         ? '<button class="btn small" data-zy-review>知识点复盘</button>' : ''}
                     ${attempt.report ? '<button class="btn small" data-review-action="report">整卷批改</button>' : ''}
                     ${attempt.events.length ? `<details class="review-events"><summary>考试事件 ${attempt.events.length}</summary><div>${attempt.events.map(event => `<p>${esc(PaperdeskTime.dateTime(event.time))} ${esc(event.type)}</p>`).join('')}</div></details>` : ''}
-                    <div id="reviewRewards" aria-live="polite">${rewardLine(attempt)}</div>
+                    <div id="reviewRewards" aria-live="polite">${rewardMenu(attempt)}</div>
+                    </div>
+                    ${navigationTools()}
                 </div>
                 <nav class="review-question-nav" aria-label="逐题查看与批改">${chips}</nav>
                 ${body}
@@ -615,6 +680,7 @@ window.PaperdeskAttemptsUI = {
                 return;
             }
             const root = document.querySelector('.attempt-review');
+            bindReviewLayout(root);
             const review = root.querySelector('[data-zy-review]');
             if (review) {
                 review.onclick = () => {

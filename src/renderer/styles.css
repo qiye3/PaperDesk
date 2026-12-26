@@ -2312,7 +2312,24 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
     pointer-events: none;
 }
 
-#reviewRewards {flex-basis: 100%; min-width: 0}
+.review-summary {gap: 6px; padding: 6px 16px}
+.review-summary .ai-job {gap: 5px; font-size: 11px}
+.review-summary .ai-job strong {font-size: 12px}
+#reviewStats:not([hidden]) {display: contents}
+.review-tools {margin-left: auto; display: flex; gap: 8px; align-items: center}
+.review-tools .analysis-tabs button {font-size: 12px; padding: 3px 8px}
+.review-question-nav[data-layout="hidden"] {display: none}
+.review-question-nav[data-layout="line"] {flex-wrap: nowrap; padding-block: 6px}
+.review-question-nav[data-layout="line"] .review-question-chip {flex: none; white-space: nowrap; padding: 4px 8px; gap: 5px; scroll-margin-inline: 12px}
+.review-question-nav[data-layout="expanded"] {max-height: min(32vh, 320px)}
+.review-harvest {position: relative}
+.review-harvest > summary {cursor: pointer; list-style: none}
+.review-harvest[open] > summary {background: var(--accent-bg); color: var(--accent)}
+.review-harvest > .reviewRewards {
+    position: absolute; top: calc(100% + 6px); right: 0; z-index: 12;
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 12px; box-shadow: var(--shadow); width: min(340px, 50vw); max-height: 40vh; overflow: auto;
+}
 #reviewRewards:empty {display: none}
 .reviewRewards, .rewardDetails {
     display: flex;
