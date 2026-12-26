@@ -8,7 +8,10 @@
 })(globalThis, (items, clock) => {
     const correctionPay = 6;
     const archiveFee = 50;
-    const copyPrices = Object.freeze({path: 2, fence: 2, lamp: 3, duck: 3, float: 3, hen: 4, shed: 5});
+    const copyPrices = Object.freeze({
+        apple: 5, rabbit: 4, fountain: 5, barn: 4, lotus: 2,
+        path: 2, fence: 2, lamp: 3, duck: 3, float: 3, hen: 4, shed: 5,
+    });
 
     // 预览只读。宿主确认开考前用本地定稿、实际日期和余额再核对一遍。
     function archiveBlock(game, item, now) {
@@ -52,21 +55,21 @@
         item.stock = 1;
     }
     function seaLight(game, item, takeBack) {
-        if (!['duck', 'float'].includes(item?.kind)) {
-            return '未获得这盏灯';
+        if (!items.onSea(item?.kind)) {
+            return '未获得这件水上物品';
         }
         const island = current(game);
         const lights = island.lights ?? [];
         if (takeBack) {
             const index = lights.lastIndexOf(item.date);
             if (index < 0) {
-                return '这座岛没有这盏灯';
+                return '这座岛没有这件水上物品';
             }
             lights.splice(index, 1);
             item.stock = inStock(item) + 1;
         } else {
             if (!inStock(item)) {
-                return '仓库里没有这款灯';
+                return '仓库里没有这款水上物品';
             }
             lights.push(item.date);
             island.lights = lights;
@@ -81,16 +84,16 @@
     ];
     const names = ['纸帆港', '风车湾', '潮汐岛'];
     // 升到二级需要 30 点，以后每一级比前一级多花 24 点。经验只累计，不扣除。
-    function requiredXp(level) {
-        const steps = level - 1;
-        return steps * (30 + 12 * (steps - 1));
+    function requiredXp(level, size) {
+        return 10 * Math.ceil(Math.min(99, level - 1) * size / 99);
     }
     function promotionDue(game) {
         const next = game.level + 1;
-        return next % 10 === 0 && game.xp >= requiredXp(next) ? next : null;
+        if (!game.roundSize || next > 100 || game.finalPassed) return null;
+        return next % 10 === 0 && game.xp >= requiredXp(next, game.roundSize) ? next : null;
     }
-    const promotionScore = {total: 75, each: 30};
-    const islandLevels = [1, 5, 9];
+    const promotionScore = {total: 75, each: 30}; // 旧版两题卷按开考时规则评分
+    const islandLevels = [1, 15, 25];
     // 各岛独立计价。建筑按用途收费，收起后再放按原有物件收费。
     const seedPrices = {carrot: 1, wheat: 2, bloom: 3, seed: 4};
     const costs = {path: 0, fence: 0, lamp: 12, mill: 48, coop: 36, glass: 72, beacon: 96};
@@ -269,7 +272,7 @@
     }
 
     function buyIsland(game, index) {
-        if (index !== game.islands.length || game.qualified !== index || !(game.level >= islandLevels[index])) {
+        if (index !== game.islands.length || game.qualified !== index) {
             return '先通过对应的开岛挑战';
         }
         const price = landPrices[index][0];
@@ -327,30 +330,44 @@
     function restoreCost(stored, island, index) {
         return stored.island === island && stored.from === index ? 0 : moveCost(stored.object.type);
     }
-    function sheltered(cells, index) {
-        return Object.entries(cells).some(([key, cell]) => {
-            if (cell.type !== 'glass') {
-                return false;
-            }
-            const dx = Math.abs((Number(key) % side) - (index % side));
-            const dz = Math.abs(Math.floor(Number(key) / side) - Math.floor(index / side));
-            return dx <= 1 && dz <= 1;
-        });
+    function adjacent(first, second) {
+        const dx = Math.abs(first % side - second % side);
+        const dz = Math.abs(Math.floor(first / side) - Math.floor(second / side));
+        return first !== second && dx <= 1 && dz <= 1;
+    }
+    function nearby(cells, index, type) {
+        return Object.entries(cells).some(([key, cell]) => cell.type === type && adjacent(Number(key), index));
     }
     function growingMinutes(cells, index, type) {
         const normal = items.minutes[type];
-        const boosted = index !== null && sheltered(cells, index);
-        return Math.max(60, boosted ? normal * 0.75 : normal);
+        if (index === null) {
+            return normal;
+        }
+        if (nearby(cells, index, 'glass')) {
+            return Math.max(60, normal * 0.75);
+        }
+        return nearby(cells, index, 'fountain') ? Math.max(60, normal * 0.9) : normal;
+    }
+    function extraYield(cells, indices, type) {
+        const helper = {wheat: 'apple', carrot: 'rabbit'}[type];
+        if (!helper) {
+            return 0;
+        }
+        return indices.filter(index => nearby(cells, index, helper)).length;
+    }
+    function harvestAmount(cell) {
+        const base = cell.color ? 2 : 1;
+        return base + (cell.bonus ? 1 : 0);
     }
     function place(game, {index, type, reward}, now) {
         const {cells} = current(game);
         if (cells[index]) {
             return '请选择空地';
         }
-        const item = game.collection.find((entry) => entry.date === reward);
+        const item = reward && game.collection.find((entry) => entry.date === reward);
         if (reward) {
             const match = items.placement[item?.kind];
-            if (!match || match !== type || (item.kind !== 'seed' && !inStock(item))) {
+            if (!match || match !== type || (!items.isSeed(item.kind) && !inStock(item))) {
                 return '此处无法使用该物品';
             }
         }
@@ -364,8 +381,10 @@
             }
             game.coins -= price;
             const duration = growingMinutes(cells, index, item ? 'seed' : type) * 60000;
+            // 播种时固定增产量，移动和收回设施不追溯修改已经种下的作物。
             cells[index] = {
                 type,
+                bonus: extraYield(cells, [index], type) > 0,
                 crop: true,
                 at: now,
                 due: now + duration,
@@ -374,31 +393,32 @@
             };
             return;
         }
+        if (item) {
+            item.stock = inStock(item) - 1;
+            cells[index] = {type, color: item.color, reward: item.date};
+            return;
+        }
         const recipe = items.objects[type];
         if (!recipe?.[3]) {
             return '没有对应的建筑';
         }
         const [, , , level, ingredient, count] = recipe;
-        if (item) {
-            item.stock = inStock(item) - 1;
-        } else {
-            if (
-                game.level < level ||
-                (type === 'mill' && game.islands.length < 2) ||
-                (level === 9 && game.islands.length < 3)
-            ) {
-                return '尚未解锁';
-            }
-            if (game.stock[ingredient] < count) {
-                return '材料不足';
-            }
-            if (game.coins < costs[type]) {
-                return '金币不足';
-            }
-            game.coins -= costs[type];
-            game.stock[ingredient] -= count;
+        if (
+            game.level < level ||
+            (type === 'mill' && game.islands.length < 2) ||
+            (level === 9 && game.islands.length < 3)
+        ) {
+            return '尚未解锁';
         }
-        cells[index] = {type, color: item?.color, reward: item?.date};
+        if (game.stock[ingredient] < count) {
+            return '材料不足';
+        }
+        if (game.coins < costs[type]) {
+            return '金币不足';
+        }
+        game.coins -= costs[type];
+        game.stock[ingredient] -= count;
+        cells[index] = {type};
     }
     function ripeCrops(game, now) {
         return Object.entries(current(game).cells)
@@ -412,7 +432,7 @@
             return '请选择作物或建筑';
         }
         if (cell.crop && cell.due <= now) {
-            game.stock[cell.type] += cell.color ? 2 : 1;
+            game.stock[cell.type] += harvestAmount(cell);
             delete cells[index];
         } else if (cell.type === 'mill' || cell.type === 'coop') {
             const mill = cell.type === 'mill';
@@ -572,8 +592,8 @@
         const {action, index} = request;
         const item = request.reward && game.collection.find(entry => entry.date === request.reward);
         if (action === 'copy') {
-            if (request.place && (request.island !== game.current || !['float', 'duck'].includes(item?.kind))) {
-                return '请重新选择浮灯和岛屿';
+            if (request.place && (request.island !== game.current || !items.onSea(item?.kind))) {
+                return '请重新选择水上物品和岛屿';
             }
             const error = copyItem(game, item, request.cost);
             if (error || !request.place) return error;
@@ -636,7 +656,8 @@
         return '操作无效';
     }
     return {
-        act, ripeCrops,
+        act, ripeCrops, harvestAmount, extraYield, adjacent,
+        localOffer: items.localOffer,
         archiveFee,
         archiveBlock,
         inStock,

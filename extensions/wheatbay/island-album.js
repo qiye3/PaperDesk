@@ -14,8 +14,7 @@ const dailyAlbum = (() => {
     const pay = field('Pay');
     const notice = field('Notice');
     const kinds = {
-        seed: '作物', hen: '动物', lamp: '灯具', float: '灯具', duck: '灯具',
-        path: '建材', fence: '建材', shed: '建筑', mill: '建筑', coop: '建筑',
+        ...IslandItems.families, mill: '建筑', coop: '建筑',
         glass: '建筑', beacon: '建筑', pine: '树木', tree: '树木',
     };
     const tabs = field('Tabs');
@@ -188,8 +187,8 @@ const dailyAlbum = (() => {
     function locationMatches(item) {
         if (!owned.value) return true;
         if (view === 'history') return claimed.has(item.date) === (owned.value === 'yes');
-        if (owned.value === '可播种') return item.kind === 'seed';
-        if (owned.value === '可安放') return item.kind !== 'seed' && stockCount(item) > 0;
+        if (owned.value === '可播种') return items.isSeed(item.kind);
+        if (owned.value === '可安放') return !items.isSeed(item.kind) && stockCount(item) > 0;
         return locations.has(item.date);
     }
     function matches(item) {
@@ -269,7 +268,7 @@ const dailyAlbum = (() => {
             <button id="albumArchive" class="primary">免费预览试卷</button></div>`;
     }
     function copyLabel(item) {
-        const unit = {duck: '盏', float: '盏', lamp: '盏', fence: '段', path: '块', shed: '间', hen: '只'};
+        const unit = {apple: '棵', rabbit: '只', fountain: '座', lotus: '朵', barn: '座', duck: '盏', float: '盏', lamp: '盏', fence: '段', path: '块', shed: '间', hen: '只'};
         return '再买一' + (unit[item.kind] || '件');
     }
     function copyPrice(item) {
@@ -361,11 +360,11 @@ const dailyAlbum = (() => {
         }
         const type = items.placement[item.kind];
         const attributes = `data-type="${type}" data-reward="${esc(item.date)}"`;
-        if (item.kind === 'seed') {
+        if (items.isSeed(item.kind)) {
             return button('plan', '选地播种　·　每格 ' + farm.seedPrices.seed + ' 金币', 'primary', attributes);
         }
         const stored = returned.get(item.date) || [];
-        const water = ['float', 'duck'].includes(item.kind);
+        const water = items.onSea(item.kind);
         const islands = locations.get(item.date) || [];
         const local = islands[game.current] || [];
         const stock = stockCount(item);
@@ -383,7 +382,7 @@ const dailyAlbum = (() => {
                 ? `<button class="primary" id="albumBuy">${copyPrice(item)}</button>`
                 : button('correct', '还差 ' + (price - game.coins) + ' 枚 · ' + earningLabel(), 'minor');
         }
-        const takeBack = water && local.length ? '<button class="minor" id="albumTake">收回一盏</button>' : '';
+        const takeBack = water && local.length ? '<button class="minor" id="albumTake">收回一件</button>' : '';
         const counts = islands.flatMap((slots, i) => slots.length ? [farm.names[i] + ' ×' + slots.length] : []);
         const status = [stock ? '库存 ' + stock : '', ...counts].filter(Boolean).join('　');
         return `<div class="albumPrice"><small>${status}</small>${takeBack}${action}</div>`;
@@ -495,7 +494,7 @@ const dailyAlbum = (() => {
     }
     function caption(item) {
         if (view === 'history') return item.date;
-        if (item.kind === 'seed') return '可播种';
+        if (items.isSeed(item.kind)) return '可播种';
         const count = stockCount(item);
         return count ? '×' + count : '岛上';
     }

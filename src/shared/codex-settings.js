@@ -7,8 +7,10 @@
         const settings = state.settings || {};
         const saved = settings.codexProfiles?.[purpose];
         const island = purpose === 'island';
-        const fallback = island ? 'gpt-6.3-astra' : 'gpt-6.1-sol';
-        const model = saved?.model ?? (island ? fallback : settings.codexModel);
+        const fallback = 'gpt-6.1-sol';
+        // 旧版保存任一用途时也会写入群岛默认模型。新版本手选的模型始终优先。
+        const oldDefault = island && !settings.islandModelVersion && saved?.model === 'gpt-6.3-astra';
+        const model = oldDefault ? fallback : saved?.model ?? (island ? fallback : settings.codexModel);
         const effort = saved?.effort ?? (island ? 'medium' : settings.codexEffort);
         return {
             model: typeof model === 'string' && /^gpt-[\w.-]{1,96}$/.test(model) ? model : fallback,
@@ -19,6 +21,7 @@
     function update(state, purpose, config) {
         const profiles = Object.fromEntries(Object.keys(purposes).map(key => [key, preferences(state, key)]));
         profiles[purpose] = config;
+        if (purpose === 'island') state.settings.islandModelVersion = 2;
         state.settings.codexProfiles = profiles;
         state.settings.codexModel = profiles.grading.model;
         state.settings.codexEffort = profiles.grading.effort;

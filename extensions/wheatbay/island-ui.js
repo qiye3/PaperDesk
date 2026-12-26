@@ -114,8 +114,10 @@ function challengeName(test) {
     return test?.destination ? '开岛挑战' : '限时挑战';
 }
 function levelHint() {
+    if (game.level === 100) return '已满级';
+    if (game.finalPassed) return '完成剩余订正即可满级';
     const next = game.level + 1;
-    const remaining = farm.requiredXp(next) - game.xp;
+    const remaining = farm.requiredXp(next, game.roundSize) - game.xp;
     if (farm.promotionDue(game)) {
         return game.xp + ' 经验 · 待通过 Lv.' + next + ' 晋级挑战';
     }
@@ -127,21 +129,24 @@ function levelButton() {
         `title="${levelHint()}" aria-label="Lv.${game.level}，${levelHint()}" aria-haspopup="dialog"`);
 }
 function levelScene() {
+    if (!game.roundSize) return button('library', '前往题库', 'trayLink');
+    if (game.level === 100) return '<h3>全题库订正完成 · 已满级</h3>';
+    if (game.finalPassed) return '<h3>晋级卷已通过 · 完成剩余订正即可满级</h3>';
     const next = game.level + 1;
-    const start = farm.requiredXp(game.level);
-    const goal = farm.requiredXp(next);
-    const progress = Math.max(0, Math.min(1, (game.xp - start) / (goal - start)));
+    const start = farm.requiredXp(game.level, game.roundSize);
+    const goal = farm.requiredXp(next, game.roundSize);
+    const progress = goal === start ? 1 : Math.max(0, Math.min(1, (game.xp - start) / (goal - start)));
     const ship = 42 + 462 * progress;
     const due = farm.promotionDue(game);
     const title = due ? '经验达标 · 待晋级' : '还差 ' + (goal - game.xp) + ' 经验';
     const line = next % 10 === 0 ? '通过晋级卷后升至 Lv.' : '下一等级 Lv.';
-    const shore = next % 10 === 0 ? 1 : next === 5 ? 0 : 2;
+    const shore = next % 10 === 0 ? 1 : next === 15 ? 0 : 2;
     return `<div class="levelScene">
         <svg aria-hidden="true" viewBox="0 0 700 178">${defs}
         <rect width="700" height="178" fill="url(#water)"/>
         <path d="M0 100Q80 90 182 105T390 92T700 62V178H0Z" fill="#91cfd4" opacity=".53"/>
         ${use('bird', 335, 43, .9)}${use('bird', 365, 27, .65)}${use('bird', 390, 41, .7)}
-        ${wrap(596, 94, .57, island(shore, true))}
+        ${wrap(596, 94, .57, island(artPos[shore][2], true))}
         <path d="M42 140H504L560 121" fill="none" stroke="#488889" stroke-dasharray="2 8" stroke-linecap="round" stroke-width="3"/>
         <path d="M42 140H${ship}" stroke="#236e60" stroke-width="4" stroke-linecap="round"/>
         ${use('boat', ship, 131, .83)}</svg>
@@ -164,46 +169,49 @@ function levelMilestones() {
         add(rank, name, (eligible ? '已通过开岛卷。' : '') + hint, action);
     }
     if (level < items.objects.lamp[3]) add(items.objects.lamp[3], '路灯', '可以建造路灯，照亮附近的地面。');
-    land(1, '开岛后可建造风车，用小麦磨面。');
     if (level < items.objects.coop[3]) add(items.objects.coop[3], '鸡舍', '可建造鸡舍，每日物品也可能出现母鸡。');
+    land(1, '开岛后可建造风车，用小麦磨面。');
     land(2, '开岛后可种向日葵，建造温室和灯塔。');
-    const {total, each} = farm.promotionScore;
     const due = farm.promotionDue(game);
-    const paper = game.challenge?.promotion === gate;
-    const result = game.lastResult?.receipt?.promotion === gate ? game.lastResult : null;
-    let action = '';
-    if (due && paper && !game.generating) {
-        action = button('levelExam', result ? '查看新卷' : '查看晋级卷', 'primary');
-    }
-    const hint = `两题各 50 分，总分至少 ${total} 分，每题至少 ${each} 分。`;
-    if (gate === level + 1) add(gate, '晋级挑战', hint, action);
-    else add(gate, '下次晋级挑战', '到达整十级时需要通过晋级卷。');
-    let status = '';
-    if (due && result) {
-        const text = result.pending ? '上次晋级卷待评分' : '上次晋级卷 · ' + (result.unmet || []).join('，');
-        status += button('review', esc(text) + '　›', 'levelReview');
-    }
-    if (due && game.generating) status += '<p>今日物品准备中</p>';
-    else if (due && !paper) {
-        status += '<div class="spread"><p id="promotionGap">题库可用难题不足。</p>' +
-            button('library', '前往题库', 'trayLink') + '</div>';
-        send('promotionGap');
-    }
-    return '<ul class="milestones">' + rows.join('') + '</ul>' + status;
+    const result = game.accessResults?.promotion;
+    const pending = result?.promotion === gate && result.pending;
+    if (due && pending) add(gate, '晋级卷待评分', '', button('accessReview', '去评分', 'primary', 'data-kind="promotion"'));
+    else if (due) add(gate, '晋级挑战', '4 题 · 60 分钟', button('levelExam', '查看晋级卷', 'primary'));
+    else if (gate <= 100 && !game.finalPassed) add(gate, '下次晋级挑战', '经验达标后开放');
+    rows.sort((a,b) => Number(a.match(/Lv[.](\d+)/)[1]) - Number(b.match(/Lv[.](\d+)/)[1]));
+    return '<ul class="milestones">' + rows.join('') + '</ul>';
+}
+function accessPaper(kind, backButton) {
+    const {count, minutes, hard, mains, total} = game.specs[kind];
+    const gate = kind === 'promotion';
+    const name = gate ? 'Lv.' + (game.level + 1) + ' 晋级挑战' : farm.names[kind] + ' · 开岛挑战';
+    const last = game.accessResults?.[kind];
+    const previous = last && (!gate || last.promotion === game.level + 1) ? scoreRow(last) : '';
+    const art = gate ? use('boat', 105, 91, 2) : wrap(105, 91, .54, island(artPos[kind][2], true));
+    const subtitle = gate ? '晋级后继续升级' : '通过后可支付 ' + farm.landPrices[kind][0] + ' 枚金币开岛';
+    return `<div class="accessBanner"><div><b>${name}</b><p>${subtitle}</p></div>
+        <svg aria-hidden="true" viewBox="0 0 210 145">${defs}${art}</svg></div>` + previous +
+        '<div class="accessTerms">' +
+        row('限时作答', minutes + ' 分钟 · ' + count + ' 题 · 不可暂停') +
+        row('试卷难度', '至少 ' + hard + ' 道 L4 以上' + (gate ? '' : '，含 ' + mains + ' 道 L5 主问题')) +
+        row('通过条件', '折合百分制 ≥ ' + total + (gate ? '，每题 ≥ 50%' : '，主问题各 ≥ 60%')) + '</div>' +
+        '<label class="grade"><input id="accessGrade" type="checkbox" ' + (game.autoGrade ? 'checked' : '') + '>交卷后自动批改</label>' +
+        '<span class="sub">勾选后将试题、参考答案、正式作答、附件和计时记录交给 Codex，消耗额度。</span>' +
+        '<div id="accessAction">' + button('access', '开始考试', 'primary', 'data-kind="' + kind + '"') + '</div>' + backButton;
 }
 function showLevel(exam = false) {
-    const paper = exam && game.challenge?.promotion && game.challenge.promotion === farm.promotionDue(game);
+    const paper = exam && farm.promotionDue(game);
     atlas.dataset.view = paper ? 'levelExam' : 'level';
     atlas.setAttribute('aria-label', '岛屿等级');
     const top = `<div class="spread"><h2>岛屿等级　Lv.${game.level}</h2>
         ${button('close', '×', 'trayClose', 'aria-label="关闭等级"')}</div>`;
-    const rules = `<details class="xpRules"><summary>经验怎么获得？</summary>
-        <p>累计经验 ${game.xp}，下一级需要累计 ${farm.requiredXp(game.level + 1)}。普通考试和岛屿挑战都能获得经验。独立作答题库原题，完成评分且得分大于零，每道原题只计一次。计算速练不计。</p>
-        <p>得分率达到 60% 获得全额经验，低于 60% 且有得分时减半。一级题 2 点，二级题 4 点，合计每天最多 8 点。三级题 12 点，建议用时超过 20 分钟为 24 点。四级题 32 点，五级题 48 点。</p>
-        <p>每升到整十级都要通过晋级卷。超出的经验保留，未通过可再考。</p></details>`;
+    const rules = '<details class="xpRules"><summary>经验怎么获得？</summary>' +
+        '<p>本轮每道原题首次独立作答并评分后获得 10 经验，不限量。速练不计。每十级通过晋级卷，完成全库订正后满级。</p></details>';
+    const round = game.roundSize ? '<div class="spread"><b>满级进度 · 已订正　' + game.reviewCount + ' / ' + game.roundSize +
+        '</b>' + (game.reviewCount < game.roundSize || game.xp < game.roundSize * 10 ? button('roundNext', '继续学习', 'trayLink') : '') + '</div>' : '';
     atlas.innerHTML = top + (paper ? '<div class="chartExam">' +
-        challenge(button('level', '返回等级', 'plain')) + '</div>' :
-        levelScene() + levelMilestones() + rules);
+        accessPaper('promotion', button('level', '返回等级', 'plain')) + '</div>' :
+        levelScene() + round + levelMilestones() + rules);
     atlas.hidden = false;
     if (!atlas.open) atlas.showModal();
     atlas.scrollTop = 0;
@@ -220,31 +228,22 @@ function challenge(returnButton = back(), archive = false) {
     const reward = archive || !game.claimed
         ? '<b>两题都作答，交卷就能获得物品。</b> '
         : '<b>已拥有此物品，再练不重复发放。</b> ';
-    let rule = '';
-    if (test.promotion) {
-        const {total, each} = farm.promotionScore;
-        rule = '<p>晋级要求　·　两题各折合 50 分，总分至少 ' + total + ' 分，每题至少 ' + each + ' 分。</p>';
-    } else if (test.destination) {
-        rule = `<p>两题各折合 50 分。<b>总分至少 60 分，主问题至少 30 分。</b></p>
-            <p>通过后可在海图支付 ${farm.landPrices[test.destination][0]} 枚金币开岛。</p>`;
-    }
     const list = test.titles
         .map((title, index) =>
             row(
-                esc(title) + (index && test.destination ? '<span class="sub">主问题</span>' : ''),
+                esc(title),
                 button('original', '原题 ↗', '', `data-index="${index}"`),
             ),
         )
         .join('');
     return (
         heading(
-            test.destination ? '开岛挑战 · ' + farm.names[test.destination] : challengeName(test),
+            '限时挑战',
             test.minutes + ' 分钟',
         ) +
         '<div class="paper">' +
         list +
         '</div><p>' + reward + '限时，不可暂停。</p>' +
-        rule +
         `<label class="grade"><input type="checkbox" id="grade" ${game.autoGrade ? 'checked' : ''}>交卷后自动批改</label>
         <span class="sub">勾选后将试题、参考答案、正式作答、附件和计时记录交给 Codex，消耗额度。</span>` +
         (archive
@@ -258,15 +257,9 @@ function challenge(returnButton = back(), archive = false) {
 }
 function previousChallenge() {
     const result = game.lastResult;
-    const due = farm.promotionDue(game);
-    const shortage = due && !game.challenge?.promotion
-        ? '<p>Lv.' + due + ' 晋级还缺难题。需要一道四级以上题，另一道四级以上或建议用时至少 30 分钟的三级题。</p>'
-        : '';
-    if (!result) {
-        return shortage;
-    }
+    if (!result || result.receipt?.rule || result.receipt?.destination || result.receipt?.promotion) return '';
     const label = result.pending ? result.label + ' · 去评分' : '查看上次作答';
-    return shortage + scoreRow(result) + button('review', esc(label), 'plain');
+    return button('review', esc(label), 'plain');
 }
 function scoreRow(result) {
     if (!result?.label || !Number.isFinite(result.total)) {
@@ -279,10 +272,10 @@ function scoreRow(result) {
 function ownedAction(item) {
     const reward = 'data-reward="' + esc(item.date) + '"';
     const type = items.placement[item.kind];
-    if (item.kind === 'seed') {
-        return button('plan', '选地播种 · 每格 ' + farm.seedPrices.seed + ' 金币', 'primary', reward + ' data-type="wheat"');
+    if (items.isSeed(item.kind)) {
+        return button('plan', '选地播种 · 每格 ' + farm.seedPrices.seed + ' 金币', 'primary', reward + ' data-type="' + type + '"');
     }
-    if (['float', 'duck'].includes(item.kind) && farm.inStock(item)) {
+    if (items.onSea(item.kind) && farm.inStock(item)) {
         return button('light', '放到海上', 'primary', reward);
     }
     if (type && farm.inStock(item)) {
@@ -292,7 +285,7 @@ function ownedAction(item) {
     if (stored) return button('stored', '重新安放', 'primary', 'data-id="' + esc(stored.id) + '"');
     const price = farm.copyPrices[item.kind];
     if (price && game.coins >= price) {
-        const water = ['duck', 'float'].includes(item.kind);
+        const water = items.onSea(item.kind);
         return button('copy', water ? '购买并安放 ' + money(price) : dailyAlbum.copyPrice(item),
             'primary', reward + (water ? ' data-place="sea"' : ''));
     }
@@ -491,12 +484,12 @@ function prices(priceTab) {
         headers = ['作物', '每格', '成熟', '收成'];
         rows = Object.entries(farm.seedPrices).map(([type, price]) => {
             if (type === 'seed') {
-                return ['限定麦', price, items.duration(items.minutes.seed), '2 小麦'];
+                return ['限定种子', price, items.duration(items.minutes.seed), '对应作物 ×2'];
             }
             const [name, , , minutes] = items.crops[type];
             return [name, price, items.duration(minutes), '1 ' + items.stock[type]];
         });
-        note = '每次播种按格付费，收获免费。表中为基础成熟时间，温室可缩短生长时间，最短 1 小时。';
+        note = '每次播种按格付费，收获免费。表中为基础成熟时间，喷泉和温室可缩短生长时间，最短 1 小时。';
     } else if (priceTab === 'terrain') {
         headers = ['地形块', '每格', '用途'];
         rows = Object.values(items.terrain).map(([name, , use, cost]) => [name, cost, use]);
@@ -506,7 +499,7 @@ function prices(priceTab) {
         rows = Object.entries(farm.copyPrices).map(([kind, cost]) => [
             items.collection[kind][0], cost, items.placement[kind] ? farm.moveCost(items.placement[kind]) : '—',
         ]);
-        note = '补开往期挑战每次 ' + farm.archiveFee + ' 枚。永久解锁后，用完库存可添购同款。限定麦按格播种。';
+        note = '补开往期挑战每次 ' + farm.archiveFee + ' 枚。永久解锁后，用完库存可添购同款。限定种子按格播种。';
     } else {
         headers = ['物品', '建造', '材料', '移动'];
         rows = Object.entries(farm.costs).map(([type, cost]) => {
@@ -630,16 +623,16 @@ function choices() {
         }
     }
     const recent = game.collection.slice().reverse().filter(item => {
-        if (category === 'sow') return item.kind === 'seed';
-        return items.placement[item.kind] && item.kind !== 'seed' && farm.inStock(item);
+        if (category === 'sow') return items.isSeed(item.kind);
+        return items.placement[item.kind] && !items.isSeed(item.kind) && farm.inStock(item);
     });
     for (const item of recent.slice(0, 2)) {
         const type = items.placement[item.kind];
-        const seed = item.kind === 'seed';
+        const seed = items.isSeed(item.kind);
         const caption = seed ? items.duration(farm.growingMinutes(here().cells, selected, 'seed')) :
             '库存 ' + farm.inStock(item);
         const label = `<span>${esc(item.name)}<small>${caption}</small></span>`;
-        options.push(button('plan', (seed ? cropIcon('wheat') : '') + label + (seed ? money(farm.seedPrices.seed) : ''),
+        options.push(button('plan', (seed ? cropIcon(type) : '') + label + (seed ? money(farm.seedPrices.seed) : ''),
             '', `data-type="${type}" data-reward="${item.date}"`));
     }
     if (recent.length > 2 || (category === 'build' && game.storage.length)) {
@@ -690,7 +683,9 @@ function sowBar() {
     const duration = items.duration(first) + (first === last ? '' : '–' + items.duration(last));
     const change = button(view ? 'returnShelf' : 'choices', view ? '返回仓库' : '换种', 'trayLink');
     const price = cost > game.coins ? indices.length + ' 格共 ' + cost : '每格 ' + unit;
-    const label = cropIcon(type) + `<span>${esc(name)}<small>${duration} · ${price} 金币</small></span>`;
+    const extra = farm.extraYield(here().cells, indices, type);
+    const bonus = extra ? ' · 增产 +' + extra : '';
+    const label = cropIcon(type) + `<span>${esc(name)}<small>${duration} · ${price} 金币${bonus}</small></span>`;
     const undo = button('undoSeed', '撤销', 'trayLink', choice.history.length ? '' : 'disabled');
     const submit = cost > game.coins
         ? button('correct', '差 ' + (cost - game.coins) + ' 枚 · ' + earningLabel(), 'trayPay')
@@ -721,7 +716,7 @@ function refreshSeeds(index) {
 function buildBar() {
     const {type, reward, view} = choice;
     const item = game.collection.find(entry => entry.date === reward);
-    const [name, what, use, , ingredient, count] = items.objects[type];
+    const [name, what, use, , ingredient, count] = items.objects[type] || items.collection[item.kind];
     const cost = item ? 0 : farm.costs[type];
     const illustration = modelCard(item || {kind: type, color: '乳白'});
     const material = item ? '库存 ' + farm.inStock(item) :
@@ -754,13 +749,13 @@ function outputType(cell) {
 function detail() {
     const cell = here().cells[selected];
     const item = game.collection.find(entry => entry.date === cell.reward);
-    const [name, , use] = items.crops[cell.type] || items.objects[cell.type];
+    const [name, , use] = items.crops[cell.type] || items.objects[cell.type] || items.collection[item.kind];
     const info = item ? items.describe(item) : {name, use};
     let summary = info.use;
     if (cell.due) {
         const output = outputType(cell);
         const stock = '库存 ' + game.stock[output];
-        const amount = cell.crop && cell.color ? 2 : 1;
+        const amount = cell.crop ? farm.harvestAmount(cell) : 1;
         summary = info.name === items.stock[output] ? stock : items.stock[output] + ' ×' + amount + ' · ' + stock;
     } else if (cell.type === 'mill' || cell.type === 'coop') {
         const time = items.duration(items.minutes[item?.kind || cell.type]);
@@ -783,7 +778,7 @@ function detail() {
         html += missing > 0
             ? button('produce', '还差 ' + missing + ' 份小麦', 'trayPay', 'disabled')
             : button('produce', (mill ? '磨面' : '喂鸡') + ' · 小麦 −' + cost, 'trayPay');
-    } else if (cell.type === 'house') {
+    } else if (cell.type === 'house' || cell.type === 'barn') {
         html += button('materials', '查看收成', 'trayPay');
     }
     if (!cell.crop) {
@@ -864,6 +859,18 @@ function markers() {
     if (!surveying()) addCellMarkers(pins);
     element('pins').innerHTML = pins.join('');
 }
+function growthArea() {
+    if (screen === 'moving') {
+        return {center: destination, type: here().cells[selected]?.type};
+    }
+    if (screen === 'stored') {
+        return {center: selected, type: game.storage.find(record => record.id === choice.id)?.object.type};
+    }
+    if (screen === 'plan' && !sowing()) {
+        return {center: selected, type: choice.type};
+    }
+    return {};
+}
 function addCellMarkers(pins) {
     const editing = screen === 'terrain';
     const selectingSeeds = seedSelection() || laying();
@@ -872,6 +879,8 @@ function addCellMarkers(pins) {
     const ground = terrainEditor.preview().ground;
     const origins = screen === 'stored'
         ? new Set(placementFor(choice.id, selected).originals.map(record => record.from)) : null;
+    const {center, type} = growthArea();
+    const previewArea = Number.isInteger(center) && ['apple', 'rabbit', 'fountain', 'glass'].includes(type);
     const positions = showSpaces ? farm.positions : Object.keys(here().cells).map(Number);
     for (const index of positions) {
         if (!farm.available(game, index)) {
@@ -887,7 +896,7 @@ function addCellMarkers(pins) {
             continue;
         }
         const ready = cell?.due <= Date.now();
-        let title = cell ? (items.objects[cell.type] || items.crops[cell.type])[0] : '空地';
+        let title = cell ? (items.objects[cell.type] || items.crops[cell.type] || items.collection[cell.type])[0] : '空地';
         if (editing) {
             title = items.terrain[ground[index] || 'grass'][0];
         }
@@ -897,6 +906,9 @@ function addCellMarkers(pins) {
             style = 'planted';
         } else if (ready) {
             style = 'ready';
+        }
+        if (!cell && previewArea && farm.adjacent(center, index)) {
+            style += ' boosted';
         }
         if (editing && here().ground[index] !== ground[index]) {
             style += ' painted';
@@ -994,7 +1006,7 @@ function productionStatus(cell, now) {
     const [finishLabel, claim] = labels[cell.crop ? 'crop' : cell.type];
     if (now >= cell.due) {
         const output = outputType(cell);
-        const amount = cell.crop && cell.color ? 2 : 1;
+        const amount = cell.crop ? farm.harvestAmount(cell) : 1;
         return button('produce', claim + cropIcon(output) + '×' + amount, 'trayPay',
             'aria-label="' + claim + '，' + items.stock[output] + ' ×' + amount + '"');
     }
@@ -1118,17 +1130,10 @@ function islandAction(index) {
     }
     if (index > game.islands.length) return button('pick', '先开' + farm.names[index - 1], 'trayLink', 'data-index="' + (index - 1) + '"');
     if (game.level < farm.islandLevels[index]) {
-        return '<span class="chartHint">还需 ' + (farm.requiredXp(farm.islandLevels[index]) - game.xp) + ' 经验</span>';
+        return '<span class="chartHint">Lv.' + farm.islandLevels[index] + ' 开放挑战</span>';
     }
-    if (game.lastResult?.pending && game.lastResult.receipt?.destination === index) {
-        const review = button('review', '开岛卷待评分', 'trayLink');
-        return !game.generating && game.challenge?.destination === index
-            ? '<div class="chartActions">' + review + button('islandExam', '查看新卷', 'primary') + '</div>' : review;
-    }
-    if (game.generating) return '<span class="chartHint">今日物品准备中</span>';
-    if (game.challenge?.promotion) return button('islandExam', '查看晋级卷', 'primary');
-    if (game.challenge?.destination === index) return button('islandExam', '查看开岛卷', 'primary');
-    return '<span class="chartHint">题库缺少符合条件的题目</span>';
+    if (game.accessResults?.[index]?.pending) return button('accessReview', '开岛卷待评分', 'primary', 'data-kind="' + index + '"');
+    return button('islandExam', '查看开岛卷', 'primary');
 }
 function chartFooter(index, confirm) {
     const opened = game.islands[index];
@@ -1147,7 +1152,7 @@ function chartFooter(index, confirm) {
         else if (index === game.current) line = '当前所在岛屿';
     }
     const condition = opened ? '' : `<div class="chartSteps">
-        <span>${game.level >= farm.islandLevels[index] ? '✓ ' : ''}Lv.${farm.islandLevels[index]}</span>
+        <span>${game.qualified === index || game.level >= farm.islandLevels[index] ? '✓ ' : ''}Lv.${farm.islandLevels[index]}</span>
         <span>${game.qualified === index ? '✓ 已通过开岛卷' : '通过开岛卷'}</span>
         <span>${money(price)}</span></div>`;
     return `<div><b>${name}</b><p>${line}</p></div>${condition}${islandAction(index)}`;
@@ -1159,7 +1164,7 @@ function mapOpen(index, mode = 'map') {
     const close = button('close', '×', 'trayClose', 'aria-label="关闭海图"');
     const head = `<div class="spread"><h2>群岛海图</h2><div class="chartActions">Lv.${game.level} ${money(game.coins)}${close}</div></div>`;
     if (mode === 'exam') {
-        atlas.innerHTML = head + '<div class="chartExam">' + challenge(button('mapReturn', '返回海图', 'plain')) + '</div>';
+        atlas.innerHTML = head + '<div class="chartExam">' + accessPaper(index, button('mapReturn', '返回海图', 'plain')) + '</div>';
     } else {
         const labels = artPos.map(([x, y], id) => {
             const opened = game.islands[id];
@@ -1358,6 +1363,13 @@ function handleButton(target) {
             return walletView.handle(op, target);
         case 'level':
             return showLevel();
+        case 'roundNext':
+            return send('roundNext');
+        case 'accessReview':
+            return send('review', {kind: target.dataset.kind});
+        case 'access':
+            target.disabled = true;
+            return send('access', {kind: target.dataset.kind, autoGrade: element('accessGrade').checked});
         case 'levelExam':
             return showLevel(true);
         case 'addQuestion':
@@ -1577,11 +1589,9 @@ window.addEventListener('message', (event) => {
     if (event.source !== window.parent) {
         return;
     }
-    if (event.data?.wheatbay === 'promotionGap') {
-        const hint = element('promotionGap');
-        if (hint && event.data.due === farm.promotionDue(game) && event.data.gap) {
-            hint.textContent = event.data.gap;
-        }
+    if (event.data?.wheatbay === 'accessGap') {
+        const action = element('accessAction');
+        if (action) action.innerHTML = '<p>' + esc(event.data.gap) + '</p>' + button('library', '前往题库', 'trayLink');
         return;
     }
     if (event.data?.wheatbay === 'ledger') return walletView.receive(event.data);

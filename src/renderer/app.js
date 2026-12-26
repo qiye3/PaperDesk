@@ -2555,6 +2555,10 @@ PaperdeskWheatbay.connect({
         } else if (challenge.destination) {
             title = '麦穗湾 · ' + IslandFarm.names[challenge.destination] + '开岛挑战';
         }
+        if (challenge.rule?.mains) {
+            questions = questions.map((q, i) => i < questions.length - challenge.rule.mains ? q :
+                {...q, title: '【主问题】' + q.title});
+        }
         beginExam(questions, title, challenge.minutes, false, false, null, false, '', training);
     },
 });

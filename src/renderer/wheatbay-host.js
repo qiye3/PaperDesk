@@ -84,6 +84,9 @@
             islands: game.islands,
             level: game.level,
             xp: game.xp,
+            roundSize: game.roundSize, reviewCount: game.reviewCount, finalPassed: game.finalPassed,
+            specs: IslandStudy.specs,
+            accessResults: game.accessResults,
             coins: game.coins,
             ledgerSize: game.ledger.length,
             current: game.current,
@@ -178,7 +181,7 @@
             IslandFarm.migrate(game);
             // 旧版跨日试卷可能正在读取原定稿，先保留挑战，等物品归档后再结算。
             const loadingItem = IslandStudy.matchesChallenge(game, attempt) && !game.receipts?.[attempt.id] &&
-                !game.challenge.reward && !game.challenge.archive &&
+                !game.challenge.rule && !game.challenge.reward && !game.challenge.archive &&
                 game.offer?.date !== PaperdeskDaily.localDate(new Date(attempt.start));
             if (!loadingItem && attempt.start >= game.since && scores.some(Number.isFinite)) {
                 IslandStudy.settle(game, state);
@@ -191,7 +194,7 @@
         };
         root.PaperdeskWheatbay.pendingItem = id => {
             const game = JSON.parse(localStorage.getItem(saveKey));
-            if (!id || game?.challenge?.id !== id) return;
+            if (!id || game?.challenge?.id !== id || game.challenge.rule) return;
             const item = game.challenge.archive || game.challenge.reward || game.offer;
             if (item && !game.collection.some(entry => entry.date === item.date)) return item.name;
         };
@@ -427,11 +430,29 @@
                 send(game, rewards.join('　'), {initial: action === 'ready', background: Boolean(data.background)});
                 return;
             }
-            if (action === 'promotionGap') {
-                const due = IslandFarm.promotionDue(game);
-                if (due && !game.challenge?.promotion) {
-                    const gap = IslandStudy.promotionGap(state, PaperdeskDaily.localDate());
-                    document.getElementById('wheatbay').contentWindow.postMessage({wheatbay: 'promotionGap', due, gap}, '*');
+            if (action === 'roundNext') {
+                const target = IslandStudy.roundTarget(state, game);
+                if (target.id) return review(target.id, target.index, target.mode);
+                if (target.question) return openQuestion(target.question);
+                return toast('本轮没有待订正题');
+            }
+            if (action === 'access') {
+                if (game.accessResults?.[data.kind]?.pending) return dispatch({action: 'refresh'}, state);
+                const paper = IslandStudy.qualification(game, state, data.kind, PaperdeskDaily.localDate());
+                if (!paper) return dispatch({action: 'refresh'}, state);
+                if (paper.gap) {
+                    document.getElementById('wheatbay').contentWindow.postMessage({wheatbay: 'accessGap', gap: paper.gap}, '*');
+                    return;
+                }
+                const previous = localStorage.getItem(saveKey);
+                game.savedDaily = game.challenge;
+                game.challenge = paper;
+                save(game);
+                try {
+                    const library = new Map(state.questions.map(q => [q.id, q]));
+                    launch(paper.ids.map(id => library.get(id)), paper, Boolean(data.autoGrade));
+                } finally {
+                    if (getState().active?.training?.islandId !== paper.id) localStorage.setItem(saveKey, previous);
                 }
                 return;
             }
@@ -478,7 +499,8 @@
                 return;
             }
             if (action === 'review' && game.lastResult) {
-                const attempt = state.attempts.find(entry => entry.id === game.lastResult.id);
+                const result = game.accessResults?.[data.kind] || game.lastResult;
+                const attempt = state.attempts.find(entry => entry.id === result.id);
                 if (!attempt) {
                     toast('找不到这场考试');
                     return;

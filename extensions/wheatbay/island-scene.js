@@ -143,13 +143,16 @@ function driftingPetals(scene) {
 }
 
 // 每盏灯单独占用一个近岸位置，保留模型各自的涟漪、灯光和点击动作。
-function drawFloat(item, scene, index) {
+function drawFloat(item, scene, index, firstLamp) {
     const column = index % 8;
     const x = (1.55 + Math.floor(column / 2) * 3.1) * (column % 2 ? -1 : 1);
     const z = nearWater(x, 1) + Math.floor(index / 8) * 2.9;
     placeCollectible(scene, item, x, 0.05, z, 1.58, 2, -1 - index);
+    if (item.kind === 'lotus') {
+        return;
+    }
     scene.glow(x, 0.57, z + 0.51, 2.7);
-    if (scene.night && index === 0) {
+    if (scene.night && firstLamp) {
         scene.water.uniforms.lantern.value.set(x, z);
     }
 }
@@ -323,10 +326,14 @@ function landscape(state, scene) {
             drawBuilding(scene, cell, x, z);
         }
     }
+    let firstLamp = true;
     for (const [index, date] of (island.lights || []).entries()) {
         const item = state.collection.find(entry => entry.date === date);
         if (item) {
-            drawFloat(item, scene, index);
+            drawFloat(item, scene, index, firstLamp);
+            if (item.kind !== 'lotus') {
+                firstLamp = false;
+            }
         }
     }
     drawResident(state, scene);

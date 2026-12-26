@@ -10,6 +10,80 @@ function localParts(item) {
     function add(shape, paint, x, y, z, width, height, depth, roll = 0, pitch = 0, yaw = 0) {
         parts.push({shape, paint, x, y, z, width, height, depth, pitch, yaw, roll});
     }
+    const variant = item.variant || 0;
+    if (item.kind === 'rabbit') {
+        add('sphere', color, 0, .43, -.1, .78, .8, .94);
+        add('sphere', cream, 0, .45, .13, .62, .68, .59);
+        add('sphere', color, 0, .86, .23, .84, .71, .71);
+        add('sphere', cream, 0, .39, -.56, .32, .32, .32);
+        add('gem', '#df8372', 0, .79, .6, .096, .075, .068);
+        for (const side of [-1, 1]) {
+            const angle = side * (10 + variant * 6);
+            add('sphere', color, side * .22, 1.35, .16, .235, .76, .23, -angle);
+            add('sphere', '#f4ac9a', side * .22, 1.37, .229, .14, .56, .14, -angle);
+            add('sphere', ink, side * .19, .91, .539, .098, .115, .083);
+            add('sphere', '#ffffff', side * .18, .939, .57, .037, .04, .037);
+            add('sphere', cream, side * .08, .75, .55, .17, .137, .127);
+            add('sphere', color, side * .33, .27, -.18, .33, .43, .55);
+            add('sphere', cream, side * .185, .105, .29, .22, .21, .41);
+        }
+        add('tube', '#468e88', 0, .617, .126, .705, .083, .66);
+        add('gem', brass, 0, .61, .466, .124, .139, .09);
+        return parts;
+    }
+    if (item.kind === 'lotus') {
+        const petals = 8 + variant;
+        add('tube', '#407759', 0, .045, 0, 1.35, .085, 1.35);
+        for (let i = 0; i < petals; i++) {
+            const angle = i * 360 / petals;
+            const radians = angle * Math.PI / 180;
+            const side = Math.sin(radians);
+            const front = Math.cos(radians);
+            add('sphere', green, .45 * side, .09, .45 * front, .43, .08, .64, 0, 0, angle);
+            add('sphere', color, .31 * side, .245, .31 * front, .29, .14, .68, 0, -22, angle);
+            add('sphere', cream, .19 * side, .33, .19 * front, .19, .12, .52, 0, -49, angle);
+        }
+        add('sphere', brass, 0, .37, 0, .31, .21, .31);
+        return parts;
+    }
+    if (item.kind === 'fountain') {
+        add('tube', '#697b8a', 0, .07, 0, 1.35, .14, 1.35);
+        add('tube', color, 0, .19, 0, 1.27, .17, 1.27);
+        add('tube', '#63ceea', 0, .279, 0, 1.16, .045, 1.16);
+        add('tube', cream, 0, .5, 0, .235, .48, .235);
+        add('tube', color, 0, .745, 0, .73, .12, .73);
+        add('tube', '#63ceea', 0, .813, 0, .66, .025, .66);
+        add('gem', brass, 0, .875, 0, .19, .16, .19);
+        const streams = 6 + variant;
+        for (let i = 0; i < streams; i++) {
+            const angle = i * Math.PI * 2 / streams;
+            const side = Math.sin(angle);
+            const front = Math.cos(angle);
+            add('tube', '#8ae8fb', side * .355, .535, front * .355, .047, .53, .047);
+            add('sphere', '#ddfaff', side * .355, .307, front * .355, .18, .054, .18);
+            add('gem', brass, side * .627, .184, front * .627, .104, .105, .104);
+        }
+        return parts;
+    }
+    if (item.kind === 'apple') {
+        add('tube', wood, 0, .409, 0, .17, .819, .17);
+        for (const side of [-1, 1]) {
+            add('tube', wood, side * .16, .615, 0, .091, .56, .09, -side * 42);
+            add('sphere', green, side * .248, .842, 0, .87, .74, .974);
+        }
+        add('sphere', '#84aa4c', 0, 1.15, 0, .935, .79, .918);
+        const fruit = 9 + variant;
+        for (let i = 0; i < fruit; i++) {
+            const angle = i * 2 * Math.PI / fruit;
+            const radius = i % 2 ? .423 : .533;
+            const x = radius * Math.sin(angle);
+            const z = radius * Math.cos(angle);
+            const y = i % 2 ? 1.19 : .87;
+            add('sphere', color, x, y, z, .213, .205, .216);
+            add('sphere', '#346e48', x + .045, y + .109, z, .128, .046, .063, 28);
+        }
+        return parts;
+    }
     if (item.kind === 'pine' || item.kind === 'tree') {
         add('tube', wood, 0, 0.35, 0, 0.16, 0.7, 0.16);
         if (item.kind === 'pine') {
@@ -67,16 +141,22 @@ function localParts(item) {
         add('cone', color, 0, 1.12, 0, 1.04, 0.45, 1.04);
         add('ring', wood, 0, 1.39, 0, 0.32, 0.32, 0.055);
     } else if (
-        item.kind === 'seed' ||
+        IslandItems.isSeed(item.kind) ||
         item.kind === 'wheat' ||
         item.kind === 'carrot' ||
         item.kind === 'bloom'
     ) {
         for (const sign of [-1, 0, 1]) {
-            const x = sign * 0.24;
+            const x = sign * (0.24 + variant * .025);
             add('tube', green, x, 0.55, 0, 0.036, 1, 0.036);
-            if (item.kind === 'carrot') {
-                add('cone', '#ff872c', x, 0.38, 0, 0.23, 0.75, 0.23, 180);
+            if (item.kind === 'carrot' || item.kind === 'root') {
+                add('cone', item.kind === 'root' ? color : '#ff872c', x, 0.38, 0, 0.23, 0.75, 0.23, 180);
+                if (item.kind === 'root') {
+                    for (const side of [-1, 1]) {
+                        add('sphere', '#89be59', x + side * .066, .95, .06, .11, .53, .15, -side * (21 + variant * 4));
+                        add('sphere', cream, x + side * .041, .564, .079, .047, .022, .019);
+                    }
+                }
                 add('sphere', green, x, 0.86, 0, 0.17, 0.46, 0.22, sign * 24);
             } else {
                 for (let i = 0; i < 6; i++) {
@@ -130,11 +210,47 @@ function localParts(item) {
             }
         }
         add('box', wood, 0, 0.265, 0.438, 0.37, 0.53, 0.045);
+        if (item.kind === 'barn') {
+            for (const side of [-1, 1]) {
+                add('box', cream, 0, .273, .47, .035, .57, .046, side * 34);
+                add('box', cream, side * .205, .27, .46, .036, .54, .044);
+                add('box', ink, side * .33, .457, .42, .144, .18, .036);
+                add('box', cream, side * .33, .457, .442, .02, .18, .024);
+                add('box', cream, side * .33, .457, .442, .144, .02, .023);
+            }
+            add('box', wood, 0, .676, 0, .91, .19, .81);
+            add('box', color, 0, .831, 0, .403, .2, .8);
+            add('ring', brass, 0, .733, .426, .187, .187, .039);
+            add('box', wood, 0, .963, 0, .104, .091, 1.06 + variant * .07);
+        }
         if (mill) {
             for (const angle of [-45, 45]) {
                 add('box', cream, 0, 0.71, 0.56, 0.12, 1.42, 0.06, angle);
             }
             add('sphere', wood, 0, 0.71, 0.61, 0.22, 0.22, 0.18);
+        }
+    }
+    // 旧定稿保留原有轮廓，新备选按款式增加实体花纹和构件。
+    if (Number.isInteger(item.variant)) {
+        const count = 6 + variant;
+        for (let i = 0; i < count; i++) {
+            const fraction = i / count;
+            const angle = fraction * Math.PI * 2;
+            const x = .29 * Math.sin(angle);
+            const z = .29 * Math.cos(angle);
+            if (item.kind === 'path') {
+                add('gem', cream, x, .14, z, .12, .036, .12);
+                add('box', brass, x * .56, .14, z * .56, .044, .029, .125, 0, 0, 360 * fraction);
+            } else if (item.kind === 'fence') {
+                add('gem', brass, fraction - .42, .45, .128, .074, .073, .05);
+            } else if (item.kind === 'lamp' || item.kind === 'float') {
+                add('gem', brass, x * 1.47, 1.005, z * 1.47, .09, .17, .09);
+            } else if (item.kind === 'hen') {
+                add('sphere', cream, x, .5, z * 1.53, .132, .21, .14);
+            } else if (item.kind === 'shed') {
+                add('box', cream, fraction * .82 - .38, .546, .412, .027, .25, .047);
+                add('tube', green, fraction * .82 - .38, .108, -.465, .098, .212, .098);
+            }
         }
     }
     return parts;
@@ -252,7 +368,8 @@ const preview = (() => {
         const pivot = new T.Group();
         pivot.add(model);
         model.position.y = -model.userData.span.y / 2;
-        pivot.rotation.set(0.23, -0.55, 0, 'YXZ');
+        const tilt = ['lotus', 'path'].includes(item.kind) ? .52 : .23;
+        pivot.rotation.set(tilt, -0.55, 0, 'YXZ');
         world.add(pivot);
         return pivot;
     }

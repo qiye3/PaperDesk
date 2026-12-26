@@ -8,8 +8,8 @@
     const triggers = ['always', 'sometimes', 'night', 'working', 'placed', 'touch'];
     const joints = ['swing', 'spin', 'breathe', 'blink', 'bloom'];
     const allowed = {
-        bob: ['float', 'duck'], ripple: ['float', 'duck'], hop: ['hen'],
-        blink: ['hen'], steam: ['shed'], jet: ['float', 'shed'], petals: ['seed', 'shed', 'float'],
+        bob: ['float', 'duck', 'lotus'], ripple: ['float', 'duck', 'lotus'], hop: ['hen', 'rabbit'],
+        blink: ['hen', 'rabbit'], steam: ['shed'], jet: ['float', 'shed', 'fountain'], petals: ['seed', 'shed', 'float', 'apple', 'lotus'],
         glow: ['lamp', 'float', 'duck', 'shed'],
     };
     const finite = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
@@ -26,7 +26,7 @@
             return null;
         }
         if (!triggers.includes(when) || !['x', 'y', 'z'].includes(axis) ||
-            (when === 'working' && !['seed', 'hen', 'shed'].includes(kind))) {
+            (when === 'working' && !['seed', 'root', 'hen', 'shed'].includes(kind))) {
             return null;
         }
         if (!Array.isArray(pivot) || pivot.length !== 3 || !pivot.every(value => finite(value, -3, 3)) ||
@@ -80,12 +80,21 @@
                 ];
             case 'lamp':
                 return [track('glow', 'night', 2.9, [], [0, middle, 0]), land];
+            case 'rabbit':
+                return [track('breathe', 'always', 3.3, all), track('hop', 'sometimes', .64, [], [0, 0, 0], .5, 'y', 10)];
+            case 'fountain':
+                return [land, track('jet', 'always', 2.7, [], [0, .91, 0], .65)];
+            case 'lotus':
+                return [track('bob', 'always', 5), track('ripple', 'always', 4)];
+            case 'apple':
+                return [land, track('swing', 'always', 5.3, all.slice(1), [0, .52, 0], .22, 'z')];
             case 'hen':
                 return [
                     track('breathe', 'always', 3.1, all),
                     track('hop', 'sometimes', 0.55, [], [0, 0, 0], 0.7, 'y', 9),
                     track('swing', 'working', 2.3, all, [0, 0, 0], 0.45, 'x'),
                 ];
+            case 'root':
             case 'seed':
             case 'wheat':
             case 'carrot':

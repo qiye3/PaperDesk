@@ -47,15 +47,10 @@ const motionBrief = [
     'targets 是 parts 从 0 开始的部件序号。摆动、旋转、呼吸、眨眼、花瓣开合必须指定部件。联动零件一起选，其余特效可用空数组。',
     'pivot 是 [x,y,z] 关节中心或发射点，轴 axis 选 x/y/z。花瓣围绕花心向外张开。glow 指向发光部件，glint 只选金属或玻璃。',
     'strength 0.1 至 1.5，通常 0.6 到 1。period 为秒数 0.25 到 30，interval 为偶发动作休息秒数 2 到 120，其余填 0。',
-    '浮灯用 bob、ripple，灯用 night glow。只有母鸡用 hop、blink。steam 只给有烟囱的建筑，jet 用于有出水口的浮灯或建筑，petals 用于有花的作物、浮灯、建筑。',
+    '浮灯用 bob、ripple，灯用 night glow。只有母鸡、田兔用 hop、blink。steam 只给有烟囱的建筑，jet 用于喷泉或有出水口的浮灯、建筑，petals 用于有花的作物、睡莲、果树、浮灯、建筑。',
     'working 只用于生长中的作物、喂食中的母鸡或加速相邻作物的育苗房。land 仅在 placed 触发。动作不改变用途和收益。',
 ].join('\n');
 
-function candidates(level, history) {
-    const available = items.available(level);
-    const recent = history.slice(-Math.min(3, available.length - 1)).map((entry) => entry.kind);
-    return available.filter((kind) => !recent.includes(kind));
-}
 function validated(item, kinds, history) {
     if (
         !kinds.includes(item.kind) ||
@@ -120,7 +115,7 @@ async function generate(state, {level, used}, signal, invoke) {
     if (state.active) {
         throw Error('考试中无法生成物品');
     }
-    const kinds = candidates(level, used);
+    const kinds = [items.nextKind(level, used)];
     const schema = object({
         kind: {type: 'string', enum: kinds},
         name: text,
@@ -133,6 +128,7 @@ async function generate(state, {level, used}, signal, invoke) {
     const prompt = [
         '为麦穗湾设计一个全新的可旋转三维物品。请只返回指定结构的设计数据。禁止调用工具或访问任何文件。',
         items.rules,
+        '类别由程序指定，严格按指定的物体制作。非灯具禁止设计成提灯、灯塔、灯笼或其他照明物。',
         motionBrief,
         '本次可用类型及用途 ' + JSON.stringify(kinds.map((kind) => [kind, ...items.collection[kind]])),
         '最近物品 ' + JSON.stringify(brief),
@@ -143,24 +139,12 @@ async function generate(state, {level, used}, signal, invoke) {
     ].join('\n');
     const result = await invoke(preferences(state, 'island'), signal, schema, prompt);
     signal.throwIfAborted();
+    if (items.families[kinds[0]] !== '灯具' && /灯|照明|火炬/.test(result.name + result.motif)) {
+        throw Error('非照明类别不能设计成灯具');
+    }
     return validated(result, kinds, used);
 }
 
-function fallback(level, used) {
-    if (!used.length) {
-        return {kind: 'duck', color: '金黄', name: '提灯鸭'};
-    }
-    const kinds = candidates(level, used);
-    for (const color of Object.keys(items.colors)) {
-        for (const kind of kinds) {
-            const name = color + items.collection[kind][0];
-            if (!used.some((item) => item.name === name)) {
-                return {kind, color, name};
-            }
-        }
-    }
-    return {kind: 'duck', color: '金黄', name: '提灯鸭'};
-}
 function documentItem(root, record) {
     if (!root || !fs.existsSync(root)) {
         return;
@@ -226,7 +210,7 @@ async function daily(state, request, signal, directory, options = {}) {
             } catch (error) {
                 signal.throwIfAborted();
                 console.warn('群岛物品使用本地备选', error.message);
-                item = fallback(request.level, used);
+                item = items.localOffer(request.level, used);
                 source = '本地备选';
             }
         }
@@ -267,6 +251,9 @@ async function albumRecords(directory, dates = null) {
             }
             const {date, name: title, kind, color, motif} = item;
             const entry = {date, name: title, kind, color, motif};
+            if (Number.isInteger(item.variant)) {
+                entry.variant = item.variant;
+            }
             if (!indexOnly && item.parts) {
                 Object.assign(entry, validated(item, [kind], []));
             }

@@ -26,7 +26,7 @@ test('同一份结构化响应保存造型与动效，图鉴目录不携带动�
     const directory = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'motion-'));
     t.after(() => fs.rmSync(directory, {force: true, recursive: true}));
     const parts = structuredClone(runtime().localParts({kind: 'duck', color: '金黄'}));
-    const sample = {kind: 'shed', name: '晴天苗圃', motif: '风轮', color: '金黄', parts};
+    const sample = {kind: 'seed', name: '风轮麦', motif: '风轮', color: '金黄', parts};
     let calls = 0;
     const invoke = async (config, signal, schema, prompt) => {
         calls++;
@@ -101,4 +101,15 @@ test('岛上远景降频，画面之外跳过，安放与轻点按需触发', ()
     controls.react(4, true);
     controls.react(4);
     assert.deepEqual(calls.slice(-2), [[0, true], [0, false]]);
+});
+
+test('新备选有完整三维部件和动效，睡莲不发光', () => {
+    const context = runtime();
+    for (const kind of ['apple', 'barn', 'lotus', 'root', 'rabbit', 'fountain']) {
+        const item = {kind, color:'珊瑚红', name:'本地备选', motif:'实体模型', variant:0};
+        const parts = structuredClone(context.localParts(item));
+        const model = designer.validated({...item, parts}, [kind], []);
+        assert.ok(model.motion.length > 0);
+        assert.ok(!model.motion.some(track => track.effect === 'glow'));
+    }
 });

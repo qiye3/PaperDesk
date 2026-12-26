@@ -1976,3 +1976,18 @@ body:has(.plotTray) #markers button.chosen {
         white-space: normal;
     }
 }
+
+#atlas .accessBanner {display:flex;align-items:center;justify-content:space-between;padding:0 4%;background:linear-gradient(115deg,#e0f4ec,#a4dddf);border-radius:18px}
+.accessBanner b {font-size:23px}
+#atlas .accessBanner p {margin:6px 0;color:#365f55}
+.accessBanner svg {width:31%;max-height:138px}
+#atlas .accessTerms {margin:14px 0 20px}
+#atlas .accessTerms .row {justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 0}
+#atlas .accessTerms .row > b {margin-left:0}
+
+#markers.placing button.space.boosted:not(.chosen, :hover, :focus-visible) {
+    opacity: 1;
+    background: #196c49ba;
+    color: #fff6bd;
+    border: 1px solid #ffefad;
+}

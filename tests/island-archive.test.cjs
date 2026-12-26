@@ -109,7 +109,7 @@ test('两道原题都交卷就获开考时的款式，零分、待评、跨日�
     attempt.questionGrades = {a1: {score: 0}, b: {score: 0}};
     study.refresh(restored, state, tomorrow);
     assert.equal(restored.lastResult.label, undefined);
-    assert.equal(restored.xp, 0);
+    assert.equal(restored.xp, 20);
     assert.equal(restored.coins, 56);
     assert.deepEqual(restored.collection, [original]);
     assert.equal(restored.receipts[attempt.id].date, original.date);
@@ -240,12 +240,12 @@ test('复盘按场累计评分经验，与订正金币分开，重新打开或�
     const {host, saved} = connectFarm(game, state, {toast() {}});
     const first = host.examRewards(attempt);
     assert.equal(first.receipt.newItem, true);
-    assert.equal(first.xp, 12);
+    assert.equal(first.xp, 10);
     assert.equal(first.coins, 0);
     attempt.questionGrades.b.score = 10;
     const graded = host.examRewards(attempt);
-    assert.equal(graded.xp, 44);
-    assert.equal(graded.level, 2);
+    assert.equal(graded.xp, 20);
+    assert.equal(graded.level, 9);
     const corrections = require('../src/shared/corrections.js');
     const metadata = corrections.source(state, attempt, attempt.questions[1]);
     corrections.save(state, metadata, '另一种方法', true, new Date(now + 2000).toISOString());
@@ -253,8 +253,8 @@ test('复盘按场累计评分经验，与订正金币分开，重新打开或�
     host.correctionReward(metadata, true);
     assert.equal(host.examRewards(attempt).coins, 6);
     const reloaded = connectFarm(saved(), state, {});
-    assert.equal(reloaded.host.examRewards(attempt).xp, 44);
-    assert.equal(reloaded.saved().xp, 44);
+    assert.equal(reloaded.host.examRewards(attempt).xp, 20);
+    assert.equal(reloaded.saved().xp, 20);
     assert.equal(reloaded.saved().coins, 62);
     assert.equal(reloaded.host.examRewards({...attempt, training: {kind: 'calc'}}), undefined);
     state.active = {stage: 'exam'};
@@ -444,7 +444,8 @@ test('开岛卷可以先换题再评分，先前的达标卷只解锁对应岛�
     const [first] = state.attempts;
     assert.equal(game.lastResult.pending, true);
     assert.notEqual(game.challenge.id, first.training.islandId);
-    assert.equal(game.challenge.destination, 1);
+    assert.equal(game.challenge.destination, null);
+    game.challenge.destination = 1; // 模拟旧版第二场已在途开岛卷
     const next = structuredClone(first);
     next.id = 'second';
     next.start += 60000;

@@ -42,6 +42,8 @@ test('速练不能替代开岛卷，待评分不阻止换卷，主问题不足�
         assert.equal(game.qualified, null);
         assert.equal(game.xp, 0);
         attempt.training.kind = 'rush';
+        game.challenge.destination = 1;
+        attempt.training.islandId = game.challenge.id;
         attempt.questionGrades.river.score = 10;
         attempt.questionGrades.rain.score = null;
         if (blank) {
@@ -61,8 +63,8 @@ test('速练不能替代开岛卷，待评分不阻止换卷，主问题不足�
 test('新题得经验，完成失分题订正另给金币，重复写入、读档和速练不能再领', () => {
     const {game, state, attempt} = setup();
     study.refresh(game, state, now + 2000);
-    assert.equal(game.xp, 30);
-    assert.equal(game.level, 2);
+    assert.equal(game.xp, 20);
+    assert.equal(game.level, 9);
     assert.equal(game.collection.length, 1);
     assert.equal(game.coins, 0);
     const source = corrections.source(state, attempt, attempt.questions[0]);
@@ -73,7 +75,7 @@ test('新题得经验，完成失分题订正另给金币，重复写入、读�
     study.refresh(game, state, now + 5000);
     study.refresh(game, state, now + 6000);
     assert.equal(game.coins, 6);
-    assert.equal(game.xp, 30);
+    assert.equal(game.xp, 20);
     const later = {...attempt, minutes: 30, start: now + 31 * 86400000};
     assert.equal(study.payable(game, 'river', attempt), false);
     assert.equal(study.payable(game, 'river', {...later, practice: true}), false);
@@ -91,22 +93,22 @@ test('普通考试评分后自动升级，刷新补齐旧档等级，不重复�
     state.papers.push({id: 'paper'});
     attempt.questionGrades.rain.score = null;
     study.refresh(game, state, now + 2000);
-    assert.equal(game.level, 1);
+    assert.equal(game.level, 9);
     attempt.questionGrades.rain.score = 18;
     study.refresh(game, state, now + 3000);
-    assert.equal(game.xp, 30);
-    assert.equal(game.level, 2);
+    assert.equal(game.xp, 20);
+    assert.equal(game.level, 9);
     assert.equal(game.collection.length, 0);
     game.level = 1;
     study.refresh(game, state, now + 4000);
-    assert.equal(game.level, 2);
-    assert.equal(game.xp, 30);
+    assert.equal(game.level, 9);
+    assert.equal(game.xp, 20);
     game.level = 12;
     game.xp = 1200;
     study.refresh(game, state, now + 5000);
-    assert.equal(game.level, 12);
-    assert.equal(farm.requiredXp(10), 1134);
-    assert.equal(farm.requiredXp(20), 4674);
+    assert.equal(game.level, 19);
+    assert.equal(farm.requiredXp(10, 678), 620);
+    assert.equal(farm.requiredXp(20, 678), 1310);
 });
 
 test('普通考试不能跨过整十级。晋级卷须独立完成、总分达标且两道难题都过线', () => {
@@ -115,11 +117,12 @@ test('普通考试不能跨过整十级。晋级卷须独立完成、总分达�
     state.questions[0].level = 4;
     attempt.questions = state.questions.slice();
     state.questions.push({id: 'easy', level: 3, minutes: 10, score: 10});
-    game.xp = farm.requiredXp(10) - 1;
+    game.xp = farm.requiredXp(10, game.roundSize) - 1;
     study.refresh(game, state, now + 2000);
     assert.equal(game.level, 9);
-    assert.equal(game.challenge.promotion, 10);
-    assert.deepEqual(game.challenge.ids, ['rain', 'river']);
+    assert.equal(game.challenge.promotion, null);
+    game.challenge = {...game.challenge, promotion: 10, ids: ['rain','river']}; // 旧版晋级卷
+
     assert.equal(game.challenge.destination, null);
     const exam = structuredClone(attempt);
     exam.id = 'promotion';
@@ -152,19 +155,19 @@ test('普通考试不能跨过整十级。晋级卷须独立完成、总分达�
     exam.questionGrades.rain.score = 12;
     exam.questionGrades.river.score = 9;
     study.refresh(game, state, now + 4000);
-    assert.equal(game.level, 10);
+    assert.equal(game.level, 19);
     assert.equal(game.qualified, null);
     assert.equal(game.lastResult.promoted, 10);
     assert.equal(game.xp, bank);
     assert.equal(game.collection.length, 1);
-    game.xp = farm.requiredXp(30);
+    game.xp = farm.requiredXp(30, game.roundSize);
     study.refresh(game, state, now + 5000);
     assert.equal(game.level, 19);
     assert.equal(farm.promotionDue(game), 20);
     state.questions.push({id: 'new1', level: 4, minutes: 30, score: 10},
         {id: 'new2', level: 5, minutes: 30, score: 10});
     study.refresh(game, state, now + 306000);
-    assert.equal(game.challenge.promotion, 20);
+    assert.equal(game.challenge.promotion, null);
     assert.notEqual(game.challenge.id, challenge.id);
     assert.equal(game.level, 19);
 });
@@ -173,12 +176,12 @@ test('难题不足不降级出晋级卷，普通卷交卷即换题，评分不�
     const {game, state, attempt} = setup();
     const id = game.challenge.id;
     attempt.questions = state.questions.slice();
-    game.xp = farm.requiredXp(10);
+    game.paid = ["river"];
     state.attempts = [];
     study.refresh(game, state, now + 1000);
     assert.equal(game.challenge.id, id);
     assert.equal(game.challenge.promotion, null);
-    assert.match(study.promotionGap(state, game.offer.date), /主问题/);
+    assert.match(study.qualification(game, state, 'promotion', game.offer.date).gap, /L4/);
     state.attempts.push(attempt);
     attempt.questionGrades.rain.score = null;
     study.refresh(game, state, now + 2000);
@@ -188,8 +191,7 @@ test('难题不足不降级出晋级卷，普通卷交卷即换题，评分不�
     state.questions.push({id: 'hard', level: 4, minutes: 30, score: 10});
     study.refresh(game, state, now + 3000);
     const next = game.challenge;
-    assert.equal(next.promotion, 10);
-    assert.equal(study.promotionGap(state, game.offer.date), '');
+    assert.equal(next.promotion, null);
     attempt.questionGrades.rain.score = 20;
     study.refresh(game, state, now + 4000);
     assert.equal(game.challenge.id, next.id);
@@ -203,6 +205,7 @@ test('开岛资格和金币分开，不能跳岛、重复开岛或继承其他�
     game.level = 5;
     game.challenge = null;
     study.refresh(game, state, now);
+    game.challenge.destination = 1; // 已取得的旧资格不受新版等级限制
     attempt.training.islandId = game.challenge.id;
     study.refresh(game, state, now + 2000);
     assert.equal(game.qualified, 1);
@@ -390,20 +393,20 @@ function temporary(t) {
 test('只发送造型约束，排除最近类别，文案与用途始终来自本地', async () => {
     const state = {settings: {codexModel: 'gpt-old', codexEffort: 'high'}, questions: [{stem: 'private data'}]};
     const generate = async (config, signal, schema, prompt) => {
-        assert.deepEqual(config, {model: 'gpt-6.3-astra', effort: 'medium'});
+        assert.deepEqual(config, {model: 'gpt-6.1-sol', effort: 'medium'});
         assert.match(prompt, /第一句说明实际是什么/);
         assert.ok(!prompt.includes('private data'));
         assert.equal(schema.additionalProperties, false);
-        assert.deepEqual(schema.properties.kind.enum, ['float', 'path']);
-        return sampleLamp();
+        assert.deepEqual(schema.properties.kind.enum, ['apple']);
+        return {...sampleLamp(), kind: 'apple', name: '薄荷苹果树', motif: '双枝苹果树'};
     };
     const used = ['seed', 'lamp', 'fence'].map((kind) => ({kind}));
     const item = await designer.generate(state, {level: 2, used}, new AbortController().signal, generate);
     assert.equal(item.use, undefined);
     assert.deepEqual(items.describe(item), {
-        name: '扇贝灯',
-        what: '一盏薄荷绿色的水上浮灯。',
-        use: '可以照亮一片海域。',
+        name: '薄荷苹果树',
+        what: '一棵挂果的苹果树，占一格地。',
+        use: '周围八格新种的小麦每格多收一份，同类效果不叠加。',
     });
     assert.equal(items.describe({kind: 'duck'}).what, '其实是一盏提灯（并非鸭子）。');
     for (const entries of [items.crops, items.objects, items.stockInfo, items.collection]) {
@@ -436,7 +439,7 @@ test('同一天跨重启和换模型只设计一次，保留手写注记，正�
     let count = 0;
     const invoke = async () => {
         count++;
-        return sampleLamp();
+        return {...sampleLamp(), kind: 'seed', name: '青麦', motif: '卷须小麦'};
     };
     const today = localDate();
     const state = {settings: {}};
@@ -457,7 +460,7 @@ test('优先续用设计会话，只有明确丢失时新建，采用当前模�
     const directory = temporary(t);
     const id = crypto.randomUUID();
     const nextId = crypto.randomUUID();
-    const config = {model: 'gpt-6.3-astra', effort: 'medium'};
+    const config = {model: 'gpt-6.1-sol', effort: 'medium'};
     const signal = new AbortController().signal;
     const calls = [];
     const execute = async (binary, cwd, args) => {
@@ -693,4 +696,130 @@ test('连续播种整批结算，失败或重复确认不改变余额和地块',
     const after = structuredClone(game);
     assert.ok(farm.act(game, order, now));
     assert.deepEqual(game, after);
+});
+
+test('同日长卷立即全额入账，历史订正推进满级，未订正一题时停留在99', () => {
+    const {state, game, attempt} = setup();
+    state.questions = Array.from({length: 678}, (_,i) => ({id:'q'+i, score:10, level:1}));
+    delete game.round;
+    game.level = 99;
+    attempt.start = game.since - 1000;
+    attempt.training = {};
+    attempt.questions = state.questions.slice();
+    attempt.answers = attempt.questions.map(() => '推导');
+    attempt.questionGrades = Object.fromEntries(attempt.questions.map(q => [q.id, {score:0}]));
+    const correct = q => corrections.save(state, corrections.source(state, attempt, q), '已核对', true,
+        new Date(attempt.start).toISOString());
+    attempt.questions.slice(1).forEach(correct);
+    study.settle(game, state);
+    assert.equal(game.xp, 6780);
+    assert.equal(game.reviewCount, 677);
+    assert.equal(farm.promotionDue(game), 100);
+    game.finalPassed = true;
+    state.questions.push({id:'next'});
+    study.settle(game, state);
+    assert.equal(game.level, 99);
+    correct(attempt.questions[0]);
+    study.settle(game, state);
+    assert.equal(game.level, 100);
+    assert.equal(game.coins, 0);
+    assert.equal(game.xp, 6780);
+    assert.equal(farm.promotionDue(game), null);
+});
+
+test('独立资格卷按原题等权评分，保留每日卷，不授予物品或自动扣金币', () => {
+    for (const [kind, level, count, minutes] of [['promotion',9,4,60], ['1',15,5,90], ['2',25,6,120]]) {
+        const {game, state, attempt} = setup();
+        game.level = level;
+        game.paid = ['river','rain'];
+        game.xp = 20;
+        if (kind === '2') game.islands.push(structuredClone(game.islands[0]));
+        const daily = game.challenge;
+        state.questions = state.questions.concat(Array.from({length: 10}, (_, i) =>
+            ({id:'a'+i, level:5, score:10, minutes: kind === 'promotion' ? 15 : 20})));
+        const exam = study.qualification(game, state, kind, game.offer.date);
+        assert.equal(exam.minutes, minutes);
+        assert.equal(new Set(exam.ids).size, count);
+        game.savedDaily = daily;
+        game.challenge = exam;
+        attempt.minutes = minutes;
+        attempt.training.islandId = exam.id;
+        attempt.questions = exam.ids.map(id => state.questions.find(q => q.id === id));
+        attempt.answers = exam.ids.map(() => '答');
+        attempt.questionGrades = Object.fromEntries(attempt.questions.map(q => [q.id, {score:q.score}]));
+        const last = attempt.questionGrades[exam.ids.at(-1)];
+        last.score = null;
+        study.refresh(game, state, now + 2000);
+        assert.equal(game.receipts.exam.awaiting, true);
+        assert.equal(game.challenge.id, daily.id);
+        last.score = 4;
+        const trial = structuredClone(game);
+        study.refresh(trial, state, now + 3000);
+        assert.equal(trial.lastResult.passed, false);
+        last.score = 10;
+        study.refresh(game, state, now + 4000);
+        assert.equal(game.lastResult.passed, true);
+        if (kind === 'promotion') assert.equal(game.lastResult.promoted, 10);
+        else assert.equal(game.qualified, Number(kind));
+        assert.equal(game.coins, 0);
+        assert.equal(game.collection.length, 0);
+        assert.equal(game.challenge.id, daily.id);
+    }
+});
+
+
+test('旧群岛默认模型切到 Sol，批改不变，手选 Astra 仍可保存', () => {
+    const astra = {model: 'gpt-6.3-astra', effort: 'high'};
+    const state = {settings: {codexProfiles: {island: astra, grading: astra}}};
+    assert.deepEqual(settings.preferences(state, 'island'), {model: 'gpt-6.1-sol', effort: 'high'});
+    assert.deepEqual(settings.preferences(state, 'grading'), astra);
+    settings.update(state, 'island', astra);
+    settings.update(state, 'tutor', {model: 'gpt-6.1-sol', effort: 'low'});
+    assert.deepEqual(settings.preferences(JSON.parse(JSON.stringify(state)), 'island'), astra);
+});
+
+test('同一轮选品覆盖八大类，灯具间隔至少十四件，连续备选也不重名', () => {
+    for (const level of [1, 9]) {
+        const history = [];
+        const families = [];
+        for (let day = 0; day < 180; day++) {
+            const offer = items.localOffer(level, history);
+            const family = items.families[offer.kind];
+            assert.equal(offer.kind, items.nextKind(level, history));
+            assert.ok(!families.slice(family === '灯具' ? -13 : -6).includes(family));
+            assert.ok(!history.some(item => item.name === offer.name));
+            history.push(offer);
+            families.push(family);
+        }
+        assert.equal(new Set(families).size, 8);
+        assert.deepEqual(new Set(history.map(item => item.kind)), new Set(items.available(level)));
+    }
+    const used = ['lamp','float','fence','seed','path','lamp','float','fence','seed','lamp'].map(kind => ({kind}));
+    assert.equal(items.nextKind(1, used), 'apple');
+});
+
+test('限定种子与邻格设施作用于播种当时，同类不叠加，海上睡莲可收回', () => {
+    const game = farm.create(now);
+    game.coins = 50;
+    const cells = farm.current(game).cells;
+    for (const [kind, index] of [['rabbit', 489], ['rabbit', 491], ['apple', 524], ['fountain', 522]]) {
+        const reward = kind + index;
+        game.collection.push({kind, date: reward});
+        assert.equal(farm.act(game, {action:'place', index, reward, type:kind}, now), undefined);
+    }
+    game.collection.push({kind:'root', color:'金黄', date:'root'});
+    const plant = {action:'sow', island:0, indices:[490], type:'carrot', reward:'root'};
+    assert.equal(farm.act(game, plant, now), undefined);
+    assert.equal(game.coins, 46);
+    const planted = farm.current(game).cells;
+    assert.equal(planted[490].due - now, 216 * 60000);
+    assert.equal(farm.harvestAmount(planted[490]), 3);
+    assert.equal(farm.act(game, {action:'place', index:523, type:'wheat'}, now), undefined);
+    assert.equal(farm.harvestAmount(planted[523]), 2);
+    assert.equal(farm.act(game, {action:'harvestCrops', island:0}, now + 300 * 60000), undefined);
+    assert.equal(game.stock.carrot, 3);
+    assert.equal(game.stock.wheat, 2);
+    game.collection.push({kind:'lotus', date:'lotus'});
+    assert.equal(farm.act(game, {action:'light', reward:'lotus'}, now), undefined);
+    assert.equal(farm.act(game, {action:'takeLight', reward:'lotus'}, now), undefined);
 });

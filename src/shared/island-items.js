@@ -78,8 +78,18 @@
         bloom: ['花籽', '向日葵的种子。', '六份花籽可用于建造温室。'],
     };
     const stock = {wheat: '小麦', carrot: '胡萝卜', flour: '面粉', egg: '鸡蛋', bloom: '花籽'};
-    const placement = {seed: 'wheat', shed: 'glass', hen: 'coop', lamp: 'lamp', fence: 'fence', path: 'path'};
+    const placement = {
+        apple: 'apple', rabbit: 'rabbit', fountain: 'fountain', barn: 'barn',
+        root: 'carrot', seed: 'wheat', shed: 'glass', hen: 'coop', lamp: 'lamp', fence: 'fence', path: 'path',
+    };
     const collection = {
+        apple: ['苹果树', '一棵挂着苹果的果树。', '周围八格新种的小麦每格多收一份，同类效果不叠加。'],
+        rabbit: ['田兔', '一只长耳田兔。', '周围八格新种的胡萝卜每格多收一份，同类效果不叠加。'],
+        fountain: ['喷泉', '一座带水池的喷泉。', '周围八格新种的作物生长时间缩短一成，最短一小时，与温室取较快效果。'],
+        barn: ['谷仓', '一座储存收成的谷仓。', '可以查看岛上的作物和加工品库存。'],
+        lotus: ['睡莲', '一朵带有浮叶的睡莲。', '可以放在近海，随水面起伏。'],
+        root: ['胡萝卜', '一种彩色胡萝卜。', '四小时成熟，每格可收两份胡萝卜。'],
+
         lamp: ['庭灯', '一盏庭院灯。', '可以在夜间照亮附近的地面。'],
         fence: ['围栏', '一段装饰围栏。', '可以围出田地的边界。'],
         path: ['地砖', '一块彩色地砖。', '可以拼成小路，分隔田地。'],
@@ -95,6 +105,12 @@
             return {name, what, use};
         }
         const traits = {
+            apple: '一棵挂果的苹果树，占一格地。',
+            rabbit: '一只' + item.color + '色的长耳兔。',
+            fountain: '一座' + item.color + '色的喷泉。',
+            barn: '一座' + item.color + '色的谷仓。',
+            lotus: '一朵' + item.color + '色的睡莲。',
+            root: '一种' + item.color + '色的胡萝卜。',
             lamp: '一盏' + item.color + '色的庭院灯。',
             fence: '一段' + item.color + '色的围栏。',
             path: '一块' + item.color + '色的地砖。',
@@ -105,8 +121,16 @@
         };
         return {name: item.name || name, what: traits[item.kind], use};
     }
+    const families = {
+        seed: '作物', root: '作物', apple: '果树', rabbit: '动物', hen: '动物',
+        barn: '建筑', shed: '建筑', fountain: '景观', lotus: '水域',
+        path: '建材', fence: '建材', float: '灯具', lamp: '灯具', duck: '灯具',
+    };
+    const isSeed = kind => families[kind] === '作物';
+    const onSea = kind => ['float', 'duck', 'lotus'].includes(kind);
+
     function available(level) {
-        const kinds = ['seed', 'float', 'lamp', 'fence', 'path'];
+        const kinds = ['seed', 'apple', 'rabbit', 'barn', 'fountain', 'lotus', 'path', 'root', 'fence', 'float', 'lamp'];
         if (level >= 9) {
             kinds.push('shed');
         }
@@ -115,7 +139,43 @@
         }
         return kinds;
     }
+    // 按实际定稿顺序轮转，跳过的日子不会缩短灯具间隔。
+    function nextKind(level, history) {
+        const lastFamily = new Map();
+        const lastKind = new Map();
+        for (const [index, item] of history.entries()) {
+            lastFamily.set(families[item.kind], index);
+            lastKind.set(item.kind, index);
+        }
+        const lastLamp = lastFamily.get('灯具');
+        const choices = available(level).filter(kind =>
+            families[kind] !== '灯具' || (history.length >= 7 && (lastLamp === undefined || history.length - lastLamp >= 14))
+        );
+        const ageOrder = (left, right) => (lastFamily.get(families[left]) ?? -1) - (lastFamily.get(families[right]) ?? -1);
+        choices.sort((left, right) => ageOrder(left, right) || (lastKind.get(left) ?? -1) - (lastKind.get(right) ?? -1));
+        return choices[0];
+    }
+
+    function localOffer(level, history) {
+        const kind = nextKind(level, history);
+        const palette = Object.keys(colors);
+        const firstColor = {apple: '珊瑚红', rabbit: '乳白', barn: '珊瑚红', lotus: '紫罗兰', fountain: '湖蓝'};
+        const start = Math.max(0, palette.indexOf(firstColor[kind]));
+        const count = history.filter(item => item.kind === kind).length;
+        const names = new Set(history.map(item => item.name));
+        let index = count + start;
+        let name;
+        do {
+            const series = Math.floor((index - start) / palette.length);
+            const suffix = series ? String(series + 1) : '';
+            name = palette[index % palette.length] + collection[kind][0] + suffix;
+            index++;
+        } while (names.has(name));
+        const variant = count % 4;
+        return {kind, name, color: palette[(index - 1) % palette.length], variant};
+    }
     const api = {
+        families, isSeed, onSea, nextKind, localOffer,
         terrain,
         minutes,
         duration,
