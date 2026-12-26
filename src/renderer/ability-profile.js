@@ -84,93 +84,20 @@ window.PaperdeskAbilityProfile = function ({ state, openModal, mdHTML, esc, prof
         return n ? { before: before / n, after: after / n, levels: levels.join('、') } : null;
     }
     function radar(groups) {
-        const xy = (i, r) => [190 + Math.sin((Math.PI * i) / 4) * r, 150 - Math.cos((Math.PI * i) / 4) * r];
-        const ring = (r) => ids.map((_, i) => xy(i, r)).join(' ');
-        const values = groups.map((g) => (period ? pair(g)?.after : g.length >= 5 ? score(g) : null));
-        const old = groups.map((g) => pair(g)?.before);
-        if (period && !old.some((n) => n != null))
+        const pairs=period ? groups.map(pair) : [];
+        if (period && !pairs.some(Boolean))
             return '<div class="pr-empty">两期缺少同难度样本，请扩大筛选范围。</div>';
-        function trace(v, prior) {
-            const pts = v.map((s, i) => (s == null ? null : xy(i, 1.09 * s)));
-            return (
-                pts
-                    .map((p, i) => {
-                        const q = pts[(i + 1) % 8];
-                        if (!p) return '';
-                        const line = q
-                            ? (!prior ? '<polygon class="veil" points="190,150 ' + p + ' ' + q + '"/>' : '') +
-                              '<line class="' +
-                              (prior ? 'past' : 'now') +
-                              '" x1="' +
-                              p[0] +
-                              '" y1="' +
-                              p[1] +
-                              '" x2="' +
-                              q[0] +
-                              '" y2="' +
-                              q[1] +
-                              '"/>'
-                            : '';
-                        return line;
-                    })
-                    .join('') +
-                pts
-                    .map((p, i) =>
-                        p
-                            ? '<circle class="' +
-                              (prior ? 'previous' : 'point') +
-                              '" data-axis="' +
-                              ids[i] +
-                              '" cx="' +
-                              p[0] +
-                              '" cy="' +
-                              p[1] +
-                              '" r="' +
-                              (prior ? 2.6 : active === ids[i] ? 5 : 3.4) +
-                              '"><title>' +
-                              D.abilities[ids[i]] +
-                              ' ' +
-                              v[i].toFixed(1) +
-                              '</title></circle>'
-                            : '',
-                    )
-                    .join('')
-            );
-        }
-        return (
-            '<svg class="skill-radar" viewBox="0 0 380 300">' +
-            [27, 54, 81, 109].map((r) => '<polygon points="' + ring(r) + '"/>').join('') +
-            ids
-                .map((id, i) => {
-                    const [x, y] = xy(i, 109),
-                        [tx, ty] = xy(i, 137);
-                    return (
-                        '<line x1="190" y1="150" x2="' +
-                        x +
-                        '" y2="' +
-                        y +
-                        '"/><text class="' +
-                        (id === active ? 'picked' : values[i] == null ? 'thin' : '') +
-                        '" x="' +
-                        tx +
-                        '" y="' +
-                        (ty + 5) +
-                        '" data-axis="' +
-                        id +
-                        '">' +
-                        D.abilities[id] +
-                        '</text>'
-                    );
-                })
-                .join('') +
-            trace(values, false) +
-            (period ? trace(old, true) : '') +
-            '</svg><div class="pr-note">' +
-            (period
-                ? '<i class="linekey"></i> ' + recentLabel + '　 <i class="linekey prev"></i> ' + earlierLabel + ''
-                : '表现分 · 满分 100　／　不足 5 题留空') +
-            '</div>'
-        );
+        const rounded = n => n == null ? null : Number(n.toFixed(1));
+        const scores = groups.map((g,i)=>({
+            id:ids[i], name:D.abilities[ids[i]], n:period ? null : g.length,
+            score:rounded(period ? pairs[i]?.after : g.length>=5 ? score(g) : null),
+        }));
+        const prior = pairs.map((item,i)=>({id:ids[i],score:rounded(item?.before)}));
+        return PaperdeskRadar({
+            scores,prior,active,target:profileOptions.target!==false,previous:!!period,
+            currentLabel:period ? recentLabel : '当前表现', priorLabel:earlierLabel,
+            blankLabel:period ? '两期同难度各满 5 题' : '不足 5 题留空',
+        });
     }
     if (preview) {
         const first = data.filter(row => !row.repeat);
@@ -327,11 +254,10 @@ window.PaperdeskAbilityProfile = function ({ state, openModal, mdHTML, esc, prof
         app.innerHTML =
             '<section class="panel skill-profile"><div><div class="soft-top"><h3>' +
             (period ? '同难度对比' : '综合画像') +
-            '</h3><button id="period" aria-pressed="' +
-            period +
-            '">' +
-            (period ? '返回综合画像' : '对比前期') +
-            '</button></div>' +
+            `</h3><div class="radar-top">
+                <label><input id="profileTarget" type="checkbox" ${profileOptions.target!==false?'checked':''}>目标线 (75)</label>
+                <label><input id="period" type="checkbox" ${period?'checked':''}>对比前期</label>
+            </div></div>` +
             radar(groups) +
             '</div><div><div class="soft-top"><h3>' +
             (matrix ? '各难度达标率' : '能力表现') +
@@ -349,6 +275,16 @@ window.PaperdeskAbilityProfile = function ({ state, openModal, mdHTML, esc, prof
             ' 场</span><button id="dots">评分分布 ›</button><button id="how">评分说明 ›</button></div>' +
             '<div class="analysis-charts pr-charts"><section class="panel" id="pr-trend"></section><section class="panel" id="pr-levels"></section></div>' +
             '<section class="panel" id="pr-records"></section>';
+        $('#profileTarget').onchange = event => {
+            profileOptions.target = event.target.checked;
+            render();
+            $('#profileTarget').focus({preventScroll:true});
+        };
+        $('#period').onchange = event => {
+            period = event.target.checked;
+            render();
+            $('#period').focus({preventScroll:true});
+        };
         $('#how').onclick = help;
         draw();
     }
@@ -572,11 +508,6 @@ window.PaperdeskAbilityProfile = function ({ state, openModal, mdHTML, esc, prof
         const d = t.dataset;
         if (t.id === 'matrix') {
             matrix = !matrix;
-            render();
-            return;
-        }
-        if (t.id === 'period') {
-            period = !period;
             render();
             return;
         }

@@ -43,6 +43,9 @@ window.PaperdeskAI = (() => {
             <label class="ai-saving"><span><strong>辅导省额模式</strong>
                 <small>只发送最近 3 轮对话，重复检查优先复用上次结果</small></span>
                 <input type="checkbox" role="switch" id="tutorEconomy" ${state.settings.tutorEconomy ? 'checked' : ''}></label>
+            <label class="ai-saving"><span><strong>自动生成考后诊断</strong>
+                <small>批改完成后，用批改模型分析本卷作答、附件、能力评分和答题节奏，生成训练计划。关闭后可在考后诊断里手动生成。</small></span>
+                <input type="checkbox" role="switch" id="autoExamReport" ${state.settings.autoExamReport !== false ? 'checked' : ''}></label>
             <details class="ai-notes"><summary>${ic('chev')}额度与数据说明</summary>
                 <p>省额模式保留本地完整对话。较早的追问可能需要补充背景。点击「重新提问」仍会调用 Codex。</p>
                 <p>每组变式分别请求出题与验题。实际额度消耗随模型、思考强度和任务内容变化。</p>
@@ -58,6 +61,10 @@ window.PaperdeskAI = (() => {
                 state.settings.codexDirectory = directory.value;
             });
             render();
+        };
+        const automatic = document.getElementById('autoExamReport');
+        automatic.onchange = () => {
+            if (!mutate(state => { state.settings.autoExamReport = automatic.checked; })) automatic.checked = !automatic.checked;
         };
         const saving = document.getElementById('tutorEconomy');
         saving.onchange = () => {

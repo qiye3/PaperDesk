@@ -686,7 +686,7 @@ window.PaperdeskAttemptsUI = {
             const diagnosis = root.querySelector('[data-diagnosis]');
             if (diagnosis) {
                 diagnosis.onclick = () => {
-                    openModal('考后诊断', PaperdeskDiagnosisUI(currentAttempt(), esc, mdHTML, getState()), null, '', true);
+                    openModal('考后诊断', PaperdeskDiagnosisUI(currentAttempt(), esc, mdHTML, getState(), mathTypeset), null, '', true);
                     document.getElementById('modalCancel').textContent = '关闭';
                 };
             }

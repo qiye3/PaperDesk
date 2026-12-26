@@ -85,7 +85,7 @@
     .rad35 {
         text-align: center;
     }
-    .rad35 .skill-radar {
+    .rad35 .ability-radar {
         height: 245px;
     }
     .jump {
@@ -215,7 +215,7 @@
             border: 0;
             padding: 12px;
         }
-        .rad35 .skill-radar {
+        .rad35 .ability-radar {
             height: 220px;
         }
         .findings button + button {
@@ -228,7 +228,7 @@
         color: var(--sub);
         padding: 6px 0 15px;
     }
-    #diagnosticHome .skill-radar {
+    #diagnosticHome .ability-radar {
         max-width: 355px;
     }
     #diagnosticHome .story h2 {

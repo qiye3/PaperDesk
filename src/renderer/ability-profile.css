@@ -49,15 +49,6 @@
         text-align: center;
         line-height: 18px;
     }
-    .skill-radar {
-        max-width: 390px;
-    }
-    .skill-radar .picked text,
-    .skill-radar g:hover text {
-        fill: var(--accent);
-        font-weight: 700;
-    }
-    .skill-radar g,
     .pr-plot g {
         cursor: pointer;
     }
@@ -193,50 +184,9 @@
         margin: 10px auto 0;
     }
     .skill-profile {
+        align-items: start;
         padding: 17px 23px 20px;
         gap: 32px;
-    }
-    .skill-radar {
-        max-width: 382px;
-    }
-    .skill-radar .veil {
-        fill: var(--accent);
-        fill-opacity: 0.088;
-        stroke: none;
-    }
-    .skill-radar .now {
-        stroke: var(--accent);
-        stroke-width: 1.65;
-        opacity: 0.88;
-    }
-    .skill-radar .past {
-        stroke: var(--muted);
-        stroke-width: 1.4;
-        stroke-dasharray: 4 4;
-    }
-    .skill-radar .previous {
-        fill: var(--panel);
-        stroke: var(--muted);
-    }
-    .skill-radar [data-axis] {
-        cursor: pointer;
-    }
-    .skill-radar text.picked,
-    .skill-radar text:hover {
-        fill: var(--accent);
-        font-weight: 600;
-    }
-    .skill-radar .thin {
-        fill: var(--muted);
-    }
-    .linekey {
-        display: inline-block;
-        width: 20px;
-        border-top: 2px solid var(--accent);
-        vertical-align: middle;
-    }
-    .linekey.prev {
-        border-top: 1px dashed var(--muted);
     }
     .soft-top {
         display: flex;
@@ -399,6 +349,7 @@
     }
     @container (max-width:970px) {
         .skill-profile {
+        align-items: start;
             grid-template-columns: 1fr;
         }
         .lines {
