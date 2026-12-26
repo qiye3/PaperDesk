@@ -1,3 +1,4 @@
+const solutions = require('../shared/solutions.js');
 const {randomUUID} = require('node:crypto');
 const {preferences} = require('../shared/codex-settings.js');
 const codex = require('./codex-grader.cjs');
@@ -32,7 +33,7 @@ function source(state, request) {
     const index = attempt?.questions.indexOf(q);
     const libraryId = attempt ? corrections.source(state, attempt, q).libraryQuestionId : q.id;
     const origin = {attemptId, questionId, libraryId, title: q.title};
-    const input = {direction, difficulty, count, extra, original: describe(q)};
+    const input = {direction, difficulty, count, extra, original: describe(attempt ? solutions.question(state, attempt, q) : q)};
     let files = [];
     if (history === true) {
         const names = new Map(mistakes.categories(state).map(c => [c.id, c.name]));

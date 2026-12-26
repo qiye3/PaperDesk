@@ -1,12 +1,12 @@
 /* 订正独立于考试快照保存；题库按来源关联同一份内容，删除作答也不删除笔记。 */
 (function (root, factory) {
-    const api = factory();
+    const api = factory(typeof module === 'object' && module.exports ? require('./solutions.js') : root.PaperdeskSolutions);
     if (typeof module === 'object' && module.exports) {
         module.exports = api;
     } else {
         root.PaperdeskCorrections = api;
     }
-})(globalThis, () => {
+})(globalThis, solutions => {
     function identity(attemptId, questionId) {
         return 'correction:' + JSON.stringify([attemptId, questionId]);
     }
@@ -72,7 +72,7 @@
     }
 
     function withAttempt(state, attempt) {
-        return {...attempt, corrections: forAttempt(state, attempt.id)};
+        return {...solutions.archived(state, attempt), corrections: forAttempt(state, attempt.id)};
     }
 
     function noteMarkdown(state, question) {

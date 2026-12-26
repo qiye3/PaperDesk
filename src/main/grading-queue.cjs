@@ -1,3 +1,4 @@
+const solutions = require('../shared/solutions.js');
 const grading = require('../shared/grading.js');
 const {fromGrade} = require('../shared/diagnosis.js');
 const codex = require('./codex-grader.cjs');
@@ -115,7 +116,7 @@ function createQueue({service, prepare, publish, progress, run = codex.grade}) {
         if (!job) {
             job = {id: pending.aiGrading.id, controller: new AbortController()};
             progress(job.id);
-            void execute(job, pending);
+            void execute(job, solutions.archived(state, pending));
             return;
         }
         if (!job.result && !job.error) {

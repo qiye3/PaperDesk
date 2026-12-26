@@ -1,3 +1,4 @@
+const solutions = require('../shared/solutions.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const {randomUUID} = require('node:crypto');
@@ -449,7 +450,7 @@ function buildHandlers(directory) {
         get_paper: (state, args) => {
             studyAccess(state);
             const paper = find(state.papers, args.paper_id, '试卷');
-            const portable = assetRecord(paper, 'papers', paper.id).record;
+            const portable = assetRecord(solutions.paper(state, paper), 'papers', paper.id).record;
             const {questions: content, ids, ...metadata} = portable;
             const result = {paper: {...metadata, question_count: content.length, questions_hidden: Boolean(paper.sealed)}};
             if (!paper.sealed) {
@@ -558,6 +559,9 @@ function buildHandlers(directory) {
             }
             if (collection === 'papers' && record.sealed) {
                 fail('SEALED', '封存试卷的图片尚未开放');
+            }
+            if (collection === 'papers') {
+                record = solutions.paper(state, record);
             }
             const asset = assetRecord(record, collection, id).assets[index];
             if (!asset) {

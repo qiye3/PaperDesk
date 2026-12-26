@@ -1,3 +1,4 @@
+const solutions = require('../shared/solutions.js');
 const {preferences} = require('../shared/codex-settings.js');
 const {grade} = require('./codex-grader.cjs');
 const {validateResult, applyReview} = require('./grading-queue.cjs');
@@ -22,7 +23,7 @@ function createQuestionGrader(service, run = grade) {
         const attempt = selected(state, request);
         const i = request.index;
         const item = {
-            questions: [attempt.questions[i]],
+            questions: [solutions.question(state, attempt, attempt.questions[i])],
             answers: [attempt.answers[i] || ''],
             modes: [attempt.modes?.[i] || 'electronic'],
             attachments: [attempt.attachments?.[i] || []],

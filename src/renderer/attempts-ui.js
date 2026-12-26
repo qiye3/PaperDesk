@@ -384,7 +384,7 @@ window.PaperdeskAttemptsUI = {
         }
 
         function questionHTML(attempt, index) {
-            const question = attempt.questions[index];
+            const question = PaperdeskSolutions.question(getState(), attempt, attempt.questions[index]);
             const answer = attempt.answers[index];
             const attachments = attempt.attachments?.[index] || [];
             const isCorrection = correcting(attempt);

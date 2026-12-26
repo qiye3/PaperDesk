@@ -179,7 +179,8 @@ window.PaperdeskMistakesUI = {
                 return;
             }
             const {record, repeats} = items[0];
-            const {question, attempt} = record;
+            const {attempt} = record;
+            const question = attempt ? PaperdeskSolutions.question(state, attempt, record.question) : record.question;
             const grade = attempt?.questionGrades?.[question.id];
             const correction = PaperdeskCorrections.get(state, record.attemptId, record.questionId);
             const notes = [
