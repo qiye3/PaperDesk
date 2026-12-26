@@ -57,17 +57,19 @@ function mdHTML(raw=''){try{return marked.parse(String(raw),{renderer,gfm:true,b
 // Avoid interpreting literal punctuation as newly typed Markdown on round-trip.
 const escapeText=s=>s.replace(/[\\`*_~\[\]$<>]/g,'\\$&');
 const inlineCode=s=>{const n=Math.max(0,...(s.match(/`+/g)||[]).map(x=>x.length))+1,f='`'.repeat(n);return f+(/^`|`$|^ | $/.test(s)?' '+s+' ':s)+f};
+// 保留正文的全角缩进，仅清理 Markdown 块边界的普通空白。
+const trimBlock = value => value.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
 function htmlMD(root){
  function children(n){return Array.from(n.childNodes).map(rec).join('')}
  function rec(n){if(n.nodeType===3)return escapeText(n.nodeValue.replace(/\u00a0/g,' '));if(n.nodeType!==1)return '';if(n.hasAttribute('data-editor-ui'))return '';if(n.dataset.markdown!==undefined)return n.dataset.markdown;if(n.dataset.math!==undefined)return n.dataset.block==='1'?'\n\n$$\n'+n.dataset.math+'\n$$\n\n':'$'+n.dataset.math+'$';if(n.dataset.task!==undefined)return '['+n.dataset.task+'] ';let t=n.tagName.toLowerCase();if(t==='mjx-container')return '';if(t==='img'){const src=n.getAttribute('src'),title=n.getAttribute('title');return imageOK.test(src)?`![${escapeText(n.alt||'图片')}](${src}${title?' "'+title.replaceAll('"','\\"')+'"':''})`:'[图片]'}if(n.dataset.link!==undefined){return `[${children(n)}](<${n.dataset.link.replace(/[\n<>]/g,c=>encodeURIComponent(c))}>${n.dataset.linkTitle?' "'+n.dataset.linkTitle.replaceAll('"','\\"')+'"':''})`}
  if(t==='pre'){const code=n.querySelector('code'),raw=code?.textContent??n.textContent,fence='`'.repeat(Math.max(2,...(raw.match(/`+/g)||[]).map(x=>x.length))+1);return '\n\n'+fence+(code?.dataset.lang||'')+'\n'+raw+'\n'+fence+'\n\n'}
  if(t==='code')return inlineCode(n.textContent);if(t==='br')return '  \n';if(t==='hr')return '\n\n---\n\n';
- if(t==='ul'||t==='ol'){let start=Number(n.getAttribute('start')||1);return '\n\n'+Array.from(n.children).filter(li=>li.tagName==='LI').map((li,i)=>{const prefix=t==='ol'?`${start+i}. `:'- ';const parts=Array.from(li.childNodes).map(rec).join('').trim();return prefix+parts.split('\n').map((line,j)=>j?' '.repeat(prefix.length)+line:line).join('\n')}).join('\n')+'\n\n'}
+ if(t==='ul'||t==='ol'){let start=Number(n.getAttribute('start')||1);return '\n\n'+Array.from(n.children).filter(li=>li.tagName==='LI').map((li,i)=>{const prefix=t==='ol'?`${start+i}. `:'- ';const parts=trimBlock(Array.from(li.childNodes).map(rec).join(''));return prefix+parts.split('\n').map((line,j)=>j?' '.repeat(prefix.length)+line:line).join('\n')}).join('\n')+'\n\n'}
  if(t==='table'){const rows=Array.from(n.querySelectorAll('tr'));if(!rows.length)return '';const cells=tr=>Array.from(tr.cells).map(td=>children(td).trim().replace(/(?<!\\)\|/g,'\\|').replace(/\n+/g,' '));const head=cells(rows[0]),align=Array.from(rows[0].cells).map(td=>({left:':---',right:'---:',center:':---:'})[td.getAttribute('align')||td.style.textAlign]||'---');return '\n\n| '+head.join(' | ')+' |\n| '+align.join(' | ')+' |\n'+rows.slice(1).map(r=>'| '+cells(r).join(' | ')+' |').join('\n')+'\n\n'}
  const x=children(n);if(/^h[1-6]$/.test(t))return '\n\n'+'#'.repeat(+t[1])+' '+x+'\n\n';if(t==='strong'||t==='b')return '**'+x+'**';if(t==='em'||t==='i')return '*'+x+'*';if(t==='s'||t==='strike'||t==='del')return '~~'+x+'~~';if(t==='blockquote')return '\n\n'+x.trim().split('\n').map(l=>'> '+l).join('\n')+'\n\n';if(t==='p'||t==='div')return x+'\n\n';return x;
  }
  // Do not collapse internal blank lines of code blocks or formula environments.
- return children(root).trim();
+ return trimBlock(children(root));
 }
 return {mdHTML,htmlMD,formula,mathTypeset};
 }};

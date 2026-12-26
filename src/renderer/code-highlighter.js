@@ -219,13 +219,16 @@
             if (start === end && !backward) {
                 return replace(indent);
             }
+            if (start === end && backward && line.endsWith(indent)) {
+                return {from: start - indent.length, to: end, text: '', anchor: start - indent.length, head: start - indent.length};
+            }
             const limit = end > start && value[end - 1] === '\n' ? end - 1 : end;
             const newline = value.indexOf('\n', limit);
             const to = newline < 0 ? value.length : newline;
             let delta = 0;
             let first;
             const lines = value.slice(lineStart, to).split('\n').map((row, index) => {
-                const updated = backward ? row.replace(/^(?:\t| {1,4})/, '') : indent + row;
+                const updated = backward ? row.replace(/^(?:\t| {1,4}|\u3000{1,2})/, '') : indent + row;
                 delta += updated.length - row.length;
                 if (!index) {
                     first = delta;
@@ -270,7 +273,7 @@
                 start = target.selectionStart;
                 end = target.selectionEnd;
                 const fenced = (value.slice(0, start).match(/^[ \t]*\x60{3,}/gm) || []).length % 2;
-                if (!fenced && (!editor.root.closest('.correction-editor') || PaperdeskEditor.inMath(target))) {
+                if (!fenced && (PaperdeskEditor.inMath(target) || (key !== 'Tab' && !editor.root.closest('.correction-editor')))) {
                     return;
                 }
             } else {

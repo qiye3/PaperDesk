@@ -23,6 +23,32 @@ def state(page):
     return page.evaluate("window.paperdesk ? window.paperdesk.load() : JSON.parse(localStorage.getItem('paperdesk-v1'))")
 
 
+def verify_tab_indent(page):
+    page.locator('[data-a="newQuestion"]').click()
+    editor = page.locator('#questionEditor')
+    rich = editor.locator('.editable')
+    source = editor.locator('.source')
+    rich.click()
+    rich.press('Tab')
+    expect(rich).to_be_focused()
+    page.keyboard.insert_text('段落')
+    editor.locator('[data-mode="source"]').click()
+    assert source.input_value() == '\u3000\u3000段落'
+    source.fill('甲\n\n乙')
+    source.select_text()
+    source.press('Tab')
+    assert source.input_value() == '    甲\n    \n    乙'
+    source.press('Shift+Tab')
+    assert source.input_value() == '甲\n\n乙'
+    editor.locator('[data-mode="rich"]').click()
+    rich.evaluate('el => getSelection().selectAllChildren(el)')
+    rich.press('Tab')
+    assert rich.locator('p').all_text_contents() == ['\u3000\u3000甲', '\u3000\u3000乙']
+    rich.press('Shift+Tab')
+    assert rich.locator('p').all_text_contents() == ['甲', '乙']
+
+
+
 def verify_source_math(page):
     page.locator('[data-a="newQuestion"]').click()
     page.locator('#questionEditor [data-mode="source"]').click()
@@ -147,7 +173,7 @@ def main():
         browser = playwright.chromium.launch(
             executable_path=os.environ.get('CHROMIUM_PATH', '/usr/bin/chromium'), headless=True,
         )
-        for check in [verify_source_math, verify_rich_math, verify_fill_math, verify_upload_clipboard]:
+        for check in [verify_tab_indent, verify_source_math, verify_rich_math, verify_fill_math, verify_upload_clipboard]:
             page = browser.new_page(viewport={'width': 1440, 'height': 940})
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))

@@ -66,6 +66,8 @@ test('订正源码支持成对括号、跨行缩进和括号间换行', () => {
     assert.deepEqual(edit('x', 0, 1, '['), ['[x]', 1, 2]);
     assert.deepEqual(edit('    {}', 5, 5, 'Enter'), ['    {\n        \n    }', 14, 14]);
     assert.deepEqual(edit('if x:', 5, 5, 'Enter'), ['if x:\n    ', 10, 10]);
+    assert.deepEqual(edit('a    b', 5, 5, 'Tab', true), ['ab', 1, 1]);
+    assert.deepEqual(edit('　　正文', 4, 4, 'Tab', true), ['正文', 2, 2]);
     const indented = edit('a\nb\nc', 0, 4, 'Tab');
     assert.deepEqual(indented, ['    a\n    b\nc', 4, 12]);
     assert.deepEqual(edit(...indented, 'Tab', true), ['a\nb\nc', 0, 4]);

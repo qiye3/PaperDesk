@@ -10,6 +10,98 @@ const voiceTool = window.paperdesk?.dictate ? `
     </button>` : '';
 
 function editorHTML(id,value,placeholder='在这里输入 Markdown 或数学推导…'){return `<div class="editor" id="${id}"><div class="editorbar"><button class="ib" data-tool="bold" title="加粗">B</button><button class="ib" data-tool="italic" title="斜体"><i>I</i></button><button class="ib" data-tool="h2" title="二级标题">H₂</button><button class="ib" data-tool="ul" title="列表">≡</button><button class="ib" data-tool="ol" title="编号列表">1.</button><span class="barsep"></span><button class="ib" data-tool="math" title="行内公式">∑</button><button class="ib" data-tool="mathblock" title="独立公式（⌘M）">ƒ(x)</button><button class="ib" data-tool="table" title="插入表格">▦</button><button class="ib table-tool" data-tool="addRow" title="在当前表格增加一行">+行</button><button class="ib table-tool" data-tool="addCol" title="在当前表格增加一列">+列</button><button class="ib table-tool" data-tool="delRow" title="删除当前数据行">−行</button><button class="ib table-tool" data-tool="delCol" title="删除当前列">−列</button><button class="ib" data-tool="image" title="插入图片">${ic('image')}</button>${voiceTool}<button class="ib" data-tool="undo" title="撤销">↶</button><button class="ib" data-tool="redo" title="重做">↷</button><div class="mode"><button data-mode="rich" class="active">实时编辑</button><button data-mode="source">源码</button></div></div><div class="editable doc" data-placeholder="${esc(placeholder)}" contenteditable="true" spellcheck="false">${mdHTML(value)}</div><textarea spellcheck="false" class="source hidden" placeholder="${esc(placeholder)}">${esc(value)}</textarea><div class="editfooter"><span>Markdown · LaTeX</span><span data-count>${value.length} 字符</span></div></div>`}
+// 普通文本框在自身的公式快捷键处理之后再缩进，沿用浏览器的撤销和 input 事件。
+document.addEventListener('keydown', event => {
+    const input = event.target;
+    if (event.key !== 'Tab' || event.defaultPrevented || event.isComposing || event.altKey ||
+        event.metaKey || event.ctrlKey || input.readOnly || input.disabled ||
+        !input.matches('#fillAnswer, #questionFeedback, #mistakeNote, textarea[data-part], .code-config-source')) return;
+    if (input.id === 'fillAnswer' && PaperdeskEditor.inMath(input)) return;
+    const {value, selectionStart, selectionEnd} = input;
+    const edit = PaperdeskCode.codeEdit(value, selectionStart, selectionEnd, 'Tab', event.shiftKey);
+    event.preventDefault();
+    if (value.slice(edit.from, edit.to) === edit.text) return;
+    if (input.maxLength >= 0 && value.length + edit.text.length - (edit.to - edit.from) > input.maxLength) return;
+    input.setSelectionRange(edit.from, edit.to);
+    document.execCommand(edit.text ? 'insertText' : 'delete', false, edit.text);
+    input.setSelectionRange(edit.anchor, edit.head);
+});
+
+// 正文用两个全角空格，避免 Markdown 把行首四个半角空格解析成代码块。
+function bindParagraphIndent(editor) {
+    const rich = editor.rich;
+    const indent = '\u3000\u3000';
+    const blocks = 'p,li,h1,h2,h3,h4,h5,h6,div';
+    const element = node => node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+
+    function removeIndent(node, offset) {
+        if (node.nodeType !== Node.TEXT_NODE) {
+            node = node.childNodes[offset - 1];
+            offset = node?.length;
+        }
+        if (node?.nodeType !== Node.TEXT_NODE) return false;
+        const spaces = node.data.slice(0, offset).match(/(?:\u3000{1,2}|[ \u00a0]{1,4}|\t)$/);
+        if (!spaces) return false;
+        node.deleteData(offset - spaces[0].length, spaces[0].length);
+        return true;
+    }
+
+    function changeBlock(block, backward) {
+        if (!backward) {
+            block.prepend(indent);
+            return true;
+        }
+        const node = block.firstChild;
+        if (node?.nodeType !== Node.TEXT_NODE) return false;
+        const spaces = node.data.match(/^(?:\u3000{1,2}|[ \u00a0]{1,4}|\t)/);
+        if (!spaces) return false;
+        node.deleteData(0, spaces[0].length);
+        return true;
+    }
+
+    rich.addEventListener('keydown', event => {
+        if (event.key !== 'Tab' || event.defaultPrevented || event.isComposing || event.altKey ||
+            event.metaKey || event.ctrlKey || event.target !== rich) return;
+        const selection = window.getSelection();
+        if (!selection.rangeCount) return;
+        const range = selection.getRangeAt(0);
+        const start = element(range.startContainer);
+        const end = element(range.endContainer);
+        const excluded = 'pre,table,[data-editor-ui],[contenteditable="false"]';
+        if (!rich.contains(start) || !rich.contains(end) || start.closest(excluded) || end.closest(excluded)) return;
+        event.preventDefault();
+        event.stopPropagation();
+
+        if (range.collapsed && !event.shiftKey) {
+            const node = document.createTextNode(indent);
+            range.insertNode(node);
+            range.setStart(node, node.length);
+            range.collapse(true);
+        } else if (range.collapsed) {
+            const block = start.closest(blocks);
+            if (!removeIndent(range.startContainer, range.startOffset) && !changeBlock(block, true)) return;
+        } else {
+            const selected = [...rich.querySelectorAll(blocks)].filter(block =>
+                !block.closest(excluded) && range.intersectsNode(block) && !block.querySelector(blocks));
+            if (!selected.length || (range.startContainer === rich.firstChild && rich.firstChild.nodeType === Node.TEXT_NODE)) {
+                selected.unshift(rich);
+            }
+            let changed = false;
+            for (const block of selected) {
+                changed = changeBlock(block, event.shiftKey) || changed;
+            }
+            if (!changed) return;
+        }
+        const parent = element(range.commonAncestorContainer);
+        parent.normalize();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        editor.range = range.cloneRange();
+        rich.dispatchEvent(new InputEvent('input', {bubbles: true, inputType: 'insertReplacementText'}));
+    });
+}
+
+
 function initEditor(id, value, onChange) {
 const root = document.getElementById(id);
 if (!root) {
@@ -455,6 +547,7 @@ function convertTypedFormula(){const sel=window.getSelection(),n=sel?.anchorNode
 prepareFormulaCarets();
 e.canonical=htmlMD(e.rich);
 PaperdeskCode.bindEditor(e);
+bindParagraphIndent(e);
 mathTypeset(e.rich);
 return e;
 }

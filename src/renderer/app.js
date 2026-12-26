@@ -734,7 +734,7 @@ function closeModal() {
 
 window.addEventListener('beforeunload', () => saveFormDraft(modalSession));
 document.addEventListener('keydown', event => {
-    if (event.key !== 'Tab' || !modalSession) {
+    if (event.key !== 'Tab' || event.defaultPrevented || !modalSession) {
         return;
     }
     const controls = [...modalSession.root.querySelectorAll('button, input, textarea, select, [contenteditable="true"], [tabindex="0"]')]
@@ -749,7 +749,7 @@ document.addEventListener('keydown', event => {
         event.preventDefault();
         first.focus();
     }
-}, true);
+});
 
 function pickFile(accept,multiple){return new Promise(resolve=>{let f=document.createElement('input');f.type='file';f.accept=accept;f.multiple=multiple;f.onchange=()=>resolve(multiple?Array.from(f.files):f.files[0]);f.oncancel=()=>resolve(multiple?[]:null);f.click()})}function readData(file){return new Promise((res,rej)=>{let r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(file)})}function download(name,text,type='text/plain'){let url=URL.createObjectURL(new Blob([text],{type}));let a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function header(title, subtitle, actions = '') {
