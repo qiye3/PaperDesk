@@ -309,6 +309,7 @@ function residentSpeech(scene, hat, body) {
 
 function drawResident(state, scene) {
     const route = residentRoute(state);
+    scene.residentTrail = route;
     if (!route.length) {
         return;
     }

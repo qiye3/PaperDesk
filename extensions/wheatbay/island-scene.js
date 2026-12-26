@@ -311,6 +311,8 @@ function scatterGrass(state, scene, island) {
     }
 }
 function drawIslandObjects(state, scene, island) {
+    const animals = [];
+    const roam = !state.survey && !state.tending && !reducedMotion.matches;
     for (const [number, cell] of Object.entries(island.cells)) {
         const [x, z] = farmPoint(Number(number));
         if (cell.type === 'picnic') {
@@ -331,6 +333,9 @@ function drawIslandObjects(state, scene, island) {
                 scene.glow(x, 1.18, z, 1.8);
                 scene.glow(x, 0.48, z, 2.2);
             }
+        } else if (roam && Object.hasOwn(IslandItems.animals, cell.type)) {
+            animals.push({home:Number(number), kind:cell.type, due:cell.due});
+            pastureHome(scene, cell.type, x, z, cell.due > Date.now());
         } else if (scene.port && regionBuilding(scene,island,Number(number),cell,x,z)) {
             continue;
         } else if (cell.crop) {
@@ -355,6 +360,7 @@ function drawIslandObjects(state, scene, island) {
     }
     drawPicnic(state, scene);
     drawResident(state, scene);
+    if (roam) scene.pasture = drawPasture(state, scene, animals);
     scene.finish();
 }
 // 动画时钟跟随岛景。生产状态只在场景重建时读取，不用动效计时判断是否成熟。
@@ -403,6 +409,11 @@ function animateCollectibles(state, scene) {
     // 地块按钮和模型都可触发动效。只在松开鼠标时做一次拾取。
     function tap(event) {
         if (scene.greet?.(event)) {
+            return;
+        }
+        const pet = scene.pasture?.pick(event);
+        if (pet !== undefined) {
+            inspectAnimal(pet, event);
             return;
         }
         const marker = event.target.closest('[data-op="cell"]');
@@ -542,6 +553,7 @@ function islandScene(state, scene) {
             }
             frames.invalidate();
         },
+        pasture: scene.pasture,
         placed: index => actors.react(index, true),
         month: PaperdeskTime.parts().month,
         season:scene.season, weather:scene.weather,

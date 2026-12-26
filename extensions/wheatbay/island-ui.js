@@ -792,6 +792,10 @@ function detail() {
             html += button('picnicOpen', ready ? '烤炉 · 可收取' : '烤炉', 'trayLink', 'data-type="oven"');
         }
     }
+    if (Object.hasOwn(items.animals, cell.type) && !reducedMotion.matches) {
+        html += '<small id="animalActivity">' + (scene?.pasture?.status(selected) || '') + '</small>';
+        html += button('petAnimal', '互动', 'trayLink') + button('recallAnimal', '唤回', 'trayLink');
+    }
     if (!cell.due && IslandProduction.upgradeRule(cell)) html += button('workImprove', '升级', 'trayLink');
     if (!cell.crop) {
         html += button('moving', '移动' + money(farm.moveCost(cell.type)), 'trayLink');
@@ -1071,14 +1075,16 @@ function paint(now = Date.now()) {
     const portLayout = scouting?.layout || portStudio.layout(island);
     const climate = islandClimate(time, region, climatePreview);
     const picnicView = screen === 'picnic' ? selected : null;
-    const key = JSON.stringify([region, island, game.picnic?.version, picnicView, sky, time.month, climate, stages, survey, portLayout]);
+    const tending = Boolean(scouting || portStudio.active() || ['moving', 'terrain', 'stored', 'plan', 'picnic'].includes(screen)) &&
+        Object.values(island.cells).some(cell => Object.hasOwn(items.animals, cell.type));
+    const key = JSON.stringify([tending, region, island, game.picnic?.version, picnicView, sky, time.month, climate, stages, survey, portLayout]);
     syncVisibility();
     if (key !== lastPaint) {
         lastPaint = key;
         scene?.dispose(true);
         const islands = game.islands.slice();
         islands[region] = island;
-        scene = model(element('land'), {...game, current:region, picnicView, survey, islands, portLayout, ...climate});
+        scene = model(element('land'), {...game, current:region, picnicView, survey, islands, portLayout, tending, ...climate});
     } else {
         scene.size();
     }
@@ -1262,6 +1268,21 @@ atlas.addEventListener('click', event => {
     const box = atlas.getBoundingClientRect();
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) closeMap();
 });
+// 点到外出的动物时，经营操作仍发送给它的原格，不能误收脚下其它地块。
+function inspectAnimal(index, event) {
+    const marker = event.target.closest('[data-op="cell"]');
+    if (marker) {
+        const stop = click => click.stopImmediatePropagation();
+        marker.addEventListener('click', stop, {once:true, capture:true});
+        setTimeout(() => marker.removeEventListener('click', stop, true), 0);
+    }
+    choice = destination = null;
+    selected = index;
+    category = 'sow';
+    screen = 'detail';
+    scene.pasture.interact(index, false);
+    render();
+}
 function selectCell(index) {
     if ((screen === 'plan' || screen === 'stored') && !here().cells[index]) {
         selected = index;
@@ -1534,6 +1555,14 @@ function handleButton(target) {
         case 'redoGround':
         case 'undoGround':
             return terrainEditor.handle(op, type);
+        case 'petAnimal':
+        case 'recallAnimal':
+            if (screen === 'detail' && scene?.pasture) {
+                scene.pasture.interact(selected, op === 'recallAnimal');
+                scene.size();
+                updateAnimalStatus();
+            }
+            return;
         case 'cell':
             if (screen === 'picnic') {
                 selected = index;
@@ -1998,6 +2027,12 @@ let lastMinute = -1;
 let lastDay = PaperdeskTime.date();
 let nextGrowth = Infinity;
 let lastSecond = -1;
+function updateAnimalStatus() {
+    const label = element('animalActivity');
+    if (!label || !scene?.pasture) return;
+    const name = scene.pasture.status(selected);
+    if (label.textContent !== name) label.textContent = name;
+}
 function pulse() {
     if (!game || !farmForeground || document.hidden) {
         return;
@@ -2008,6 +2043,7 @@ function pulse() {
         return;
     }
     lastSecond = second;
+    if (screen === 'detail') updateAnimalStatus();
     if (picnicDialog.open && picnicTab === 'oven' && game.picnic.batch?.due <= now &&
         picnicDialog.querySelector('[data-task=collect]:disabled')) {
         openPicnic('oven');

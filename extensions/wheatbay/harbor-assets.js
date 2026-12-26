@@ -18,6 +18,8 @@ function harborMesh(spec, snow, bright, paint, colors, layer) {
         const glass = name.startsWith('glass') && bright;
         const glow = name.startsWith('glow') || glass;
         if (
+            (layer !== 'living' || !name.startsWith('joint_anchor.')) &&
+            (layer !== 'anchor' || name.startsWith('joint_anchor.')) &&
             (!name.startsWith('snow') || snow) &&
             (!colors.growing || !(name.startsWith('fruit') || name.startsWith('harvest'))) &&
             (layer === 'plain' || layer === 'full' || glow === (layer === 'lit'))
