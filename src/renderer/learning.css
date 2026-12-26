@@ -1,52 +1,32 @@
-/* 本题批改与订正共用；按面板宽度排布，支持拖动分隔线。 */
-.learning-note {
-    margin: 4px 0 15px;
-    padding: 11px 14px;
-    border: 1px solid var(--line);
-    background: var(--panel);
-    border-radius: var(--radius);
-    container-type: inline-size;
-    font-size: 13px;
-    overflow-wrap: anywhere;
-}
-.learning-note summary {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+button[data-open-learning] {
     cursor: pointer;
+    line-height: 16px;
+}
+button[data-open-learning] span {margin-left: 2px; font-size: 14px}
+button[data-open-learning]:hover {color: var(--accent); border-color: currentColor}
+.learning-dialog {line-height: 1.6; overflow-wrap: anywhere}
+.learning-dialog strong {font-size: 16px}
+.learning-dialog ol {padding: 0; list-style: none; counter-reset: step; margin: 15px 0}
+.learning-dialog li {position: relative; padding: 0 0 14px 32px; color: var(--sub)}
+.learning-dialog li:last-child {padding-bottom: 0}
+.learning-dialog li::before {
+    counter-increment: step;
+    content: counter(step);
+    position: absolute;
+    left: 0;
+    width: 21px;
+    line-height: 21px;
+    text-align: center;
     font-size: 12px;
-    color: var(--muted);
+    background: var(--side);
+    border-radius: 50%;
 }
-.learning-note summary strong {color: var(--text); font-size: 13px}
-.learning-note summary em {margin-left: auto; color: var(--accent); font-style: normal; white-space: nowrap}
-.learning-note summary em::after {content: "展开诊断 ▾"}
-.learning-note details[open] summary em::after {content: "收起诊断 ▴"}
-.learning-steps {margin: 10px 0; border-bottom: 1px solid var(--line)}
-.learning-step {
-    display: grid;
-    grid-template-columns: 94px 58px 1fr;
-    gap: 6px;
-    padding: 8px 0;
-    border-top: 1px solid var(--line);
-    color: var(--sub);
-}
-.learning-step > span:first-child {color: var(--text); font-weight: 500}
-.learning-step small {display: block; margin-top: 3px; color: var(--amber); font-size: 12px}
-.learning-step [data-result] {color: var(--muted)}
-.learning-step [data-result="correct"] {color: var(--green)}
-.learning-step :is([data-result="incomplete"],[data-result="partial"]) {color: var(--amber)}
-.learning-step [data-result="incorrect"] {color: var(--red)}
-.learning-methods {display: flex; flex-wrap: wrap; gap: 6px}
-.learning-ratings {display: grid; grid-template-columns: repeat(auto-fit,minmax(196px,1fr)); gap: 6px 24px; margin: 12px 0}
-.learning-rating {display: flex; align-items: baseline; gap: 10px}
-.learning-rating b {color: var(--accent); font-weight: 550}
-.learning-rating small {margin-left: auto; color: var(--muted)}
-.learning-check {color: var(--sub); margin-top: 7px}
-.learning-check b {margin-right: 10px; color: var(--accent); font-size: 12px}
-.learning-note details[open] + .learning-check {padding-top: 8px; border-top: 1px solid var(--line)}
-@container (max-width: 410px) {
-    .learning-note summary span {display: none}
-    .learning-step {grid-template-columns: 1fr auto}
-    .learning-step > div {grid-column: 1 / -1}
-    .learning-ratings {grid-template-columns: minmax(0,1fr)}
-}
+.learning-dialog b {color: var(--text)}
+.learning-dialog small {font-size: 12px; margin-left: 10px; color: var(--muted)}
+.learning-dialog .key-step::before {color: var(--panel); background: var(--accent)}
+.learning-dialog .key-step small {color: var(--accent)}
+.learning-check {padding: 11px 0; border-top: 1px solid var(--line)}
+.learning-check b {margin-right: 13px}
+.learning-dialog details {color: var(--sub); font-size: 12px}
+.learning-dialog summary {cursor: pointer; color: var(--accent); width: fit-content}
+.learning-dialog p {margin: 8px 0}

@@ -114,7 +114,7 @@
         });
     }
 
-    function setQuestionGrade(attempt, questionId, score, comment) {
+    function setQuestionGrade(attempt, questionId, score, comment, source) {
         const question = attempt.questions.find(item => item.id === questionId);
         if (!question) {
             throw Error('找不到要批改的题目');
@@ -122,7 +122,15 @@
         const grade = {score, comment, gradedAt: new Date().toISOString()};
         validateQuestionGrade(question, grade);
         initializeGrades(attempt);
-        archiveLearning(attempt, questionId);
+        // 只修改评语时沿用原有证据。改分后不能把旧的诊断计入新成绩。
+        if (source?.score === score) {
+            for (const key of ['diagnosis', 'learning', 'learningIssue']) {
+                if (source[key]) grade[key] = source[key];
+            }
+        }
+        if (grade.learning !== attempt.questionGrades[questionId]?.learning) {
+            archiveLearning(attempt, questionId);
+        }
         attempt.questionGrades = {...attempt.questionGrades, [questionId]: grade};
         updateTotal(attempt);
     }

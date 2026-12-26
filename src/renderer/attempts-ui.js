@@ -438,7 +438,7 @@ window.PaperdeskAttemptsUI = {
             const attachments = attempt.attachments?.[index] || [];
             const isCorrection = correcting(attempt);
             const grade = attempt.questionGrades?.[question.id];
-            const feedback = grade ? `<details class="review-document" open><summary>本题批改 · ${grading.outcomeLabels[grading.outcome(grade.score, question.score)]} · ${grade.score ?? '待批'} / ${question.score} 分</summary><div class="doc">${mdHTML(grade.comment)}</div>${PaperdeskLearningUI.html(grade, esc)}</details>` : '<div class="smallmuted">本题尚未批改</div>';
+            const feedback = grade ? `<details class="review-document" open><summary>本题批改 · ${grading.outcomeLabels[grading.outcome(grade.score, question.score)]} · ${grade.score ?? '待批'} / ${question.score} 分</summary><div class="doc">${mdHTML(grade.comment)}</div></details>` : '<div class="smallmuted">本题尚未批改</div>';
             return `<section data-tutor-index="${index}" class="review-answer-pane" aria-label="题目与原始答案">
                 <div class="review-question-heading"><h2>${esc(question.number || String(index + 1))}. ${esc(question.title)}</h2>
                     ${btn('加入题库', 'plus', `collectQuestion:${attempt.id}:${index}`, 'small')}</div>
@@ -514,7 +514,6 @@ window.PaperdeskAttemptsUI = {
                 <div class="review-feedback-heading"><label for="questionFeedback">批改意见</label><button class="btn small" data-review-action="feedbackMode">${preview ? '编辑' : '预览'}</button></div>
                 <textarea id="questionFeedback" class="review-feedback ${preview ? 'hidden' : ''}" placeholder="批改意见、扣分原因…">${esc(comment)}</textarea>
                 <div class="doc review-feedback-preview ${preview ? '' : 'hidden'}">${mdHTML(comment)}</div>
-                ${draft ? '' : PaperdeskLearningUI.html(grade, esc)}
                 <div class="review-save-status smallmuted" role="status">${draft ? '有未保存的批改草稿' : grade ? '已保存' : ''}</div>
                 <div class="review-grade-actions"><button class="btn" data-review-action="save">保存本题</button>
                     <button class="btn primary" data-review-action="next">${earningGrade(attempt, index) ? '保存并订正' : index + 1 < attempt.questions.length ? '保存并下一题' : '保存并完成'}</button></div>
@@ -630,15 +629,8 @@ window.PaperdeskAttemptsUI = {
                         grading.clearQuestionGrade(attempt, form.questionId);
                     } else {
                         const score = form.score.trim() === '' ? null : Number(form.score);
-                        grading.setQuestionGrade(attempt, form.questionId, score, form.comment);
-                        if (form.suggestion?.score === score && form.suggestion.comment === form.comment) {
-                            const saved = attempt.questionGrades[form.questionId];
-                            for (const key of ['diagnosis', 'learning', 'learningIssue']) {
-                                if (form.suggestion[key]) {
-                                    saved[key] = form.suggestion[key];
-                                }
-                            }
-                        }
+                        const prior = form.suggestion || attempt.questionGrades?.[form.questionId];
+                        grading.setQuestionGrade(attempt, form.questionId, score, form.comment, prior);
                     }
                 }, {draftKey: form.key});
                 if (!accepted) {
@@ -739,7 +731,6 @@ window.PaperdeskAttemptsUI = {
                 }
             }
             function changed() {
-                root.querySelector('[data-learning]')?.remove();
                 activeForm.score = root.querySelector('#questionScore').value;
                 activeForm.comment = root.querySelector('#questionFeedback').value;
                 activeForm.dirty = true;
@@ -776,7 +767,6 @@ window.PaperdeskAttemptsUI = {
                         root.querySelector('[data-review-action="feedbackMode"]').textContent = '预览';
                         changed();
                         form.suggestion = result;
-                        root.querySelector('.review-save-status').insertAdjacentHTML('beforebegin', PaperdeskLearningUI.html(result, esc));
                         flushDraft();
                         root.querySelector('.review-save-status').textContent = result.score == null
                             ? 'AI 未能确定分数，请人工核对' : 'AI 批改建议 · 待保存';

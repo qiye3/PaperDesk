@@ -1,51 +1,32 @@
-/* 诊断从成绩快照读取。证据只按纯文本显示，不能成为可执行的页面内容。 */
 window.PaperdeskLearningUI = (() => {
-    const {stages, outcomes, methods, causes, abilities, confidence, usage, roles} = PaperdeskLearning.dictionary;
-
-    function stepList(data, esc) {
-        return data.steps.map((item, index) => {
-            const errors = data.errors.filter(error => error.step === index + 1).map(error =>
-                `<small>${roles[error.role]} · ${causes[error.code]}${error.blocks ? ' · 阻断后续' : ''} · ${confidence[error.confidence]}置信度</small>`);
-            return `<div class="learning-step">
-                <span>${index + 1}　${stages[item.stage]}</span>
-                <span data-result="${item.status}">${outcomes[item.status]}</span>
-                <div>${esc(item.evidence)}${errors.join('')}</div>
-            </div>`;
-        }).join('');
-    }
-
-    function abilityList(data) {
-        return data.abilities.map(item => {
-            const rating = item.rating === null ? '未观测' : item.rating + ' / 4';
-            const title = '难度 L' + item.difficulty + ' · 考察强度 ' + item.importance + ' · 置信度' + confidence[item.confidence];
-            return `<div class="learning-rating" title="${title}">
-                <span>${abilities[item.id]}</span><b>${rating}</b>
-                <small>步骤 ${item.steps.join('、')}</small>
-            </div>`;
-        }).join('');
-    }
+    const {stages, outcomes, methods, causes, abilities, usage, confidence} = PaperdeskLearning.dictionary;
 
     function html(grade, esc) {
-        if (grade?.learningIssue) {
-            return '<div data-learning class="smallmuted">诊断待复核，暂不计入能力统计</div>';
-        }
         const data = grade?.learning;
-        if (!data?.steps.length) {
-            return '';
+        if (grade?.learningIssue) {
+            return '<p>本题成绩已保存，诊断未计入能力统计。</p><p>' + esc(grade.learningIssue) + '</p>';
         }
+        if (!data?.steps?.length) return '';
         const primary = data.errors.find(error => error.role === 'primary');
-        const summary = primary ? causes[primary.code] : '解题过程';
-        const techniques = data.methods.map(item =>
-            `<span class="mistake-chip" title="步骤 ${item.step}">${methods[item.id]} · ${usage[item.status]}</span>`);
-        const observed = data.abilities.filter(item => item.rating !== null).length;
-        return `<section class="learning-note" data-learning>
-            <details><summary><strong>${summary}</strong>
-                <span>${data.steps.length} 步 · ${observed} 项能力有证据</span><em></em></summary>
-                <div class="learning-steps">${stepList(data, esc)}</div>
-                ${techniques.length ? '<div class="learning-methods">' + techniques.join('') + '</div>' : ''}
-                ${data.abilities.length ? '<div class="learning-ratings">' + abilityList(data) + '</div>' : ''}
-            </details>
+        const steps = data.steps.map((step, index) => {
+            const main = primary?.step === index + 1;
+            return `<li class="${main ? 'key-step' : ''}">
+                <b>${stages[step.stage]}</b><small>${main ? '主要失分点' : outcomes[step.status]}</small>
+                <div>${esc(step.evidence)}</div>
+            </li>`;
+        });
+        const evidence = data.abilities.map(item => {
+            const rating = item.rating === null ? '未观测' : item.rating + ' / 4';
+            return `<p><b>${abilities[item.id]}　${rating}</b>
+                <small>步骤 ${item.steps.join('、')} · 难度 L${item.difficulty} · ${confidence[item.confidence]}置信度</small></p>`;
+        });
+        const techniques = data.methods.map(item => methods[item.id] + '（' + usage[item.status] + '）');
+        return `<section class="learning-dialog">
+            <strong>${primary ? causes[primary.code] : '解题过程'}</strong>
+            <ol>${steps.join('')}</ol>
             ${data.check ? '<div class="learning-check"><b>自检</b>' + esc(data.check) + '</div>' : ''}
+            <details><summary>能力与方法依据</summary>${evidence.join('')}
+            <div>${techniques.join('　')}</div></details>
         </section>`;
     }
     return {html};

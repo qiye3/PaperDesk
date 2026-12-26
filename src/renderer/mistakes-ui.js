@@ -16,18 +16,29 @@ window.PaperdeskMistakesUI = {
             return records;
         }
 
-        function categoryChips(record) {
+        function categoryChips(record, diagnostic = false) {
             const names = new Map(model.categories(getState()).map(category => [category.id, category.name]));
-            return record.categoryIds.map(id => `<span class="mistake-chip">${record.automatic ? 'AI · ' : ''}${esc(names.get(id))}</span>`).join('')
-                || '<span class="smallmuted">未分类</span>';
+            return record.categoryIds.map(id => {
+                const label = (record.automatic ? 'AI · ' : '') + esc(names.get(id));
+                return diagnostic
+                    ? `<button type="button" class="mistake-chip" data-open-learning aria-haspopup="dialog" title="查看详细诊断">${label} <span aria-hidden="true">›</span></button>`
+                    : `<span class="mistake-chip">${label}</span>`;
+            }).join('') || '<span class="smallmuted">未分类</span>';
         }
 
         function attemptStripHTML(attempt, question) {
             const target = {kind: 'attempt', attemptId: attempt.id, questionId: question.id};
             const record = entries().find(item => item.id === model.identity(attempt.id, question.id));
+            const grade = attempt.questionGrades?.[question.id];
+            const diagnostic = Boolean(grade?.learning?.steps?.length || grade?.learningIssue);
+            let chips = record ? categoryChips(record, diagnostic) : '';
+            if (diagnostic && !record?.categoryIds.length) {
+                const label = grade.learningIssue ? '诊断待复核' : '解题诊断';
+                chips = `<button type="button" class="mistake-chip" data-open-learning aria-haspopup="dialog">${label} ›</button>`;
+            }
             return `<div class="mistake-strip" data-mistake-target="${esc(JSON.stringify(target))}">
                 <button class="btn small" data-mistake-edit>${ic('flag')}${record ? '错因' : '记录错因'}</button>
-                ${record ? categoryChips(record) : ''}${record?.note ? `<span class="mistake-note-preview" title="${esc(record.note)}">${esc(record.note)}</span>` : ''}</div>`;
+                ${chips}${record?.note ? `<span class="mistake-note-preview" title="${esc(record.note)}">${esc(record.note)}</span>` : ''}</div>`;
         }
 
         function libraryStripHTML(question) {
@@ -374,6 +385,18 @@ window.PaperdeskMistakesUI = {
         }
 
         document.addEventListener('click', event => {
+            const trigger = event.target.closest('[data-open-learning]');
+            if (trigger) {
+                const target = JSON.parse(trigger.closest('[data-mistake-target]').dataset.mistakeTarget);
+                const attempt = getState().attempts.find(item => item.id === target.attemptId);
+                const question = attempt?.questions.find(item => item.id === target.questionId);
+                const body = PaperdeskLearningUI.html(attempt?.questionGrades?.[target.questionId], esc);
+                if (question && body) {
+                    openModal('解题诊断 · ' + (question.title || question.id).split('（')[0], body, null);
+                    document.getElementById('modalCancel').textContent = '关闭';
+                }
+                return;
+            }
             const editor = event.target.closest('[data-mistake-edit]');
             const editId = event.target.closest('[data-mistake-edit-id]')?.dataset.mistakeEditId;
             const openId = event.target.closest('[data-mistake-open]')?.dataset.mistakeOpen;

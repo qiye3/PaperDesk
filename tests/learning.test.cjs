@@ -109,3 +109,15 @@ test('空答不允许生成推测性能力分，题型模板仅引用已登记�
         assert.ok(dictionary.stages[stage]);
     }
 });
+
+test('单题采纳建议和编辑评语保留能力证据，改分只归档一次', () => {
+    const attempt = fixture();
+    const suggestion = {score: 7, learning: sample()};
+    grading.setQuestionGrade(attempt, 'q', 7, '采纳', suggestion);
+    grading.setQuestionGrade(attempt, 'q', 7, '补充说明', attempt.questionGrades.q);
+    assert.deepEqual(attempt.questionGrades.q.learning, sample());
+    assert.equal(attempt.learningHistory, undefined);
+    grading.setQuestionGrade(attempt, 'q', 8, '调整分数', attempt.questionGrades.q);
+    assert.equal(attempt.learningHistory.length, 1);
+    assert.deepEqual(learning.records(attempt), []);
+});
