@@ -4,6 +4,15 @@ const id = z.string().min(1).max(160);
 const text = z.string().max(2_000_000);
 const version = z.string().min(1).describe('最近一次读取结果中的 version；冲突时重新读取后重试');
 const page = {offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(100).default(30)};
+const range = {
+    days: z.number().int().min(0).max(36500).default(0).describe('北京日期，含今天，0 为全部'),
+    folder: z.string().min(1).max(300).optional(), ...page,
+};
+const historyFilters = {
+    ...range, question_id: id.optional(), attempt_id: id.optional(), topic: id.optional(),
+    query: z.string().max(500).default(''),
+    status: z.enum(['all', 'pending', 'completed']).default('all').describe('订正状态'),
+};
 const mastery = z.enum(['未练习', '未掌握', '部分掌握', '已掌握', '值得重做']);
 const questionType = z.enum(['解答题', '单选题', '多选题', '填空题', '综合题', '代码题', 'written', 'single', 'multiple', 'fill', 'composite', 'code']);
 const coding = z.object({
@@ -119,6 +128,16 @@ const tools = [
     tool('delete_paper', '删除试卷，保留题库与历史作答。', {paper_id: id, expected_version: version}, {write: true, destructive: true}),
     tool('collect_paper', '收录整卷或剩余题目，保留题解和考试历史来源，按现有规则去重。', {paper_id: id, expected_version: version}, {write: true}),
     tool('collect_attempt_question', '将历史作答中的一道题或独立小问加入题库，并关联原考试历史。', {attempt_id: id, question_index: z.number().int().min(0), expected_version: version}, {write: true}),
+    tool('get_learning_profile', '按知识点列出掌握度和薄弱项，返回能力画像、同难度双周趋势与考试行为。repeat 仅用于能力评分。', {
+        ...range, repeat: z.enum(['first', 'again', 'all']).default('first'),
+    }),
+    tool('get_exam_analysis', '查看归档作答的得失分、错因、用时、超时、跳题和空白题。时间单位为秒。', {attempt_id: id, ...page}),
+    tool('search_mistakes', '按错因名称或 ID、知识点标签、订正状态和最少错题次数查找错题。', {
+        ...historyFilters, cause: id.optional(), min_occurrences: z.number().int().positive().default(1),
+    }),
+    tool('list_corrections', '查询订正历史和待订正的已评分题，包含做对的题。include_content 可读取订正正文。', {
+        ...historyFilters, include_content: z.boolean().default(false),
+    }),
     tool('list_attempts', '列出已归档作答，支持试卷、关键词、评分状态与练习筛选。', {
         ...page, paper_id: id.optional(), query: z.string().default(''),
         progress: z.enum(['all', 'graded', 'pending']).default('all'), practice: z.boolean().optional(),

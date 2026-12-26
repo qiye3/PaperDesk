@@ -179,6 +179,70 @@ test('package imports and exports use the existing protocols and keep collected 
     await assert.rejects(api.execute('export_package', {kind: 'submission', id: 'A1', path: exported.path}), /EEXIST/);
 });
 
+const learningTools = ['get_learning_profile', 'get_exam_analysis', 'search_mistakes', 'list_corrections'];
+
+test('learning queries distinguish missing scores, repeated mistakes and completed notes', async t => {
+    const {api, service, changes} = fixture(t);
+    const pending = await api.execute('get_exam_analysis', {attempt_id: 'A1'});
+    assert.equal(pending.items[0].loss, null);
+    assert.equal(pending.items[0].seconds, 20);
+    assert.equal(pending.items[0].skipped, null);
+    assert.equal((await api.execute('list_corrections')).total, 0);
+    const state = structuredClone(service.get());
+    const a = state.attempts[0];
+    a.questions[0].tags = ['概率'];
+    a.questionGrades = {q1: {score: 0, comment: '', diagnosis: {cause: '计算错误', evidence: '符号', advice: ''}}};
+    const b = {...structuredClone(a), id: 'A2'};
+    const c = {...structuredClone(a), id: 'A3', questionGrades: {q1: {score: 10, comment: ''}}};
+    state.attempts.push(b, c);
+    corrections.save(state, corrections.source(state, a, a.questions[0]), '订正正文 ' + image, true);
+    require('../src/shared/mistakes.js').save(state, {kind:'attempt', attemptId:b.id, questionId:'q1'}, ['cause-avoidance'], '跳过');
+    assert.equal(service.commit(state).accepted, true);
+    const before = structuredClone(service.get());
+    const profile = await api.execute('get_learning_profile', {folder:'数学'});
+    assert.equal(profile.items[0].name, '概率');
+    assert.equal(profile.items[0].sample, 1);
+    assert.ok(profile.abilities.every(x => x.score === null && x.trend === null));
+    const exam = await api.execute('get_exam_analysis', {attempt_id: b.id});
+    assert.equal(exam.losses[0].name, '畏难跳过');
+    assert.equal(exam.items[0].loss, 10);
+    const mistakes = await api.execute('search_mistakes', {min_occurrences:2, topic:'概率', status:'pending'});
+    assert.equal(mistakes.total, 1);
+    assert.equal(mistakes.items[0].cause, '畏难跳过');
+    assert.equal((await api.execute('search_mistakes', {cause:'推导计算'})).total, 1);
+    const notes = await api.execute('list_corrections', {question_id:'q1', status:'pending', limit:1});
+    assert.equal(notes.total, 2);
+    assert.equal(notes.items.length, 1);
+    assert.equal(notes.items[0].content, undefined);
+    const done = await api.execute('list_corrections', {query:'正文', include_content:true});
+    assert.equal(done.items[0].content, '订正正文 [附件]');
+    assert.doesNotMatch(JSON.stringify([profile, exam, mistakes, notes, done]), /base64|正式答案|草稿/);
+    assert.equal(profile.version, done.version);
+    assert.deepEqual(service.get(), before);
+    assert.equal(changes.length, 0);
+});
+
+test('ability trend matches equal difficulty windows and keeps the sample threshold', () => {
+    const queries = require('../src/mcp/learning-queries.cjs');
+    const time = require('../src/shared/beijing-time.js');
+    const id = Object.keys(require('../src/shared/learning-dictionary.js').abilities)[0];
+    const state = seed();
+    const today = time.date();
+    state.attempts = Array.from({length:10}, (_, i) => {
+        const a = seed().attempts[0];
+        a.date = time.addDays(today, i < 5 ? -14 : 0);
+        a.id = 'A' + i;
+        a.questions[0].sourceQuestionId = a.questions[0].id = "q" + i;
+        const ability = {id, importance:3, confidence:'high', difficulty:2, rating:i < 5 ? 1 : 3};
+        a.questionGrades = {['q' + i]: {score:5, learning:{abilities:[ability]}}};
+        return a;
+    });
+    const get = days => queries.profile(state, {days, repeat:'first'}).abilities[0];
+    assert.deepEqual(get(28).trend, {before:25, after:75, levels:'L2'});
+    assert.equal(get(14).trend, null);
+    assert.equal(get(14).score, 75);
+});
+
 test('formal exams block learning access and workspace mutation; pause only affects the active attempt', async t => {
     const {api, service} = fixture(t);
     const incoming = structuredClone(service.get());
@@ -190,6 +254,9 @@ test('formal exams block learning access and workspace mutation; pause only affe
     await assert.rejects(api.execute('set_exam_paused', {attempt_id: 'A1', paused: true}), /作答阶段/);
     const paused = await api.execute('set_exam_paused', {attempt_id: 'ACTIVE', paused: true});
     assert.equal(paused.active.paused, true);
+    for (const name of learningTools) {
+        await assert.rejects(api.execute(name, name === 'get_exam_analysis' ? {attempt_id:'A1'} : {}), /正式考试/);
+    }
     assert.equal(paused.active.answers, undefined);
     await api.execute('set_exam_paused', {attempt_id: 'ACTIVE', paused: false});
     assert.equal(service.get().active.pausedAt, null);
@@ -227,6 +294,7 @@ test('official MCP client supports tool discovery, images, resources, prompts an
     await readonly.connect(writer);
     await readonlyClient.connect(reader);
     const names = (await readonlyClient.listTools()).tools.map(tool => tool.name);
+    for (const name of learningTools) assert(names.includes('paperdesk_' + name));
     assert(!names.includes('paperdesk_update_question'));
     assert(!names.includes('paperdesk_export_package'));
     await readonlyClient.close();

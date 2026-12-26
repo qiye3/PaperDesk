@@ -1,3 +1,4 @@
+const learningQueries = require('./learning-queries.cjs');
 const solutions = require('../shared/solutions.js');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -492,6 +493,30 @@ function buildHandlers(directory) {
                 fail('NOT_FOUND', '作答项索引不存在');
             }
             return {added: papers.collectAttemptQuestion(state, attempt, args.question_index, item => questions.normalize(item, uid), uid)};
+        },
+        get_learning_profile: (state, args) => {
+            studyAccess(state);
+            const {topics, ...summary} = learningQueries.profile(state, args);
+            return {...summary, ...paginate(topics, args)};
+        },
+        get_exam_analysis: (state, args) => {
+            studyAccess(state);
+            const attempt = find(state.attempts, args.attempt_id, '归档作答');
+            const {rows, ...summary} = learningQueries.exam(state, attempt);
+            return {attempt: attemptSummary(attempt), ...summary, ...paginate(rows, args)};
+        },
+        search_mistakes: (state, args) => {
+            studyAccess(state);
+            return paginate(learningQueries.search(state, args), args);
+        },
+        list_corrections: (state, args) => {
+            studyAccess(state);
+            const result = paginate(learningQueries.correctionHistory(state, args), args);
+            for (const item of result.items) {
+                if (args.include_content) item.content = item.content.replace(binaryPattern(), '[附件]');
+                else delete item.content;
+            }
+            return result;
         },
         list_attempts: (state, args) => {
             studyAccess(state);

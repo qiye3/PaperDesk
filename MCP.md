@@ -39,6 +39,7 @@ macOS 使用系统自带的 nc 转发每条 stdio 连接，同一用户、同一
 | 知识目录 | `list_folders`、`create_folder`、`move_folder`、`delete_folder` |
 | 试卷专题 | `list_topics`、`create_topic`、`update_topic`、`delete_topic` |
 | 试卷 | `list_papers`、`get_paper`、`create_paper`、`update_paper`、`delete_paper`、`collect_paper` |
+| 学习分析（只读） | `get_learning_profile`、`get_exam_analysis`、`search_mistakes`、`list_corrections` |
 | 作答与批改 | `list_attempts`、`get_attempt`、`import_attempt`、`collect_attempt_question`、`import_grading`、`import_solution` |
 | 图片与文件 | `read_attachment`、`read_image`、`import_package`、`export_package` |
 | 设置与暂停 | `get_settings`、`update_settings`、`set_exam_paused` |
@@ -46,6 +47,15 @@ macOS 使用系统自带的 nc 转发每条 stdio 连接，同一用户、同一
 `list_papers` 的作答、评分、封存、入库条件可组合，沿用桌面状态定义。目录移动会联动子目录、题目、常用筛选和录题草稿。题目编辑保留历史版本，删除题目进入回收站；删除试卷或专题不删除历史作答。
 
 `create_paper` 按 `question_ids` 数组顺序保存选题，`question_order` 可设为 `fixed`（默认）或 `random`（每次开考打乱）。`update_paper.patch.questionOrder` 可修改此设置。随机生成的实际题序仅保存于本次作答，不重排试卷模板或已有历史；综合题小问与分区规则与桌面一致。
+
+## 学习分析
+
+正式考试期间（含暂停和补交阶段）禁止访问这四个查询。查询读取本地记录，不触发 AI。列表用 `offset`、`limit` 分页，汇总覆盖全部匹配数据。除单场分析外，可用 `folder`（含子目录）和 `days`（北京日期，含今天，默认 0 表示不限）筛选。
+
+- `get_learning_profile` 的 items 按知识点列出掌握度，优先显示样本充足的薄弱项。行为统计含练习。能力画像只看归档考试，repeat 可取 first（默认）、again、all。能力评分至少需 5 条观察，trend 比较最近 14 天与此前 14 天，只纳入两期各有 5 条观察的相同难度。筛选窗口也适用于趋势。缺失结果为 null。
+- `get_exam_analysis` 传入 list_attempts 返回的 attempt_id。逐题用时和预算以秒计，overtime 表示超过建议用时，skipped 表示有跳题记录。纸笔题不依据电子答案判空。未评分的失分为 null。分阶段统计以考试时长的 80% 为界。
+- `search_mistakes` 和 `list_corrections` 支持 attempt_id、question_id、topic（标签）、query 和 status（all、pending、completed）。日期按作答日或阅读记录日期计算。错题可用 cause（分类名称、ID 或诊断名称）与 min_occurrences 筛选。次数按同一来源小题的全部历史场次统计，手动分类优先。
+- `list_corrections` 包含已保存的订正和未写订正的已评分题。传入 include_content=true 读取正文，内嵌图片和 PDF 替换为附件标记。可用 get_attempt 或 get_question 读取关联资源。
 
 ## 推荐调用顺序
 
