@@ -845,8 +845,6 @@ function surveying() {
 function landLocks() {
     const pins = [];
     const survey = surveying();
-    // 选址和答题准备期间保留地锁，但不让它中断当前操作。
-    const interaction = screen === 'home' || survey ? '' : 'inert';
     for (const {id, x, z, label} of farm.parcels) {
         if (here().owned.includes(id)) {
             continue;
@@ -864,7 +862,7 @@ function landLocks() {
                 'area',
                 survey && connected ? money(cost) : lock,
                 style,
-                `data-marker="${x},${z}" data-index="${id}" title="${title}" aria-label="未解锁 · ${title}" ${interaction}`,
+                `data-marker="${x},${z}" data-index="${id}" title="${title}" aria-label="未解锁 · ${title}"`,
             ),
         );
     }
@@ -876,7 +874,8 @@ function markers() {
         element('pins').innerHTML = portStudio.pins();
         return;
     }
-    const pins = !surveying() ? [] : landLocks();
+    // 家园保留可点的小锁，扩地时再展开价格。拍照、海图试览和选址不遮挡画面。
+    const pins = screen === 'home' || surveying() ? landLocks() : [];
     const placing = ['picnic', 'plan', 'stored', 'moving', 'choices', 'terrain'].includes(screen);
     element('markers').classList.toggle('placing', placing);
     element('markers').classList.toggle('picnicPick', screen === 'picnic');
@@ -907,6 +906,9 @@ function addCellMarkers(pins) {
     const {center, type} = growthArea();
     const previewArea = Number.isInteger(center) && ['apple', 'rabbit', 'fountain', 'glass'].includes(type);
     const positions = showSpaces ? farm.positions : Object.keys(here().cells).map(Number);
+    // 大批透明点击区共用正交地面投影。锁价、快速收获和选中标记仍保持竖直。
+    const groupHits = !showSpaces && positions.length > 24;
+    const hits = [];
     for (const index of positions) {
         if (!farm.available(game, index)) {
             continue;
@@ -976,16 +978,19 @@ function addCellMarkers(pins) {
             style = highlighted ? 'built chosen' : 'built';
             icon = '';
         }
-        pins.push(
+        const group = groupHits && style === 'built';
+        (group ? hits : pins).push(
             button(
                 'cell',
                 icon,
                 style,
                 (selectingSeeds && !inspect ? `aria-pressed="${planted}" ` : '') +
+                (group ? `style="translate:${x*32}px ${z*32}px" ` : '') +
                 `data-index="${index}" data-marker="${x},${z}" title="${esc(title)}" aria-label="${esc(title)} ${index + 1}"`,
             ),
         );
     }
+    if (hits.length) pins.unshift('<div class="plotPlane">' + hits.join('') + '</div>');
 }
 function clockFace(time) {
     const drawings = {
@@ -1075,7 +1080,7 @@ function paint(now = Date.now()) {
     syncVisibility();
     if (key !== lastPaint) {
         lastPaint = key;
-        scene?.dispose();
+        scene?.dispose(true);
         const islands = game.islands.slice();
         islands[region] = island;
         scene = model(element('land'), {...game, current:region, picnicView, survey, islands, portLayout, ...climate});
@@ -1292,7 +1297,7 @@ function selectCell(index) {
 // 只有操作变化才传递草稿，避免在动画帧或鼠标移动时反复写入。
 let lastWork = '';
 function rememberWork() {
-    if (!game || scouting) return;
+    if (!game || scouting || game.wheatbay === 'prepareScene') return;
     const draft = editingDraft();
     if (draft) draft.camera = {...cameraState};
     const signature = JSON.stringify([game.current, draft]);
@@ -1685,9 +1690,67 @@ document.addEventListener('keydown', (event) => {
         render();
     }
 });
-window.addEventListener('message', (event) => {
+// 从复盘跳回时，优先响应明确的目的地，保留未保存的建造草稿。
+function openDestination(resume = false) {
+    if (game.focusView === 'challenge' && game.challenge) {
+        dailyAlbum.showExam();
+    } else if (
+        game.focusReward &&
+        ((!game.focusView && resume && screen !== 'home') ||
+            (portStudio.active() && (!game.focusView || game.focusView === 'today')))
+    ) {
+        dailyAlbum.open('mine', game.focusReward);
+    } else if (resume && !game.focusView && ['mine', 'history'].includes(game.draft.album)) {
+        dailyAlbum.open(game.draft.album, game.draft.date);
+    } else if (game.focusView === 'archive') {
+        dailyAlbum.open('history', game.focusReward);
+    } else if (game.focusView === 'level') {
+        showLevel();
+    } else if (game.focusView === 'map') {
+        mapOpen(game.qualified ?? game.current);
+    } else if (game.focusView === 'wallet') {
+        walletView.handle('wallet');
+    }
+}
+
+// 只为当前岛解码地形。首页收到输入时让出主线程，进岛的正式消息随时可以接管已完成的部分。
+async function prepareIsland(snapshot) {
+    if (game || scene) return;
+    document.body.inert = true;
+    farmForeground = false;
+    pauseIslandPulse();
+    game = snapshot;
+    folded = game.folded;
+    portView('center');
+    const next = () => new Promise(resolve => requestIdleCallback(resolve, {timeout: 55}));
+    await next();
+    if (game !== snapshot) return;
+    const {current} = game;
+    const climate = islandClimate(islandTimeAt(Date.now()), current, climatePreview);
+    const surface = islandSurface(current, climate.season, climate.weather === 'snow');
+    await next();
+    if (game !== snapshot) return;
+    shapePonds(surface, here(), current, portStudio.layout(here()));
+    await next();
+    if (game === snapshot) render();
+}
+
+window.addEventListener('message', async (event) => {
     if (event.source !== window.parent) {
         return;
+    }
+    if (!harborBytes) await harborReady;
+    if (event.data?.wheatbay === 'suspend') {
+        document.body.inert = true;
+        farmForeground = false;
+        cameraState.touring = false;
+        pauseIslandPulse();
+        preview.sync();
+        scene?.sync();
+        return;
+    }
+    if (event.data?.wheatbay === 'prepareScene') {
+        return prepareIsland(event.data);
     }
     if (event.data?.wheatbay === 'portSaved') {
         return portStudio.saved(event.data);
@@ -1715,13 +1778,16 @@ window.addEventListener('message', (event) => {
     if (event.data?.wheatbay !== 'islands') {
         return;
     }
+    document.body.inert = false;
+    resumePortThumbnails();
+    resumeIslandPulse();
     farmForeground = event.data.foreground ?? true;
     if (scouting && (event.data.current!==game.current || event.data.focusView)) {
         climatePreview = scouting.climate;
         scouting = null;
         portStudio.leave();
     }
-    const newDay = game?.offer?.date !== event.data.offer?.date;
+    const newDay = game?.wheatbay === 'prepareScene' || game?.offer?.date !== event.data.offer?.date;
     const changedPaper = newDay || game?.challenge?.id !== event.data.challenge?.id;
     const changedLedger = game?.ledgerSize !== event.data.ledgerSize || game?.coins !== event.data.coins;
     const changedPriceContext = game?.coins !== event.data.coins || game?.qualified !== event.data.qualified;
@@ -1754,13 +1820,10 @@ window.addEventListener('message', (event) => {
     const expanded = screen === 'area' && game.current === event.data.current &&
         event.data.islands[game.current].owned.includes(selected);
     const keepTerrain = screen === 'terrain' && game.current === event.data.current;
-    const arrived = !game || game.current !== event.data.current;
+    const arrived = !game || game.wheatbay === 'prepareScene' || game.current !== event.data.current;
     game = event.data;
     if (game.picnicResult) {
         picnicResponse(game.picnicResult);
-    }
-    if (arrived && game.current === 0 && game.picnic?.serving && !game.draft) {
-        folded = true;
     }
     if (arrived) {
         portStudio.leave();
@@ -1769,11 +1832,10 @@ window.addEventListener('message', (event) => {
         }
     } else if (portStudio.active()) {
         portStudio.refresh();
-        return;
+        return openDestination();
     }
-    if (newDay) {
-        folded = Boolean(game.folded);
-    }
+    if (newDay) folded = Boolean(game.folded);
+    if (arrived && game.current === 0 && game.picnic?.serving && !game.draft) folded = true;
     // 移动完成后留在地图上查看效果，不改变今日卡的持久偏好。
     if (screen === 'moving' && Number.isInteger(game.placed) && game.placed === destination) {
         folded = true;
@@ -1869,21 +1931,7 @@ window.addEventListener('message', (event) => {
     dailyAlbum.sync();
     render();
     if (planted?.length) showSowing(planted);
-    if (game.focusView === 'challenge' && game.challenge) {
-        dailyAlbum.showExam();
-    } else if (game.focusReward && !game.focusView && resume && screen !== 'home') {
-        dailyAlbum.open('mine', game.focusReward);
-    } else if (resume && !game.focusView && ['mine', 'history'].includes(game.draft.album)) {
-        dailyAlbum.open(game.draft.album, game.draft.date);
-    } else if (game.focusView === 'archive') {
-        dailyAlbum.open('history', game.focusReward);
-    } else if (game.focusView === 'level') {
-        showLevel();
-    } else if (game.focusView === 'map') {
-        mapOpen(game.qualified ?? game.current);
-    } else if (game.focusView === 'wallet') {
-        walletView.handle('wallet');
-    }
+    openDestination(resume);
     if (Number.isInteger(game.placed)) {
         scene.placed(game.placed);
     }
@@ -1893,7 +1941,7 @@ let lastDay = PaperdeskTime.date();
 let nextGrowth = Infinity;
 let lastSecond = -1;
 function pulse() {
-    if (!game || document.hidden) {
+    if (!game || !farmForeground || document.hidden) {
         return;
     }
     const now = Date.now();
@@ -1956,7 +2004,14 @@ reducedMotion.addEventListener('change', () => {
         paint();
     }
 });
-setInterval(pulse, 500);
+let pulseTimer = null;
+function pauseIslandPulse() {
+    clearInterval(pulseTimer);
+    pulseTimer = null;
+}
+function resumeIslandPulse() {
+    pulseTimer ??= setInterval(pulse, 500);
+}
 for (const key of ['focus', 'blur', 'pageshow', 'visibilitychange']) {
     window.addEventListener(key, () => {
         pulse();
@@ -1964,4 +2019,7 @@ for (const key of ['focus', 'blur', 'pageshow', 'visibilitychange']) {
     });
 }
 window.addEventListener('pagehide', () => scene?.dispose());
-send('ready');
+harborReady.then(()=>send('ready'), () => {
+    element('notice').hidden = false;
+    element('notice').textContent = '群岛模型读取失败，请重新启动 PaperDesk';
+});

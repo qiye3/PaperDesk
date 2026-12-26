@@ -7,12 +7,14 @@ const THREE = require('../extensions/wheatbay/three.min.js');
 const IslandItems = require('../src/shared/island-items.js');
 const IslandMotion = require('../src/shared/island-motion.js');
 const designer = require('../src/main/island-item.cjs');
+const {loadModels} = require('./harbor-fixture.cjs');
 
 function runtime() {
     const context = vm.createContext({
         THREE, IslandMotion, IslandItems, IslandFarm: {side: 32, current: state => state.island},
         matchMedia: () => ({matches: false}), cameraState: {scale: 1}, islandSeconds: 0,
     });
+    loadModels(context);
     for (const file of ['island-effects.js', 'island-art.js', 'island-scene.js']) {
         vm.runInContext(fs.readFileSync(path.join(__dirname, '../extensions/wheatbay', file), 'utf8'), context);
     }

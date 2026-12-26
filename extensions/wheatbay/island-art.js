@@ -259,14 +259,8 @@ function localParts(item) {
 function collectible(item, mode = 'island') {
     const T = THREE;
     const root = new T.Group();
-    const make = {
-        sphere: () => new T.SphereGeometry(0.5, 20, 14),
-        box: () => new T.BoxGeometry(),
-        tube: () => new T.CylinderGeometry(0.5, 0.5, 1, 24),
-        cone: () => new T.ConeGeometry(0.5, 1, 18),
-        ring: () => new T.TorusGeometry(0.435, 0.065, 10, 36).scale(1, 1, 1 / 0.13),
-        gem: () => new T.DodecahedronGeometry(0.5, 0),
-    };
+    // 六种 Blender 母件沿用历史全宽与轴向。只读几何共享，颜色和动作始终按原部件索引保存。
+    const source = {geos: {}};
     const pieces = item.parts || localParts(item);
     const tracks = IslandMotion.resolve(item, pieces);
     const metal = new Set(tracks.filter(track => track.effect === 'glint').flatMap(track => track.targets));
@@ -288,7 +282,8 @@ function collectible(item, mode = 'island') {
         const material = new T.MeshStandardMaterial(metal.has(list[0])
             ? {roughness: 0.28, metalness: 0.56}
             : {roughness: 0.63, metalness: 0.07});
-        const mesh = new T.InstancedMesh(make[shape](), material, list.length);
+        const geometry = harborGeometry(source, 'craft_' + shape, true);
+        const mesh = new T.InstancedMesh(geometry, material, list.length);
         list.forEach((partIndex, index) => {
             const part = pieces[partIndex];
             const pose = new T.Object3D();
@@ -355,7 +350,7 @@ const preview = (() => {
     function disposeModel(model) {
         model.traverse((child) => {
             if (child.isMesh) {
-                child.geometry.dispose();
+                if (!harborMeta.has(child.geometry)) child.geometry.dispose();
                 child.material.dispose();
             }
             if (child.isInstancedMesh) {
@@ -401,8 +396,44 @@ const preview = (() => {
             disposeModel(pivot);
         });
     }
+    let dailyCard;
+    let delayed = null;
     function mount(element, item) {
+        if (delayed) {
+            cancelAnimationFrame(delayed);
+            delayed = null;
+        }
+        // 新建第二个 WebGL 上下文会阻塞首帧。实际画好岛屿后再绘制今日物品。
+        if (!renderer && !sharedGL?.info.render.frame && element?.closest('#panel.todayCard')) {
+            function afterIsland() {
+                if (!element.isConnected || document.getElementById('album').open) {
+                    delayed = null;
+                    return;
+                }
+                if (!sharedGL?.info.render.frame) {
+                    delayed = requestAnimationFrame(afterIsland);
+                    return;
+                }
+                delayed = requestAnimationFrame(() => {
+                    delayed = null;
+                    if (element.isConnected && !document.getElementById('album').open) display(element, item);
+                });
+            }
+            delayed = requestAnimationFrame(afterIsland);
+            return;
+        }
+        display(element, item);
+    }
+    function display(element,item) {
+        // 回岛、刷新余额或切页后今日物品没变，沿用已绘制的卡片和转台。
+        const key = item?.date && element?.closest('#panel.todayCard') ? JSON.stringify(item) : null;
+        if (key && dailyCard?.key === key && !document.getElementById('showcase').open) {
+            element.replaceWith(dailyCard.element);
+            resume?.();
+            return;
+        }
         close?.();
+        dailyCard = key ? {element,key} : null;
         if (!element) {
             return;
         }
@@ -447,12 +478,13 @@ const preview = (() => {
         const dialog = document.getElementById('showcase');
         const controls = new AbortController();
         const options = {signal: controls.signal};
-        const holder = element.parentNode;
-        const sibling = element.nextSibling;
+        let holder, sibling;
         function toggle() {
             if (dialog.open) {
                 dialog.close();
             } else {
+                holder = element.parentNode;
+                sibling = element.nextSibling;
                 dialog.append(element);
                 dialog.showModal();
                 dialog.focus({preventScroll: true});
@@ -462,7 +494,7 @@ const preview = (() => {
         dialog.addEventListener(
             'close',
             () => {
-                holder.insertBefore(element, sibling);
+                holder.insertBefore(element, sibling?.parentNode === holder ? sibling : null);
                 zoom = 1;
                 paint();
             },

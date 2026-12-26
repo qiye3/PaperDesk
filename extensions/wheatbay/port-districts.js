@@ -1,139 +1,33 @@
-// 纸帆港独立可编辑的地标。预览和落地共享模型，动件只在落地时加入场景时钟。
-function portGallery(scene, radius, height, color) {
-    const {box, pole, local} = scene;
-    pole(0, height, 0, radius + 0.06, 0.125, color);
-    for (let segment = 0; segment < 12; segment++) {
-        local(0, height, 0, (segment * Math.PI) / 6, 1, () => {
-            pole(0, 0.207, radius, 0.027, 0.414, color);
-            box(0.25 * radius, 0.39, radius * 0.933, radius * 0.54, 0.037, 0.045, color, 0, Math.PI / 12);
-            box(0.25 * radius, 0.21, radius * 0.933, radius * 0.54, 0.028, 0.031, color, 0, Math.PI / 12);
-        });
-    }
-}
-
+// 灯塔与风车分件来自 Blender。底座和风轴坐标沿用原布景。
 function portHeadland(scene) {
-    const {shape, pole, box, orb, bright} = scene;
-    const cream = '#fff0ce';
-    const ochre = '#c18239';
-    const bronze = '#875635';
-    const lacquer = '#cc4d36';
-    pole(0, 0.113, 0, 1.136, 0.266, '#b98b60');
-    pole(0, 0.248, 0, 1.103, 0.119, '#f5d8ab');
-    for (let row = 0; row < 4; row++) {
-        const radius = 1.008 * 0.859 ** row;
-        const height = 0.758 + row * 0.947;
-        shape('towerStone', 0, height, 0, radius, 0.951, radius, row % 2 ? cream : lacquer);
-        scene.local(0, height, 0, row % 2 ? 0.1 : 0.59, 1, () => {
-            if (row > 0) {
-                box(0, 0, radius * 0.934, 0.207, 0.369, 0.091, '#d2a06e');
-                box(0, 0, radius * 0.956, 0.157, 0.292, 0.096, bright ? '#ffe597' : '#588087');
-                box(0, -0.037, radius * 0.956 + 0.046, 0.164, 0.018, 0.026, cream);
-            }
-        });
-    }
-    scene.local(0, 0.238, 0.818, 0, 1.44, () =>
-        harborArch(scene, 0, 0, 0.119, 0.141, 0.307, '#fff1ce', '#a66032', true),
-    );
-    box(0, 0.114, 1.164, 0.711, 0.234, 0.341, '#dbad77');
-    box(0, 0.052, 1.413, 0.812, 0.113, 0.185, '#ebcb9d');
-    pole(0, 4.071, 0, 0.794, 0.193, bronze);
-    portGallery(scene, 0.967, 4.209, ochre);
-    pole(0, 4.291, 0, 0.683, 0.147, bronze);
-    shape('tube', 0, 4.751, 0, 0.571, 0.877, 0.571, bright ? '#ffca61' : '#f9c66d', 0, 0, 0, bright);
-    shape('fruit', 0, 4.732, 0, 0.605, 0.403, 0.605, '#fff4b9', 0, 0, 0, bright);
-    for (let rail = 0; rail < 8; rail++) {
-        const angle = (rail * Math.PI) / 4;
-        pole(0.618 * Math.cos(angle), 4.741, 0.618 * Math.sin(angle), 0.035, 0.876, bronze);
-    }
-    pole(0, 5.183, 0, 0.762, 0.096, bronze);
-    shape('fruit', 0, 5.248, 0, 0.729, 0.496, 0.729, ochre);
-    pole(0, 5.231, 0, 0.799, 0.079, '#ffd077');
-    pole(0, 5.796, 0, 0.054, 0.349, bronze);
-    orb(0, 5.98, 0, 0.117, '#f2b148');
-    for (let light = 0; light < 4; light++) {
-        const angle = (light * Math.PI) / 2;
+    harborModel(scene, 'quay_headland');
+    for (let side = 0; side < 4; side++) {
+        const angle = side * Math.PI / 2;
         scene.glow(0.668 * Math.sin(angle), 4.76, 0.668 * Math.cos(angle), 2.39);
     }
 }
 
-function portSails(scene, phase) {
-    const {box} = scene;
-    const {beam, cedar, milk} = portPaint;
-    for (let blade = 0; blade < 4; blade++) {
-        const angle = phase + (blade * Math.PI) / 2;
-        function plank(across, along, width, length, depth, tint) {
-            const east = across * Math.cos(angle) - along * Math.sin(angle);
-            const up = along * Math.cos(angle) + across * Math.sin(angle);
-            box(east, up, depth, width, length, 0.055, tint, 0, 0, angle);
-        }
-        plank(0, 1.035, 0.103, 2.103, 0, beam);
-        plank(0.255, 1.368, 0.469, 1.382, 0.015, milk);
-        plank(0.478, 1.397, 0.033, 1.36, 0.05, cedar);
-        for (let slat = 0; slat < 5; slat++) {
-            plank(0.24, 0.763 + 0.32 * slat, 0.516, 0.039, 0.052, cedar);
-        }
-    }
-}
-
 function portWindhouse(scene) {
-    const {shape, pole, box, local} = scene;
-    const {beam, sea, wood, milk, red} = portPaint;
-    pole(0, 0.151, 0, 1.55, 0.349, '#ab8f71');
-    pole(0, 0.349, 0, 1.53, 0.109, '#f3d8a5');
-    shape('pot', 0, 1.695, 0, 1.116, 2.626, 1.116, milk);
-    for (let arch = 0; arch < 10; arch++) {
-        local(0, 0.443, 0, (arch * Math.PI) / 5, 1, () => {
-            box(0, 0.074, 1.069, 0.677, 0.19, 0.201, '#c5a785');
-            if (arch % 2) {
-                portWindow(scene, 0, 1.43, 0.965, 0.229, 0.418, sea);
-            }
-        });
-    }
-    pole(0, 2.794, 0, 1.003, 0.161, wood);
-    pole(0, 3.04, 0, 0.881, 0.364, milk);
-    shape('cone', 0, 3.812, 0, 1.28, 1.306, 1.28, '#99532c');
-    shape('cone', 0, 3.938, 0, 1.15, 1.157, 1.15, '#c57744');
-    pole(0, 4.469, 0, 0.055, 0.261, beam);
-    scene.orb(0, 4.609, 0, 0.098, portPaint.honey);
-    local(0, 0.346, 1.01, 0, 1.76, () => harborArch(scene, 0, 0, 0.059, 0.153, 0.389, '#bd773a', '#9c5a26', true));
-    shape('tube', 0, 3.381, 1.084, 0.167, 1.012, 0.167, beam, Math.PI / 2);
-    shape('tube', 0, 3.381, 1.589, 0.223, 0.168, 0.223, red, Math.PI / 2);
-    scene.orb(0, 3.381, 1.704, 0.112, portPaint.honey);
-    local(0, 3.381, 1.477, 0, 1, () => {
+    harborModel(scene, 'quay_windhouse');
+    scene.local(0, 3.381, 1.477, 0, 1, () => {
         if (scene.preview || !scene.dials) {
-            portSails(scene, 0.65);
+            harborModel(scene, 'quay_rotor');
             return;
         }
         const hub = scene.frameAt();
-        const wheel = scene.portGroup(() => portSails(scene, 0));
+        const wheel = scene.portGroup(() => harborModel(scene, 'quay_rotor'));
         hub.decompose(wheel.position, wheel.quaternion, wheel.scale);
-        for (const blades of wheel.children) {
-            blades.castShadow = false;
-        }
-        const heading = new THREE.Quaternion().copy(wheel.quaternion);
+        const heading = wheel.quaternion.clone();
         const axis = new THREE.Vector3(0, 0, 1);
         scene.clock.push(time => {
-            wheel.quaternion.setFromAxisAngle(axis, 0.65 - time * 0.267).premultiply(heading);
+            wheel.quaternion.setFromAxisAngle(axis, -time * 0.267).premultiply(heading);
         });
     });
 }
 
-function portTerrace(scene, paint) {
-    const palettes = ['#ffcf2b', '#ff8499', '#ad76cb', '#fff9da', '#ff7c48'];
-    // 花丛沿三道浅坎各自错开，远看是连续色带，走近能看到花瓣。
-    for (let level = 0; level < 3; level++) {
-        const radius = 2.18 - level * 0.284;
-        const south = 0.679 - level * 0.542;
-        const height = 0.12 + level * 0.118;
-        const top = portGrassBank(scene, 0, south, radius, 0.678, height, 0);
-        for (let plant = 0; plant <= 12; plant++) {
-            const angle = (plant - 6) * 0.219 + 0.062 * Math.cos(plant * 1.71 + level);
-            const x = radius * 0.792 * Math.sin(angle);
-            const z = south + 0.378 * Math.cos(angle) + 0.113 * Math.sin(plant * 2.49 + level);
-            const size = 0.291 + 0.21 * portNoise(plant, level);
-            portFlowerBush(scene, x, z, size, top, palettes[paint]);
-        }
-    }
+function portTerrace(scene, paint = 0) {
+    const hues = [0xffcf2b, 0xff8499, 0xad76cb, 0xfff9da, 0xff7c48];
+    harborModel(scene, 'quay_terrace', paint, {petal: hues[paint]});
 }
 
 // 两处岬角为自然土坡。布景在同一片草地上跟随高差，玩家换地或建房时整坡让位。
@@ -217,7 +111,7 @@ function portRockCoast(scene, island, layout) {
         }
         const top = portGrassBank(scene, x, z, width, depth, height, yaw);
         if ([0, 3, 4, 6, 7, 9, 10, 12].includes(index) && layout.groves) {
-            portFruitTree(scene, x, z, index === 10 ? 1.22 : 0.91, top, 'canopy');
+            portTree(scene, x, z, index === 10 ? 1.22 : 0.91, top);
         }
         if ([1, 3, 4, 7, 10, 13].includes(index) && layout.flowers) {
             portFlowerBush(scene, x + width * 0.391, z + depth * 0.286, 1.068, top, index % 3 ? '#ff9e91' : '#ffe9aa');
@@ -242,7 +136,7 @@ function portRockCoast(scene, island, layout) {
             continue;
         }
         const width = 0.293 + 0.52 * strength * portNoise(x, z);
-        scene.local(x, 0.082, z, angle, width * 1.46, () => harborModel(scene, 'shore'));
+        scene.local(x, 0.082, z, angle, width * 1.46, () => harborModel(scene, 'quay_foreshore'));
     }
 }
 

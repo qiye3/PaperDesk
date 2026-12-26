@@ -6,13 +6,13 @@ function model(view, island = null) {
         world = new T.Scene(),
         cam = new T.OrthographicCamera(-10, 10, 8, -8, 0.1, 130);
     const gl = (sharedGL ??= new T.WebGLRenderer({
-        antialias: true,
+        antialias: !island,
         alpha: false,
         preserveDrawingBuffer: false,
     }));
     gl.shadowMap.enabled = true;
     gl.shadowMap.type = island ? T.PCFShadowMap : T.PCFSoftShadowMap;
-    const pixelRatio = Math.min(devicePixelRatio, 1.65);
+    const pixelRatio = island ? islandPixelRatio(view) : Math.min(devicePixelRatio, 1.65);
     if (gl.getPixelRatio() !== pixelRatio) {
         gl.setPixelRatio(pixelRatio);
     }
@@ -51,7 +51,11 @@ function model(view, island = null) {
         Object.assign(sun.shadow.camera, {left: -14, right: 14, top: 14, bottom: -14});
     }
     if (port) {
-        sun.shadow.mapSize.set(3072,3072);
+        sun.shadow.mapSize.set(2560,2560);
+        if (islandShadow) {
+            sun.shadow.map = islandShadow;
+            islandShadow = null;
+        }
         sun.shadow.radius = 2.35;
         Object.assign(sun.shadow.camera, {left: -28, right: 28, top: 28, bottom: -28, far: 82});
     }
@@ -67,30 +71,45 @@ function model(view, island = null) {
         return seed / 4294967296;
     }
     const chooseOne = (list) => list[Math.floor(rnd() * list.length)];
-    const geos = {
-        box: port ? beveledBlock() : new T.BoxGeometry(),
-        rock: port ? new T.IcosahedronGeometry(1,1) : new T.DodecahedronGeometry(1,0),
-        round: new T.IcosahedronGeometry(1, port ? 2 : 1),
-        tube: new T.CylinderGeometry(1, 1, 1, port ? 18 : 12),
-        cone: new T.CylinderGeometry(0.01, 1, 1, 9),
-        pot: new T.CylinderGeometry(0.75, 1, 1, 12),
-        tri: new T.CylinderGeometry(1, 1, 1, 3),
-    };
+    const geos = {};
     if (port) {
-        loadHarborGeometry(geos);
+        // 岛景圆件的缩放值是半径，收藏圆件是直径，各用独立母件，保留原位姿。
+        const source = {geos: {}};
+        const craft = name => harborGeometry(source, 'craft_' + name, true);
+        geos.box = craft('block');
+        geos.rock = craft('rock');
+        geos.round = craft('round');
+        geos.tube = craft('post');
+        geos.cone = craft('spire');
+        geos.pot = craft('pot');
         Object.assign(geos,portCliffGeometries());
-        if (typeof tideGeometries==='function') Object.assign(geos,tideGeometries());
-        if (typeof reefGeometries==='function') Object.assign(geos,reefGeometries());
-        geos.gable = gableGeometry();
-        geos.cupola = new T.CylinderGeometry(.18,1,1,8);
-        geos.slate = new T.CylinderGeometry(.42,1,1,4).rotateY(Math.PI/4);
-        geos.trim = new T.TorusGeometry(1,.109,7,26);
-        geos.boulder = new T.IcosahedronGeometry(1);
-        geos.bell = new T.CylinderGeometry(0.32, 1, 1, 9);
+        geos.leafCloud = craft('leaf');
+        geos.fruit = craft('fruit');
+        geos.gable = craft('gable');
+        geos.boulder = craft('boulder');
+    } else {
+        geos.tri = new T.CylinderGeometry(1, 1, 1, 3);
+        geos.box = new T.BoxGeometry();
+        geos.rock = new T.DodecahedronGeometry(1, 0);
+        geos.round = new T.IcosahedronGeometry(1, 1);
+        geos.tube = new T.CylinderGeometry(1, 1, 1, 12);
+        geos.cone = new T.CylinderGeometry(0.01, 1, 1, 9);
+        geos.pot = new T.CylinderGeometry(0.75, 1, 1, 12);
     }
     const mat = new T.MeshStandardMaterial({roughness: port ? .76:1, flatShading: !port}),
         lit = new T.MeshBasicMaterial();
-    if(port) islandFinish(mat);
+    const painted = port ? new T.MeshStandardMaterial({roughness: .76, vertexColors: true}) : null;
+    const luminous = port ? new T.MeshBasicMaterial({vertexColors: true}) : null;
+    if(port) {
+        islandFinish(mat);
+        islandFinish(painted);
+    }
+    function instanceMesh(key, count) {
+        const geometry = geos[key.replace(/!$/, '')];
+        const bright = key.endsWith('!');
+        const material = port && geometry.attributes.color ? (bright ? luminous : painted) : (bright ? lit : mat);
+        return new T.InstancedMesh(geometry, material, count);
+    }
     let groups = new Map();
     const clock = [],
         targets = [];
@@ -165,7 +184,7 @@ function model(view, island = null) {
                 mesh.dispose();
             }
             const limit = 2 ** Math.ceil(Math.log2(capacity));
-            mesh = new T.InstancedMesh(geos[key.replace('!', '')], key.endsWith('!') ? lit : mat, limit);
+            mesh = instanceMesh(key, limit);
             mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
             mesh.castShadow = true;
             mesh.receiveShadow = true;
@@ -180,12 +199,12 @@ function model(view, island = null) {
     function finish(layer = world, batches = groups) {
         for (const [k, list] of batches) {
             const m = layer === fieldLayer ? fieldMesh(k, list.length) :
-                new T.InstancedMesh(geos[k.replace('!', '')], k.endsWith('!') ? lit : mat, list.length);
+                instanceMesh(k, list.length);
             list.forEach(([tr, c], i) => {
                 m.setMatrixAt(i, tr);
                 m.setColorAt(i, c);
             });
-            m.castShadow = m.material === mat;
+            m.castShadow = m.material === mat || m.material === painted;
             m.receiveShadow = true;
             if (layer === fieldLayer) {
                 m.instanceMatrix.needsUpdate = true;
@@ -222,13 +241,7 @@ function model(view, island = null) {
     // Smoothed signed coast field, with shallows shaded by distance from the beach.
     // 海岸距离场与地形固定，保留静态网格以减少每次操作的计算量。
     function createTerrain() {
-        const groundColor = port && seasonMeadow(island.current, season, snowy);
         const field = (x, z, grass = false) => {
-            if (island) {
-                const bank = waterDepth(x, z) + (grass ? 1.03 : 0.6);
-                const shore = theme.coast(x,z,grass);
-                return Math.max(shore, bank);
-            }
             let best = 10;
             const u = x + 7.5,
                 v = z + 5.5;
@@ -245,12 +258,12 @@ function model(view, island = null) {
             }
             return best + 0.032 * Math.sin(x * 5 + z * 2) + 0.027 * Math.sin(z * 8 - x);
         };
-        const floor = island ? new T.PlaneGeometry(56, 50, 304, 272) : new T.PlaneGeometry(22, 22, 198, 198);
+        const floor = new T.PlaneGeometry(22, 22, 198, 198);
         floor.rotateX(-pi / 2);
         const points = floor.attributes.position,
             clamp = (t) => Math.max(0, Math.min(1, t)),
             rgb = [];
-        const herbs = island ? 0x94bc65 : 0xa7c66d;
+        const herbs = 0xa7c66d;
         for (let i = 0; i < points.count; i++) {
             const x = points.getX(i),
                 z = points.getZ(i),
@@ -260,24 +273,17 @@ function model(view, island = null) {
                 0.21 +
                 0.235 * clamp((0.72 - v) * 6) -
                 0.62 * clamp((u - 0.51) * 4) +
-                (island ? 0.002 : 0.009) * Math.sin(x * 9 - z * 7);
+                0.009 * Math.sin(x * 9 - z * 7);
             points.setY(i, h);
-            const c = color(port ? theme.sand : 0xf9d68a)
+            const c = color(0xf9d68a)
                 .lerp(color(herbs), clamp((0.62 - v) * 16))
                 .multiplyScalar(0.96 + 0.05 * Math.cos(x * 2.7 + z * 2) + rnd() * 0.055);
-            if (island && v < 0.62) {
-                c.multiplyScalar(0.96 + 0.055 * Math.sin(x * 0.57 - z * 0.23) + 0.04 * Math.cos(z * 0.86 + x * 0.38));
-            }
-            if (port && v < 0.62) {
-                theme.meadow(c,x,z,v);
-                groundColor(c,x,z);
-            }
             rgb.push(c.r, c.g, c.b);
         }
         floor.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
         floor.computeVertexNormals();
-        const density = island ? 4 : 12;
-        const fade = island ? 0.24 : 0.5;
+        const density = 12;
+        const fade = 0.5;
         const mask = new Uint8Array(256 * 256);
         for (let i = 0; i < mask.length; i++) {
             const x = ((i % 256) - 127.5) / density;
@@ -290,20 +296,9 @@ function model(view, island = null) {
         dist.needsUpdate = true;
         return {floor, dist, seed};
     }
-    // 每岛仅留一份地形，换季或积雪改变时重建，所有地块仍取自农场。
-    if (port) {
-        const cached = islandTerrains[island.current];
-        if (!cached || cached.season !== season || cached.snowy !== snowy) {
-            cached?.floor.dispose();
-            cached?.dist.dispose();
-            islandTerrains[island.current] = {...createTerrain(),season,snowy};
-        }
-    } else {
-        terrain ??= createTerrain();
-    }
-    const surface = port ? islandTerrains[island.current] : terrain;
+    const surface = port ? islandSurface(island.current, season, snowy) : (terrain ??= createTerrain());
     if (island) {
-        shapePonds(surface,IslandFarm.current(island),island.current,island.portLayout);
+        shapePonds(surface, IslandFarm.current(island), island.current, island.portLayout);
     }
     const {floor, dist} = surface;
     seed = surface.seed;
@@ -1010,7 +1005,7 @@ function model(view, island = null) {
     if (island) {
         return islandScene(island, {
             view, world, cam, gl, geos, floor, land, weather:island.weather || 'clear', sun, ambient, skyFill, water, night, sunset, lights, clock,
-            matrix, mat, lit, port, region:island.current, local, portGroup, frameAt: () => frame.clone(),
+            matrix, mat, lit, painted, luminous, port, region:island.current, local, portGroup, frameAt: () => frame.clone(),
             house, pine, canopy, box, orb, pole, shape, lamp, windmill, millDrive, grow, fence, finish, glow, sailboat, season, flowers,
         });
     }
@@ -2107,7 +2102,9 @@ function model(view, island = null) {
                 }
             });
             geometry.delete(floor);
-            geometry.forEach((o) => o.dispose());
+            for (const geo of geometry) {
+                if (!port || !harborMeta.has(geo)) geo.dispose();
+            }
             materials.forEach((o) => o.dispose());
             lights?.dispose();
             sun.shadow.dispose();

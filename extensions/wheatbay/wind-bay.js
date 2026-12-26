@@ -174,7 +174,7 @@ function windCrop(scene, batches, site, x, z, kind) {
     const tint = snowy && seed < 0.66 ? '#e7f4ff' : plant.colors[Math.floor(seed * 3)];
     const light = 0.853 + 0.117 * Math.sin(x * 4.7 + z * 2.5) + 0.276 * drift;
     const color = new THREE.Color(tint).multiplyScalar(light);
-    const pose = scene.matrix(east, 0.439, south, 0, 0, 0, 1, height, 1);
+    const pose = scene.matrix(east, 0.439, south, 0, seed * 0.671 - 0.336, 0, 1.189, height, 1.189);
     plant.instances.push({pose, color});
 }
 
@@ -208,7 +208,7 @@ function windFields(scene, island, layout) {
         return !clearings.some(piece => (piece.x - x) ** 2 + (piece.z - z) ** 2 < (piece.radius + 0.226) ** 2);
     }
     for (const bed of windBeds) {
-        windSwath(bed, 0.14, (x, z) => windCrop(scene, batches, site, x, z, 'wheat'));
+        windSwath(bed, 0.162, (x, z) => windCrop(scene, batches, site, x, z, 'wheat'));
     }
     for (const batch of Object.values(batches)) {
         windStalks(scene, batch.instances);
@@ -239,21 +239,13 @@ function windSwath(bed, spacing, plant) {
 function windFence(scene, site, x, z, dx, dz) {
     const yaw = -Math.atan2(dz, dx);
     const length = Math.hypot(dx, dz) / 3;
-    for (let post = 0; post <= 3; post++) {
+    for (let post = 0; post < 3; post++) {
         const east = x + (dx * post) / 3;
         const south = z + (dz * post) / 3;
-        if (!site(east, south)) {
+        if (!site(east, south) || !site(east + dx / 3, south + dz / 3)) {
             continue;
         }
-        const seed = portNoise(east, south);
-        scene.local(east, 0.44, south, yaw, 1, () => {
-            scene.box(0, 0.341, 0, 0.126, 0.691, 0.126, '#925b36', 0, 0, (seed - 0.5) * 0.128);
-            if (post < 3 && site(east + dx / 3, south + dz / 3)) {
-                for (const height of [0.224, 0.512]) {
-                    scene.box(length / 2, height, 0.052, length, 0.099, 0.062, '#ce8a4a', 0, 0, (seed - 0.5) * 0.073);
-                }
-            }
-        });
+        harborModel(scene, 'valley_hurdle', 0, {}, [east + dx / 6, 0.44, south + dz / 6, length, 1, 1, 0, yaw]);
     }
 }
 
@@ -262,22 +254,7 @@ function windStalks(scene, plants) {
     if (!plants.length) {
         return;
     }
-    // 穗身略鼓，芒尖比穗颈更细。由截面斜率算出连续法线，消除环缝处的深色竖线。
-    const widths = [0.001, 0.057, 0.076, 0.047, 0.073, 0.051];
-    const heights = [1, 0.938, 0.834, 0.641, 0.553, 0];
-    const slopes = [2.871, 0.462, 0.05, -0.024, 0.101, 0.017];
-    const geometry = new THREE.CylinderGeometry(1, 1, 1, 5, 5, true);
-    const {position, normal} = geometry.attributes;
-    const direction = new THREE.Vector3();
-    for (let point = 0; point < position.count; point++) {
-        const band = Math.round((0.5 - position.getY(point)) * 5);
-        const radius = widths[band];
-        const x = position.getX(point);
-        const z = position.getZ(point);
-        position.setXYZ(point, x * radius, heights[band], z * radius);
-        direction.set(x, slopes[band], z).normalize();
-        normal.setXYZ(point, direction.x, direction.y, direction.z);
-    }
+    const geometry = harborGeometry(scene, 'valley_ear', true);
     const material = new THREE.MeshStandardMaterial({roughness: 1});
     material.onBeforeCompile = shader => {
         shader.uniforms.windTime = scene.water.uniforms.time;
@@ -326,38 +303,8 @@ function windTulipBorder(scene, site) {
             if (!site(east, south) || seed < 0.083) {
                 continue;
             }
-            const height = 0.403 + seed * 0.156;
-            scene.local(east, 0.445, south, seed * 2.37, 1.519, () => {
-                scene.pole(0, height / 2, 0, 0.023, height, '#698a2d');
-                for (const side of [-1, 1]) {
-                    scene.shape(
-                        'round',
-                        side * 0.107,
-                        0.195,
-                        0,
-                        0.066,
-                        0.228,
-                        0.051,
-                        side === 1 ? '#9abe3d' : '#849d28',
-                        0,
-                        0,
-                        side * -0.53,
-                    );
-                    scene.shape(
-                        'round',
-                        side * 0.039,
-                        height,
-                        0,
-                        0.087,
-                        0.141,
-                        0.092,
-                        side === 1 ? hue : '#ffb28b',
-                        0,
-                        0,
-                        side * -0.159,
-                    );
-                }
-            });
+            const rise = 1.248 + seed * 0.391;
+            harborModel(scene, 'valley_tulip', 0, {petal: hue}, [east, 0.445, south, 1.431, rise, 1.431, 0, seed * 2.37]);
         }
     }
 }
@@ -365,8 +312,15 @@ function windTulipBorder(scene, site) {
 function windLandscape(scene, island, layout, state) {
     const home = Object.keys(island.cells).find(index => island.cells[index].type === 'house');
     const homeSize = home ? windHomeScale(island, Number(home)) : 0;
-    scene.canopy = (x, z, size) => windOrchard(scene, x, z, size * 1.124);
-    scene.pine = (x, z, size) => windSpruce(scene, x, z, size);
+    scene.canopy = (x, z, size) => {
+        const span = size * 1.124;
+        harborModel(scene, 'valley_orchard', 0, {}, [x, 0.445, z, span, span, span, 0, 0.413 + portNoise(x, z)]);
+    };
+    scene.pine = (x, z, size) => harborModel(scene, 'valley_spruce', 0, {}, [x, 0.445, z, size, size, size, 0, 0.193]);
+    scene.flowers = (x, z, size) => {
+        const colors = {petal: windBlooms[Math.floor(portNoise(x, z) * windBlooms.length)]};
+        harborModel(scene, 'valley_tulips', 0, colors, [x, 0.445, z, size, size, size]);
+    };
     if (layout.lane && home) {
         windLane(scene, island, layout, homeSize);
     }
@@ -433,41 +387,12 @@ function windLane(scene, island, layout, homeSize) {
         }
         const seed = portNoise(east, south);
         const width = 0.443 + 0.059 * Math.cos(south * 1.052) + seed * 0.036;
-        scene.shape('tube', east, 0.448, south, width, 0.012, width, '#e5b271');
-        scene.shape('tube', east, 0.455, south, width - 0.037, 0.009, width - 0.04, '#f4c985');
-        if (seed > 0.756) {
-            scene.shape('rock', east + width * 0.581, 0.467, south, 0.072, 0.014, 0.041, '#f9d897');
-        }
+        harborModel(scene, 'valley_paver', 0, {}, [east, 0.435, south, width, 0.323, width, 0, seed * 2.687]);
     }
 }
 
 function windRushes(scene, x, z, size) {
-    scene.local(x, 0.158, z, portNoise(z, x) * 2.917, size, () => {
-        for (let stem = -5; stem <= 5; stem++) {
-            const seed = portNoise(stem + x, z);
-            const height = 0.685 + 0.627 * seed;
-            const east = stem * 0.123;
-            const south = 0.173 * Math.sin(stem * 4.29);
-            const tilt = -stem * 0.092 - 0.111;
-            const color = seed > 0.408 ? '#b4bc3d' : '#87a633';
-            scene.shape('round', east, height * 0.451, south, 0.085, height * 0.531, 0.071, color, 0, 0, tilt);
-            if (stem % 3 === 0) {
-                scene.shape(
-                    'round',
-                    east - height * 0.583 * Math.sin(tilt),
-                    height * 1.036,
-                    south,
-                    0.088,
-                    0.254,
-                    0.083,
-                    '#ffda7b',
-                    0,
-                    0,
-                    tilt,
-                );
-            }
-        }
-    });
+    harborModel(scene, 'valley_reeds', 0, {}, [x, 0.168, z, size, size, size, 0, portNoise(z, x) * 2.917]);
 }
 
 function windBanks(scene, island) {
@@ -493,18 +418,10 @@ function windBanks(scene, island) {
             for (let stone = 0; stone <= 2; stone++) {
                 const span = 0.411 - stone * 0.106;
                 const offset = 0.658 + stone * 0.43;
-                scene.shape(
-                    'round',
-                    x + south * offset,
-                    0.171,
-                    z - east * offset,
-                    span,
-                    span * 1.039,
-                    span * 0.944,
-                    stone % 2 ? '#c6b69b' : '#a69d8b',
-                    seed,
-                    stone,
-                );
+                const colors = {cement: stone % 2 ? '#c6b69b' : '#a69d8b'};
+                harborModel(scene, 'valley_stone', 0, colors, [
+                    x + south * offset, 0.169, z - east * offset, span, span * 1.039, span * 0.944, seed, stone,
+                ]);
             }
         }
     }
@@ -527,110 +444,17 @@ function windBanks(scene, island) {
     portMinnows(scene, island);
 }
 
-function windOrchard(scene, x, z, size) {
-    const snowy = scene.weather === 'snow';
-    scene.local(x, 0.445, z, 0.413 + portNoise(x, z), size, () => {
-        scene.shape('pot', 0, 0.598, 0, 0.183, 1.199, 0.183, '#86512c');
-        for (let limb = 0; limb < 5; limb++) {
-            scene.local(0, 0, 0, limb * 1.257, 1, () => {
-                scene.shape('round', 0.143, 0.106, 0, 0.091, 0.227, 0.086, '#976237', 0, 0, 0.985);
-                scene.shape('pot', 0.183, 0.875, 0, 0.094, 0.637, 0.087, '#966338', 0, 0, -0.791);
-            });
-        }
-        for (let leaf = 0; leaf < 34; leaf++) {
-            const angle = leaf * 2.401;
-            const up = leaf / 34;
-            const radius = 0.577 * Math.sin((up * 0.707 + 0.266) * Math.PI);
-            const autumn = scene.season === 2;
-            const green = autumn ? ['#9da132', '#cd9e30', '#e8b23b'] : ['#578833', '#7daa35', '#a9c741'];
-            const tint = snowy && up > 0.588 ? '#e3f5e7' : green[Math.floor(up * 3)];
-            scene.shape(
-                'round',
-                radius * Math.sin(angle),
-                1.181 + up * 0.791,
-                radius * Math.cos(angle),
-                0.37,
-                0.361,
-                0.345,
-                tint,
-                up,
-                angle,
-            );
-        }
-        for (let fruit = 0; fruit < 9; fruit++) {
-            const angle = fruit * 2.404;
-            const up = 1.353 + (fruit % 3) * 0.289;
-            const radius = 0.894 - (fruit % 3) ** 2 * 0.061;
-            const east = Math.sin(angle) * radius;
-            const south = Math.cos(angle) * radius;
-            scene.shape('round', east, up, south, 0.127, 0.116, 0.119, '#e95127');
-            scene.shape('round', east - 0.049, up + 0.129, south, 0.081, 0.026, 0.05, '#509027', 0, angle, 0.563);
-            scene.pole(east, up + 0.119, south, 0.014, 0.15, '#7a4728');
-        }
-    });
-}
-
-function windSpruce(scene, x, z, size) {
-    scene.local(x, 0.445, z, 0.193, size, () => {
-        scene.shape('pot', 0, 0.382, 0, 0.139, 0.762, 0.139, '#8b6136');
-        for (let layer = 0; layer < 3; layer++) {
-            const height = 0.701 + 0.41 * layer;
-            const span = 0.631 - 0.117 * layer;
-            const color = scene.weather === 'snow' && layer > 0 ? '#d5ecdc' : ['#568943', '#6ca447', '#8ebe44'][layer];
-            scene.shape('bell', 0, height + 0.129, 0, span, 0.689, span, color);
-            scene.shape('round', 0, height - 0.165, 0, span, 0.163, span, color);
-            if (layer === 2) {
-                scene.shape('round', 0, height + 0.451, 0, 0.142, 0.184, 0.142, color);
-            }
-        }
-    });
-}
-
-function windDaisy(scene, x, y, z, size) {
-    for (let petal = 0; petal < 5; petal++) {
-        const angle = petal * Math.PI * 0.4;
-        const dx = size * Math.sin(angle);
-        const dz = size * Math.cos(angle);
-        scene.shape(
-            'rock',
-            x + dx * 0.616,
-            y,
-            z + dz * 0.617,
-            size * 0.384,
-            size * 0.247,
-            size * 0.577,
-            '#fff8e3',
-            0,
-            angle,
-        );
-    }
-    scene.shape('round', x, y + 0.025, z, size * 0.382, size * 0.311, size * 0.382, '#ffb229');
-}
-
 function windShrub(scene, x, z, size) {
-    scene.local(x, 0.451, z, x, size, () => {
-        for (let leaf = 0; leaf < 15; leaf++) {
-            const angle = leaf * 2.401;
-            const offset = 0.528 - leaf * 0.025;
-            const east = Math.cos(angle) * offset;
-            const south = Math.sin(angle) * offset;
-            const green = ['#62902c', '#81ae39', '#a5c740'][Math.floor(leaf / 5)];
-            const color = scene.weather === 'snow' && leaf > 8 ? '#edf8f4' : green;
-            scene.shape('round', east, 0.183 + leaf * 0.033, south, 0.281, 0.323, 0.303, color, 0, -angle, 0.861);
-            if (leaf > 9 && leaf % 2) {
-                windDaisy(scene, east, 0.468 + leaf * 0.033, south, 0.154);
-            }
-        }
-    });
+    harborModel(scene, 'valley_shrub', 0, {}, [x, 0.446, z, size, size, size, 0, x]);
 }
 
 function windTrees(scene, island, layout) {
     const trees = [
         [-12.487, -15.421, 1.461],
-        [-10.265, -16.716, 1.693],
-        [-8.209, -17.728, 1.46],
-        [9.036, -16.305, 1.568],
-        [10.861, -16.554, 1.731],
+        [-12.365, -17.138, 1.693],
+        [-11.183, -13.716, 1.46],
+        [11.276, -14.455, 1.568],
+        [11.855, -16.554, 1.731],
         [12.706, -15.726, 1.492],
         [15.075, -13.292, 1.549],
         [16.015, -9.293, 1.337],
@@ -664,7 +488,7 @@ function windTrees(scene, island, layout) {
     }
     for (const [x, z, size] of trees) {
         if (available(x, z)) {
-            scene.local(x, 0.445, z, x, size, () => windPoplar(scene));
+            harborModel(scene, 'valley_poplar', 0, {}, [x, 0.445, z, size, size, size, 0, x]);
             scene.shade(x, z, size * 1.447, size);
         }
     }
@@ -696,9 +520,9 @@ function windDaisies(scene, island, layout) {
             const east = x + leaf * 0.214;
             const south = z + 0.179 * Math.cos(leaf * 5 + x);
             if (patch % 3 === 0) {
-                windDaisy(scene, east, 0.502, south, size);
+                harborModel(scene, 'valley_daisy', 0, {}, [east, 0.456, south, size, size, size, 0, east]);
             } else {
-                scene.shape('rock', east, 0.457, south, size, 0.038, size, leaf ? '#b9d548' : '#cfdd51');
+                harborModel(scene, 'valley_clover', 0, {}, [east, 0.447, south, size, size, size, 0, south]);
             }
         }
     }

@@ -510,8 +510,8 @@ const portStudio = (() => {
               control('save', waiting ? '保存中' : '保存', '', 'primary');
         const edits =
             '<div class="portMoves">' +
-            control('undo', '↶ 撤销', past.length ? '' : 'disabled') +
-            control('redo', '↷ 重做', future.length ? '' : 'disabled') +
+            control('undo', '撤销', past.length ? '' : 'disabled') +
+            control('redo', '重做', future.length ? '' : 'disabled') +
             '<small>免费景观 ' +
             draft.pieces.length +
             ' / ' +
@@ -525,7 +525,7 @@ const portStudio = (() => {
                   : '<small class="portHelp">点物件底部选中，也可在「已放」里定位</small>';
         const options = environment ? '<div class="portSwitch">' + toggles + '</div>' : '';
         pane.innerHTML = title + options + tools + palette() + edits + '<div class="portBottom">' + bottom + '</div>';
-        pane.querySelector('.portCatalog').scrollTop = scroll;
+        if (scroll) pane.querySelector('.portCatalog').scrollTop = scroll;
         pane.classList.toggle('targeting', Boolean(adding || selectedPiece()));
     }
     function toOperation(target) {
@@ -752,61 +752,121 @@ const portStudio = (() => {
     return {active, start, layout, action, pins, tap, hover, refresh, key, leave, saved};
 })();
 
-// 目录和场景使用同一份模型。首次查看时拍摄单件，缓存图片，不保留缩略场景。
+// 先让建造和图鉴按钮可用。只为还留在当前页面上的卡片出图，相同物件共用一次取景。
 const portImages = new Map();
-let thumbnailGL;
+const portPending = new Map();
+let thumbnailGL, thumbnailFrame;
+let thumbnailId = 0, busyThumbnails = 0;
 function portThumbnail(scene, entry, paint = 0) {
-    const {kind, origin, item} = entry;
-    const key = [entry.key, scene.region, scene.season, paint].join('/');
-    if (!portImages.has(key)) {
-        const preview = {
-            ...scene,
-            preview: true,
-            bright: false,
-            night: false,
-            dials: null,
-            smokeOutlet: null,
-            glow() {},
-        };
-        let subject;
-        if (origin === 'port') {
-            subject = scene.portGroup(() => portModel(preview, kind, paint));
-        } else if (origin === 'base') {
-            subject = portBuildingPreview(scene, kind);
-        } else {
-            subject = collectible(item || {kind, color: '金黄'}, 'thumbnail');
+    const key = [entry.key, scene.region, scene.season, scene.weather === 'snow', paint].join('/');
+    const image = portImages.get(key);
+    if (image) return '<img alt="" draggable="false" src="' + image + '">';
+    const job = portPending.get(key) || {id: ++thumbnailId};
+    job.capture = () => renderThumbnail(scene, entry, paint);
+    portPending.set(key, job);
+    resumePortThumbnails();
+    return '<img alt="" draggable="false" data-thumb="' + job.id + '">';
+}
+
+function resumePortThumbnails() {
+    if (thumbnailFrame || portPending.size === busyThumbnails || document.body.inert || busyThumbnails >= 3) return;
+    // 先交付面板的首帧。后续缩略图在帧间空闲时分批生成，编码交给浏览器。
+    const next = () => requestIdleCallback(drawThumbnails, {timeout: 32});
+    thumbnailFrame = thumbnailGL ? next() : requestAnimationFrame(next);
+}
+
+async function finishThumbnail(key, job, selector) {
+    job.busy = true;
+    busyThumbnails++;
+    try {
+        const image = await job.capture();
+        if (!image) return;
+        const src = 'data:image/png;base64,' + new Uint8Array(await image.arrayBuffer()).toBase64();
+        portImages.set(key, src);
+        if (portImages.size > 300) portImages.delete(portImages.keys().next().value);
+        for (const img of document.querySelectorAll(selector)) {
+            img.src = src;
+            delete img.dataset.thumb;
         }
-        const stage = new THREE.Scene();
-        const sun = new THREE.DirectionalLight('#fff4de', 2.57);
-        sun.position.set(-3, 6, 4);
-        stage.add(subject, sun, new THREE.HemisphereLight('#fffdf1', '#b4c5c1', 1.66));
-        const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
-        const bounds = new THREE.Box3().setFromObject(subject);
-        const center = bounds.getCenter(new THREE.Vector3());
-        camera.position.copy(center).add(new THREE.Vector3(8, 9, 17));
-        camera.lookAt(center);
-        camera.updateMatrixWorld();
-        const size = bounds.applyMatrix4(camera.matrixWorldInverse).getSize(new THREE.Vector3());
-        const span = Math.max(size.x / 1.5, size.y) * 0.504;
-        Object.assign(camera, {left: -span * 1.5, right: span * 1.5, top: span, bottom: -span});
-        camera.updateProjectionMatrix();
-        if (!thumbnailGL) {
-            thumbnailGL = new THREE.WebGLRenderer({alpha: true, antialias: true});
-            thumbnailGL.setSize(270, 180);
+    } finally {
+        portPending.delete(key);
+        busyThumbnails--;
+        resumePortThumbnails();
+    }
+}
+
+function drawThumbnails() {
+    thumbnailFrame = null;
+    if (document.body.inert) return;
+    const start = performance.now();
+    for (const [key, job] of portPending) {
+        if (job.busy) continue;
+        const selector = '[data-thumb="' + job.id + '"]';
+        if (!document.querySelector(selector)) {
+            portPending.delete(key);
+            continue;
+        }
+        finishThumbnail(key, job, selector);
+        if (performance.now() - start >= 6 || busyThumbnails >= 3) break;
+    }
+    resumePortThumbnails();
+}
+
+async function renderThumbnail(scene, entry, paint) {
+    const {kind, origin, item} = entry;
+    const preview = {
+        ...scene,
+        preview: true,
+        bright: false,
+        night: false,
+        dials: null,
+        smokeOutlet: null,
+        glow() {},
+    };
+    let subject;
+    if (origin === 'port') {
+        subject = scene.portGroup(() => portModel(preview, kind, paint));
+    } else if (origin === 'base') {
+        subject = portBuildingPreview(scene, kind);
+    } else {
+        subject = collectible(item || {kind, color: '金黄'}, 'thumbnail');
+    }
+    const stage = new THREE.Scene();
+    const sun = new THREE.DirectionalLight('#fff4de', 2.57);
+    sun.position.set(-3, 6, 4);
+    stage.add(subject, sun, new THREE.HemisphereLight('#fffdf1', '#b4c5c1', 1.66));
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+    const bounds = new THREE.Box3().setFromObject(subject);
+    const center = bounds.getCenter(new THREE.Vector3());
+    camera.position.copy(center).add(new THREE.Vector3(8, 9, 17));
+    camera.lookAt(center);
+    camera.updateMatrixWorld();
+    const size = bounds.applyMatrix4(camera.matrixWorldInverse).getSize(new THREE.Vector3());
+    const span = Math.max(size.x / 1.5, size.y) * 0.504;
+    Object.assign(camera, {left: -span * 1.5, right: span * 1.5, top: span, bottom: -span});
+    camera.updateProjectionMatrix();
+    if (!thumbnailGL) {
+        thumbnailGL = new THREE.WebGLRenderer({alpha: true, antialias: true});
+        thumbnailGL.setSize(270, 180);
+    }
+    try {
+        if (!thumbnailGL.info.render.frame && thumbnailGL.extensions.has('KHR_parallel_shader_compile')) {
+            // 目录可能在下一帧前换岛，不长时间持有原岛材质的异步编译句柄。
+            thumbnailGL.compile(stage, camera);
+            await new Promise(resolve => requestAnimationFrame(resolve));
         }
         thumbnailGL.render(stage, camera);
-        portImages.set(key, thumbnailGL.domElement.toDataURL());
+        return new Promise(resolve => thumbnailGL.domElement.toBlob(resolve));
+    } finally {
         subject.traverse(mesh => {
             if (mesh.isInstancedMesh) mesh.dispose();
             if (origin !== 'port' && mesh.isMesh) {
-                mesh.geometry.dispose();
+                if (!harborMeta.has(mesh.geometry)) mesh.geometry.dispose();
                 mesh.material.dispose();
             }
         });
-        if (portImages.size > 300) portImages.delete(portImages.keys().next().value);
         thumbnailGL.renderLists.dispose();
     }
-    return '<img alt="" draggable="false" src="' + portImages.get(key) + '">';
 }
 
 // 同一种成熟作物按四邻接合并显示。每格仍有详情入口，收获沿用农场原有结算。

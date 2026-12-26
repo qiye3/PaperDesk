@@ -283,14 +283,14 @@ function drawPortLayout(scene, island, layout) {
         if (kind === 'pier') {
             for (const side of [-1, 1]) {
                 scene.reflections.push({
-                    x: x + (side * 1.146 * Math.cos(yaw) + 2.445 * Math.sin(yaw)) * size,
-                    z: z + (2.445 * Math.cos(yaw) - side * 1.146 * Math.sin(yaw)) * size,
+                    x: x + (side * 1.146 * Math.cos(yaw) + 2.737 * Math.sin(yaw)) * size,
+                    z: z + (2.737 * Math.cos(yaw) - side * 1.146 * Math.sin(yaw)) * size,
                     size,
                 });
             }
         }
         if (kind === 'buoy' || kind === 'ferry') {
-            scene.glow(x, 0.844 * size, z, kind === 'buoy' ? 1.1 : 1.81);
+            scene.glow(x, (kind === 'buoy' ? 0.482 : 0.844) * size, z, kind === 'buoy' ? 1.1 : 1.81);
             scene.reflections.push({x, z, size: size * (kind === 'buoy' ? 0.73 : 1.23)});
         }
         if (['ferry', 'buoy', 'sail', 'dinghy'].includes(kind)) {

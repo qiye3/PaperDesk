@@ -20,23 +20,8 @@ function waterDepth(x, z) {
 }
 
 function riverBridge(scene, x = riverEast(.6), z = .6) {
-    for (let i = -8; i <= 8; i++) {
-        const lift = 0.42 * (1 - (i / 8) ** 2);
-        const height = 0.51 + lift;
-        scene.box(x + i * 0.235, height, z, 0.226, 0.1, 1.13, i % 2 ? '#dc9c58' : '#edb973', 0, 0, -i * 0.05);
-        for (const side of [-1, 1]) {
-            if (i % 4 === 0) {
-                scene.pole(x + i * 0.235, height + 0.16, z + 0.51 * side, 0.066, 0.71, '#83482b');
-                scene.pole(x + i * 0.235, height + 0.53, z + 0.51 * side, 0.08, 0.08, '#ffda89');
-            }
-            if (Math.abs(i % 4) === 2) {
-                scene.box(x + i * 0.235, height + 0.36, z + 0.51 * side, 1, 0.065, 0.067, '#bd6e3b', 0, 0, -i * 0.05);
-            }
-        }
-    }
-    for (const side of [-1, 1]) {
-        scene.glow(x + side * 1.88, 1.04, z, 1.35);
-    }
+    harborModel(scene, 'yard_bridge', 0, {}, [x, 0, z]);
+    for (const side of [-1, 1]) scene.glow(x + side * 1.85, 1.04, z, 1.35);
 }
 
 function forestSpring(scene) {
@@ -80,23 +65,12 @@ function forestSpring(scene) {
 function pondGarden(scene, pads, reeds) {
     for (const [x, z, radius] of pads ?? [[-18.3, 2.12, 0.33], [-18.7, 2.68, 0.27], [-17.65, 4.6, 0.38],
         [-18, 5.1, 0.19], [18.8, -9.86, 0.3], [18.3, -10.22, 0.19]]) {
-        scene.pole(x, 0.018, z, radius, 0.04, '#62b057');
-        if (radius > 0.29) {
-            for (let i = 0; i < 6; i++) {
-                const angle = i * Math.PI / 3;
-                scene.shape('rock', x + 0.09 * Math.sin(angle), 0.105, z + 0.09 * Math.cos(angle),
-                    0.067, 0.095, 0.1, i % 2 ? '#ffb2be' : '#fff0dc', 0.5, angle);
-            }
-            scene.orb(x, 0.18, z, 0.066, '#ffca46');
-        }
+        const s=radius/.358;
+        harborModel(scene,radius>.29?'grove_lotus':'grove_pad',0,{},[x,0,z,s,s,s,0,portNoise(x,z)*6.28]);
     }
     for (const [x, z] of reeds ?? [[-19.4, 3], [-17.3, 1.2], [-17.1, 5.76], [-18.9, 4.38],
         [18.9, -8.6], [19.76, -2.2], [19.43, 5.3], [17.27, 7.4]]) {
-        for (let i = -2; i <= 2; i++) {
-            const y = 0.48 + 0.14 * Math.sin(i * 2 + x);
-            scene.pole(x + i * 0.093, y / 2, z + Math.sin(i) * 0.13, 0.033, y + 0.3, '#87ae46');
-            scene.pole(x + i * 0.093, y + 0.22, z + Math.sin(i) * 0.13, 0.054, 0.18, '#a46934');
-        }
+        harborModel(scene,'grove_reeds',0,{},[x,0,z,1,1,1,0,portNoise(x,z)*6.28]);
     }
 }
 

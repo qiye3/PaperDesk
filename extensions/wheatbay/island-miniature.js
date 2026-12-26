@@ -1,55 +1,3 @@
-// 木件和砖石的倒角在单位几何上一次生成。所有建筑复用三组面、十二条棱和八个角。
-function beveledBlock() {
-    const points = [];
-    const inset = 0.431;
-    function point(signs, axis) {
-        return new THREE.Vector3(...signs.map((sign, index) => sign * (index === axis ? 0.5 : inset)));
-    }
-    function triangle(a, b, c) {
-        const normal = b.clone().sub(a).cross(c.clone().sub(a));
-        if (normal.dot(a) < 0) [b, c] = [c, b];
-        points.push(...a.toArray(), ...b.toArray(), ...c.toArray());
-    }
-    function quad(a, b, c, d) {
-        triangle(a, b, c);
-        triangle(c, d, a);
-    }
-    for (let axis = 0; axis < 3; axis++) {
-        const next = (axis + 1) % 3;
-        const last = (axis + 2) % 3;
-        for (const side of [-1, 1]) {
-            const face = (u, v) => {
-                const signs = [];
-                signs[axis] = side;
-                signs[next] = u;
-                signs[last] = v;
-                return point(signs, axis);
-            };
-            quad(face(-1, -1), face(1, -1), face(1, 1), face(-1, 1));
-            for (const along of [-1, 1]) {
-                const edge = (u, direction) => {
-                    const signs = [];
-                    signs[axis] = u;
-                    signs[next] = side;
-                    signs[last] = along;
-                    return point(signs, direction);
-                };
-                quad(edge(-1, next), edge(1, next), edge(1, last), edge(-1, last));
-            }
-        }
-    }
-    for (const x of [-1, 1])
-        for (const y of [-1, 1])
-            for (const z of [-1, 1]) {
-                const s = [x, y, z];
-                triangle(point(s, 0), point(s, 1), point(s, 2));
-            }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-    geometry.computeVertexNormals();
-    return geometry;
-}
-
 // 在物件局部空间取样，木纹跟随长轴，旋转或拖动镜头不会造成纹理滑动。
 function islandFinish(material, ground = false) {
     const original = material.onBeforeCompile;
@@ -129,16 +77,19 @@ function miniatureLight(scene, hour) {
 }
 
 // 在正交相机深度图上比较成对样点，平坡两边的高差互相抵消，墙角、石缝及檐下保留接触阴影。
-function miniatureFrame(scene) {
-    const {gl, cam, world, night} = scene;
-    if (!gl.capabilities.isWebGL2) return {draw: () => gl.render(world, cam), dispose() {}};
+// 所有岛共享一套离屏颜色、深度和后处理资源。避免移位时重复分配高分屏多重采样缓冲。
+let islandPass;
+function miniatureFrame({gl}) {
+    if (!gl.capabilities.isWebGL2) return {draw: ({world, cam}) => gl.render(world, cam), dispose() {}};
+    if (islandPass?.renderer === gl) return islandPass;
+    islandPass?.dispose();
     const size = new THREE.Vector2();
     const target = new THREE.WebGLRenderTarget(1, 1, {
         type: gl.extensions.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType,
         minFilter: THREE.LinearFilter,
         magFilter: THREE.LinearFilter,
         depthTexture: new THREE.DepthTexture(1, 1),
-        samples: Math.min(4, gl.capabilities.maxSamples),
+        samples: Math.min(2, gl.capabilities.maxSamples),
     });
     const lens = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const screenScene = new THREE.Scene();
@@ -148,9 +99,9 @@ function miniatureFrame(scene) {
         sceneDepth: {value: target.depthTexture},
         pixel: {value: new THREE.Vector2()},
         mpp: {value: 0.1},
-        range: {value: cam.far - cam.near},
+        range: {value: 1},
         focusBlur: {value: 1},
-        dark: {value: night ? 1 : 0},
+        dark: {value: 0},
     };
     const material = new THREE.ShaderMaterial({
         uniforms,
@@ -177,8 +128,9 @@ function miniatureFrame(scene) {
                 vec2 ray=vec2(cos(angle),sin(angle));
                 float accumulated=0.;
                 float scale=clamp(.58/mpp,3.,21.);
-                for(int i=0;i<8;i++){
-                    float radius=1.08+scale*pow((float(i)+.5)*.125,1.54);
+                for(int i=0;i<5;i++){
+                    float r=(float(i)+.5)*.2;
+                    float radius=1.08+scale*r*sqrt(r);
                     vec2 delta=ray*pixel*radius;
                     vec2 ends=vec2(contact(uv+delta,depth,radius*mpp),contact(uv-delta,depth,radius*mpp));
                     accumulated+=max(0.,ends.x+ends.y-.035);
@@ -195,7 +147,7 @@ function miniatureFrame(scene) {
                     }
                     color=sum*.1;
                 }
-                color*=1.-min(.47,accumulated*.045)*(1.-blur*.6);
+                color*=1.-min(.47,accumulated*.072)*(1.-blur*.6);
                 float luminance=dot(color,vec3(.2126,.7152,.0722));
                 color=mix(vec3(luminance),color,1.113-.091*dark);
                 color=color*vec3(1.062,1.018,.963)+vec3(.0028,.0041,.0057);
@@ -211,9 +163,25 @@ function miniatureFrame(scene) {
     const quad = new THREE.Mesh(geometry, material);
     quad.frustumCulled = false;
     screenScene.add(quad);
-    return {
-        draw() {
+    islandPass = {
+        renderer: gl,
+        // 使用主画面实际的颜色空间、灯光与离屏目标，首次进入时并行编译两个绘制阶段。
+        prepare({world, cam}) {
+            if (gl.info.render.frame || !gl.extensions.has('KHR_parallel_shader_compile')) return;
+            const previous = gl.getRenderTarget();
+            let worldReady;
+            try {
+                gl.setRenderTarget(target);
+                worldReady = gl.compileAsync(world, cam);
+            } finally {
+                gl.setRenderTarget(previous);
+            }
+            return Promise.all([worldReady, gl.compileAsync(screenScene, lens)]);
+        },
+        draw({cam, world, night}) {
             gl.getDrawingBufferSize(size);
+            uniforms.dark.value = night ? 1 : 0;
+            uniforms.range.value = cam.far - cam.near;
             if (!size.x || !size.y) return;
             target.setSize(size.x, size.y);
             uniforms.pixel.value.set(1 / size.x, 1 / size.y);
@@ -230,6 +198,8 @@ function miniatureFrame(scene) {
             target.dispose();
             geometry.dispose();
             material.dispose();
+            islandPass = null;
         },
     };
+    return islandPass;
 }

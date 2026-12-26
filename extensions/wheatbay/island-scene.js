@@ -1,6 +1,12 @@
 const farmNow = () => Date.now();
 const growth = (cell) => Math.min(1, Math.max(0, (Date.now() - cell.at) / (cell.due - cell.at)));
 let sharedGL = null;
+let islandShadow;
+const retiredIslandMaterials = [];
+function releaseIslandMaterials() {
+    for (const material of retiredIslandMaterials) material.dispose();
+    retiredIslandMaterials.length=0;
+}
 let sky = 'day';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let farmForeground = true;
@@ -315,7 +321,7 @@ function drawIslandObjects(state, scene, island) {
             const factor = cell.crop ? 0.24 + growth(cell) * 0.76 : 1;
             if (cell.crop) {
                 if (scene.port) {
-                    portCropSoil(scene,x,z);
+                    valleySoil(scene, x, z);
                 } else {
                     scene.box(x, 0.47, z, 0.99, 0.08, 0.99, '#865634');
                 }
@@ -444,11 +450,14 @@ function islandScene(state, scene) {
     // 只有转动的风车要实时更新阴影。静态岛景在日照变化或重建时重画一次。
     gl.shadowMap.needsUpdate = true;
     const frame = miniatureFrame(scene);
+    const cull = harborVisibility(scene);
     const movingShadows = Object.values(IslandFarm.current(state).cells).some(cell=>cell.type==='mill') ||
         state.portLayout?.pieces.some(piece=>['windhouse','windMill'].includes(piece.kind));
     gl.shadowMap.autoUpdate=false;
-    let lastShadow=-Infinity;
+    let lastShadow = -Infinity;
+    let compiling = frame.prepare?.(scene);
     const frames = islandFrames((delta) => {
+        if (compiling) return;
         const elapsed = reduced || sceneCovered || !farmForeground ? 0 : delta;
         camera.update(elapsed);
         islandSeconds += elapsed;
@@ -460,8 +469,10 @@ function islandScene(state, scene) {
             gl.shadowMap.needsUpdate=true;
             lastShadow=islandSeconds;
         }
-        frame.draw();
-    }, reduced, () => farmForeground);
+        cull();
+        frame.draw(scene, delta);
+        releaseIslandMaterials();
+    }, reduced, () => !compiling && farmForeground);
     // 保持太阳方位和北京时钟同步。每分钟只调整光源，不重新生成网格。
     let previousHour;
     function setSun(hour) {
@@ -498,7 +509,14 @@ function islandScene(state, scene) {
         frames.invalidate();
     }
     const camera = islandCamera(scene, frames.invalidate, actors.tap);
-    frames.start();
+    // 切图时原帧调度器已经关闭，迟到的编译结果不会唤醒旧场景。
+    function start() {
+        compiling = null;
+        frames.start();
+    }
+    if (compiling) compiling.then(start, start);
+    else if (state.wheatbay === 'prepareScene') frames.start();
+    else frames.invalidate();
     return {
         sync: frames.sync,
         buildingPreview: scene.port ? type => portBuildingPreview(scene,type) : null,
@@ -520,11 +538,16 @@ function islandScene(state, scene) {
         reset: camera.reset,
         focus: camera.focus,
         size: camera.size,
-        dispose() {
+        dispose(replacing = false) {
             scene.hideSpeech?.();
             camera.dispose();
             frames.dispose();
-            frame.dispose();
+            releaseIslandMaterials();
+            if (!replacing && !compiling) frame.dispose();
+            if (replacing && scene.sun.shadow.map) {
+                islandShadow = scene.sun.shadow.map;
+                scene.sun.shadow.map = null;
+            }
             const geometries = new Set(Object.values(scene.geos)),
                 materials = new Set();
             world.traverse((mesh) => {
@@ -539,8 +562,18 @@ function islandScene(state, scene) {
                 }
             });
             geometries.delete(scene.floor);
-            geometries.forEach((geometry) => geometry.dispose());
-            materials.forEach((material) => material.dispose());
+            for (const geometry of geometries) if (!harborMeta.has(geometry)) geometry.dispose();
+            harborTrim();
+            // 下一幅岛景先取得共用着色器，避免每次移位都释放并重新编译。
+            if (compiling) {
+                // Three.js 仍会查询这些材质的编译状态。快速连切时，等查询结束后再释放。
+                const release = () => {
+                    materials.forEach(material => material.dispose());
+                    if (!replacing) frame.dispose();
+                };
+                compiling.then(release, release);
+            } else if (replacing) retiredIslandMaterials.push(...materials);
+            else materials.forEach(material => material.dispose());
             scene.lights?.dispose();
             scene.shadeTexture?.dispose();
             scene.sun.shadow.dispose();

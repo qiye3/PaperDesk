@@ -1,6 +1,6 @@
 {
   "name": "paperdesk",
-  "version": "4.17.2",
+  "version": "4.18.0",
   "private": true,
   "description": "Offline personal math and written exam desktop application",
   "main": "src/main/main.cjs",
@@ -43,6 +43,7 @@
       "MCP.md",
       "package.json"
     ],
+    "asarUnpack": ["src/renderer/vendor/wheatbay.html"],
     "directories": {
       "output": "dist"
     },

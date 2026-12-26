@@ -112,7 +112,7 @@ function tideDefaults() {
         {kind: 'tideBridge', x: valleyRiver(4.6, 2), z: 4.6, turn: 0, size: 1.4, paint: 0},
         {kind: 'tideMoon', x: -13.88, z: -19.13, turn: 1, size: 1.58, paint: 0},
         {kind: 'tideHut', x: 15.89, z: 20.07, turn: 22, size: 1.6, paint: 0},
-        {kind: 'tideShell', x: -19.78, z: 1.39, turn: 2, size: 1.59, paint: 0},
+        {kind: 'tideShell', x: -17.75, z: -5.37, turn: 2, size: 1.59, paint: 0},
     ];
 }
 function tideOccupied(pieces, x, z, margin) {
@@ -130,103 +130,15 @@ function tideFree(island, x, z) {
     return !island.cells[cell] && !island.ground[cell];
 }
 
-function tideDaisy(scene, x, y, z, size) {
-    for (let i = 0; i < 6; i++) {
-        const a = (i * Math.PI) / 3;
-        scene.shape(
-            'rock',
-            x + 0.091 * size * Math.sin(a),
-            y,
-            z + 0.091 * size * Math.cos(a),
-            0.064 * size,
-            0.047 * size,
-            0.11 * size,
-            '#fff8ee',
-            0.36,
-            a,
-        );
-    }
-    scene.shape('rock', x, y + 0.038 * size, z, 0.072 * size, 0.061 * size, 0.072 * size, '#ffc446');
-}
-
 function tideSprig(scene, x, y, z, size, bloom = false) {
-    const angle = x * 1.6 + z;
-    for (let i = 0; i < 7; i++) {
-        const a = angle + i * 2.4;
-        const dx = Math.sin(a);
-        const dz = Math.cos(a);
-        const height = 0.092 + 0.082 * Math.sin(1.77 * i);
-        scene.shape(
-            'rock',
-            x + dx * 0.137 * size,
-            y + height * size,
-            z + dz * 0.137 * size,
-            0.09 * size,
-            0.047 * size,
-            0.219 * size,
-            i % 3 ? '#8ec852' : '#c4db6c',
-            -0.24,
-            a,
-        );
-        if (bloom && i < 3) {
-            tideDaisy(scene, x + dx * 0.142 * size, y + 0.226 * size, z + dz * 0.142 * size, 0.72 * size);
-        }
-    }
-}
-
-function tideFlowers(scene, x, z, size) {
-    tideSprig(scene, x, 0.462, z, size, true);
+    scene.local(x, y, z, x * 1.6 + z, size, () => harborModel(scene, bloom ? 'ocean_daisy' : 'ocean_sprig'));
 }
 
 function tideBluff(scene, x, z, width, top, depth, green) {
     const seed = portNoise(x, z);
-    const color = ['#aa99bb', '#bda9c2', '#c4b0c4', '#a69cbc'];
-    const type = Math.floor(3 * seed);
-    scene.shape(
-        'tideRock' + type,
-        x,
-        -0.22,
-        z,
-        width,
-        top + 0.22,
-        depth,
-        color[Math.floor(4 * seed)],
-        0,
-        (seed - 0.5) * 0.88,
-    );
-    if (!green) return;
-    const dx = 0.18 * width * Math.cos(type * 3);
-    const r = width * 0.737;
-    const frost = scene.weather === 'snow';
-    scene.shape(
-        'round',
-        x + dx,
-        top - 0.061,
-        z,
-        r,
-        0.221,
-        depth * 0.731,
-        frost ? '#f0f7fe' : seed > 0.5 ? '#9dca58' : '#afd464',
-    );
-    for (let i = 0; i < 7; i++) {
-        const a = i * 0.898;
-        const k = 0.95 + 0.38 * Math.sin(a * 2.3);
-        scene.shape(
-            'rock',
-            x + dx + r * 0.73 * Math.sin(a),
-            top - 0.08,
-            z + depth * 0.554 * Math.cos(a),
-            0.32 * r,
-            0.163 * k,
-            0.37 * depth,
-            frost ? '#cddfee' : seed > 0.5 ? '#9dc858' : '#b0d967',
-            0.354,
-            a,
-        );
-        if (i % 3 === 0) {
-            tideSprig(scene, x + dx + r * 0.83 * Math.sin(a), top, z + depth * 0.638 * Math.cos(a), 0.666);
-        }
-    }
+    const lilacRock = [0xaa99bb, 0xbda9c2, 0xc4b0c4, 0xa69cbc][Math.floor(4 * seed)];
+    oceanPlace(scene, green ? 'ocean_cliff' : 'ocean_stone', x, -0.22, z,
+        width, top + 0.22, depth, {lilacRock}, 0, (seed - 0.5) * 0.88);
 }
 
 function tideCoastalRocks(scene, layout) {
@@ -386,7 +298,7 @@ function tideMeadowPlants(scene, island, layout, trail) {
             tideSprig(scene, u, 0.46, v, size * (1 - i * 0.083), i % 2 === 0);
         }
     }
-    // 将现成的花树树冠低植成绣球色花丛，沿前滩、台阶和螺屋方向分组。
+    // 绣球花沿前滩、台阶和螺屋方向分组，开垦后为新地块让出位置。
     const banks = [
         [-13.97, 13.91, 1.72, 0.27],
         [-10.84, 15.16, 1.23, -0.39],
@@ -413,8 +325,9 @@ function tideMeadowPlants(scene, island, layout, trail) {
             )
                 continue;
             if (Math.max(Math.abs(u), Math.abs(v)) < 16 && !treeSite(island, u, v)) continue;
-            scene.local(u, -radius * 0.874, v, yaw + dx, 1, () => tideFlowerTree(scene, 0, 0, radius));
-            tideSprig(scene, u, 0.46, v + 0.29 * radius, radius * 2.13);
+            scene.local(u, 0.446, v, yaw + dx, radius, () =>
+                harborModel(scene, 'ocean_hydrangea', 0, tidePetals(scene, dx < 0 ? 1 : 0)),
+            );
             scene.shade(u, v, radius * 1.94, radius * 1.56);
         }
     }
@@ -429,7 +342,7 @@ function tideMeadowPlants(scene, island, layout, trail) {
             tideFree(island, x, z) &&
             !tideOccupied(layout.pieces, x, z, 0.41)
         ) {
-            tideLupines(scene, x, z, size);
+            scene.local(x, 0.451, z, x, size, () => harborModel(scene, 'ocean_lupines', 0, tidePetals(scene, 0)));
         }
     }
     for (let i = 0; i < 39; i++) {
@@ -468,9 +381,11 @@ function tidePaths(scene, island) {
         if (!tideFree(island, point.x, point.z)) continue;
         trail.push(point);
         const r = 0.437 + 0.072 * Math.sin(4.16 * i);
-        scene.shape('tideRock1', point.x, 0.407, point.z, r, 0.133, 0.388, i % 3 ? '#ebcdb6' : '#e0bba4', 0, i * 0.267);
+        oceanPlace(scene, 'ocean_paver', point.x, 0.407, point.z, r, 0.133, 0.388,
+            {paver: i % 3 ? 0xebcdb6 : 0xe0bba4}, 0, i * 0.267);
         if (i % 3 === 2) {
-            scene.shape('tideRock2', point.x + 0.453, 0.413, point.z - 0.354, 0.145, 0.116, 0.119, '#efd8bf');
+            oceanPlace(scene, 'ocean_paver', point.x + 0.453, 0.413, point.z - 0.354, 0.145, 0.116, 0.119,
+                {paver: 0xefd8bf});
         }
     }
     return trail;
@@ -496,28 +411,18 @@ function tideBoardwalk(scene, island, layout) {
             const p = route.getPointAt(i / count);
             const dir = route.getTangentAt(i / count);
             const yaw = Math.atan2(dir.x, dir.z);
-            scene.box(
-                p.x,
-                p.y - 0.069,
-                p.z,
-                1.316,
-                0.139,
-                span / count + 0.033,
-                i % 3 ? '#d9a06e' : '#e1b58b',
-                -dir.y,
-                yaw,
-            );
+            oceanPlace(scene, 'ocean_board', p.x, p.y - 0.069, p.z, 1.316, 0.139, span / count + 0.033,
+                {board: i % 3 ? 0xd9a06e : 0xe1b58b}, -dir.y, yaw);
             if ((i % 5 !== 0 && i !== count) || count - i === 1) continue;
             for (const [index, side] of [-1, 1].entries()) {
                 const east = p.x + side * 0.596 * Math.cos(yaw);
                 const south = p.z - side * 0.596 * Math.sin(yaw);
-                scene.pole(east, p.y * 0.5 + 0.132, south, 0.075, p.y + 0.686, '#996342');
-                scene.pole(east, p.y + 0.479, south, 0.091, 0.057, '#edbb7e');
+                oceanPlace(scene, 'ocean_post', east, p.y * 0.5 + 0.132, south, 1, p.y + 0.686, 1);
                 const endpoint = [east, p.y + 0.385, south];
-                if (lines[index]) tideCord(scene, lines[index], endpoint, 0.119, 0.022);
+                if (lines[index]) tideCord(scene, lines[index], endpoint);
                 lines[index] = endpoint;
                 if (side === -1 && (i === 0 || i === count)) {
-                    scene.pole(east, p.y + 0.847, south, 0.033, 0.79, '#a9724d');
+                    oceanPlace(scene, 'ocean_post', east, p.y + 0.847, south, 0.445, 0.79, 0.445);
                     tideLamp(scene, east, p.y + 1.151, south, 1.051);
                     scene.reflections.push({x: east, z: south, size: 1});
                 }
@@ -534,31 +439,10 @@ function tideJellyfish(scene, island) {
         [0.24, 23.81, 1.14],
         [-23.58, 16.33, 1.13],
     ].filter(([x, z]) => !lights.some(([east, south]) => Math.hypot(x - east, z - south) < 1.83));
+    if (!pod.length) return;
     const bells = scene.portGroup(() => {
         for (const [x, z, size] of pod) {
-            scene.local(x, 0, z, x, size, () => {
-                scene.shape('tideBell', 0, 0.59, 0, 0.437, 0.271, 0.434, '#c4aae9', 0, 0, 0, true);
-                scene.shape('tideRing', 0, 0.591, 0, 0.429, 0.435, 0.272, '#aeecfd', Math.PI / 2, 0, 0, true);
-                scene.shape('rock', -0.062, 0.798, 0.051, 0.19, 0.081, 0.207, '#acd9ff', 0, 0, 0, true);
-                for (let trail = 0; trail < 7; trail++) {
-                    const angle = (2 * Math.PI * trail) / 7;
-                    const reach = 0.245 + 0.09 * Math.cos(angle * 3);
-                    scene.shape(
-                        'tube',
-                        reach * Math.cos(angle),
-                        0.346,
-                        reach * Math.sin(angle),
-                        0.023,
-                        0.515,
-                        0.023,
-                        trail % 2 ? '#e9aeff' : '#ace2ff',
-                        0.17,
-                        angle,
-                        0.154,
-                        true,
-                    );
-                }
-            });
+            scene.local(x, 0, z, x, size, () => harborModel(scene, 'ocean_jelly'));
         }
     });
     tideJellyMotion(scene, bells, pod.length);
@@ -569,12 +453,10 @@ function tideJellyMotion(scene, bells, count) {
         const base = mesh.instanceMatrix.array.slice();
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.castShadow = false;
-        if (mesh.geometry === scene.geos.tideBell) {
-            mesh.material = scene.lit.clone();
-            mesh.material.transparent = true;
-            mesh.material.opacity = 0.7;
-            mesh.material.depthWrite = false;
-        }
+        mesh.material = mesh.material.clone();
+        mesh.material.transparent = true;
+        mesh.material.opacity = 0.81;
+        mesh.material.depthWrite = false;
         return {mesh, base};
     });
     scene.clock.push(seconds => {
@@ -603,104 +485,12 @@ function tideJellyMotion(scene, bells, count) {
     });
 }
 
-// 松叶逐层散开，落雪只覆在枝梢。普通花树比崖间紫藤低，避免遮挡住家正门。
-function tidePine(scene, x, z, size) {
-    const snow = scene.weather === 'snow';
-    scene.local(x, 0.445, z, 0, size, () => {
-        scene.pole(0, 0.511, 0, 0.101, 1.022, '#966343');
-        for (let tier = 0; tier < 4; tier++) {
-            const h = 0.579 + tier * 0.337;
-            const radius = 0.612 - 0.101 * tier;
-            const color = ['#408477', '#478e77', '#499e85', '#68b996'][tier];
-            for (let i = 0; i < 9; i++) {
-                const a = (i * Math.PI * 2) / 9 + tier;
-                scene.shape(
-                    'round',
-                    Math.sin(a) * radius * 0.49,
-                    h,
-                    Math.cos(a) * radius * 0.49,
-                    radius * 0.32,
-                    0.126,
-                    radius * 0.735,
-                    snow && tier > 1 ? '#dfedff' : color,
-                    0.69,
-                    a,
-                );
-            }
-        }
-        scene.shape('round', 0, 1.737, 0, 0.133, 0.291, 0.133, snow ? '#ebf7ff' : '#6dbe8c');
-        tideSprig(scene, 0.188, 0.01, 0.126, 0.78);
-    });
-}
-
-function tideFlowerTree(scene, x, z, size) {
-    const hue = scene.weather === 'snow' ? '#eaf8ff' : ['#efb9ea', '#bd9beb', '#ec997d', '#beb8ed'][scene.season];
-    scene.local(x, 0.445, z, 0, size, () => {
-        scene.shape('tideTrunk', 0, 0, 0, 0.701, 0.66, 0.74, '#9c6747');
-        scene.shape('tideFork', 0, 0, 0, 0.66, 0.677, 0.76, '#b77e5d');
-        for (let i = 0; i < 6; i++) {
-            const r = 0.214 * Math.sqrt(i);
-            const east = r * Math.sin(i * 2.4);
-            const south = r * Math.cos(i * 2.4);
-            const top = 1.443 - 0.166 * r - 0.64 * r * r;
-            scene.shape('round', east, top, south, 0.326, 0.281, 0.306, hue);
-            for (let j = 0; j < 7; j++) {
-                const a = j * 2.4 + i;
-                const k = 0.104 * Math.sqrt(j);
-                scene.shape(
-                    'rock',
-                    east + k * Math.sin(a),
-                    top + 0.261 - 0.88 * k,
-                    south + k * Math.cos(a),
-                    0.142,
-                    0.168,
-                    0.161,
-                    j === 4 ? '#f8d5ea' : hue,
-                    0.536,
-                    a,
-                );
-            }
-        }
-        tideSprig(scene, -0.241, 0.027, 0.027, 1.13);
-    });
-}
-
-function tideLupines(scene, x, z, size) {
-    const colors = scene.weather === 'snow' ? ['#ace3fd', '#e3efff'] : ['#b597ef', '#f1c2ff'];
-    scene.local(x, 0.451, z, 0, size, () => {
-        for (let i = 0; i < 7; i++) {
-            const a = i * 2.4;
-            const east = 0.239 * Math.sqrt(i) * Math.sin(a);
-            const south = 0.149 * Math.sqrt(i) * Math.cos(a);
-            const h = 0.55 + 0.37 * portNoise(i, x);
-            scene.pole(east, h * 0.5, south, 0.019, h, '#5c9959');
-            tideSprig(scene, east, 0.022, south, 0.953);
-            for (let bud = 0; bud < 7; bud++) {
-                const r = 0.092 - 0.0061 * bud;
-                const t = bud * 2.4;
-                scene.shape(
-                    'rock',
-                    east + r * 0.52 * Math.sin(t),
-                    h * (0.48 + bud * 0.084),
-                    south + r * 0.53 * Math.cos(t),
-                    r,
-                    0.104,
-                    r,
-                    colors[(i + bud) % 2],
-                    -0.442,
-                    t,
-                    0,
-                    scene.night && bud === 6,
-                );
-            }
-        }
-    });
-}
-
 function tideLandscape(scene, island, layout, state) {
-    scene.canopy = (x, z, size) => tideFlowerTree(scene, x, z, size);
-    scene.pine = (x, z, size) => tidePine(scene, x, z, size);
-    scene.flowers = (x, z, size) => tideFlowers(scene, x, z, size);
+    scene.canopy = (x, z, size) => scene.local(x, 0.445, z, 0, size, () =>
+        harborModel(scene, 'ocean_tree', 0, tidePetals(scene, 0)),
+    );
+    scene.pine = (x, z, size) => scene.local(x, 0.445, z, 0, size, () => harborModel(scene, 'ocean_pine'));
+    scene.flowers = (x, z, size) => tideSprig(scene, x, 0.462, z, size, true);
     if (layout.shore) tideCoastalRocks(scene, layout);
     if (layout.groves) tideGroves(scene, island, layout);
     const trail = layout.lane ? tidePaths(scene, island) : [];

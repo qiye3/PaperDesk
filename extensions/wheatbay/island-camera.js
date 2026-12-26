@@ -1,3 +1,10 @@
+// 像素预算只作用于三维画布，菜单和地块标记始终保持屏幕分辨率。
+function islandPixelRatio(view) {
+    const area = Math.max(1, view.clientWidth * view.clientHeight);
+    const photo = document.body.classList.contains('portPhoto') || reducedMotion.matches;
+    const limit = Math.sqrt((photo ? 4640000 : 1430000) / area);
+    return Math.min(devicePixelRatio, photo ? 1.85 : 1.45, Math.max(.84,limit));
+}
 const homeScale = 3.45;
 const defaultView = {scale: 1, east: 0, south: 0, yaw: 0.112, pitch: 0.76};
 const cameraState = {...defaultView, touring: false};
@@ -29,16 +36,23 @@ function islandCamera({view, cam, gl, port,region}, invalidate, tap) {
     const east = new THREE.Vector3();
     const south = new THREE.Vector3();
     let pinPositions = [];
+    let firstPin, plane;
     function alignPins() {
-        if (!pinPositions.length) {
+        if (!pinPositions.length && !plane) {
             return;
         }
         origin.set(0, 0.49, 0).project(cam);
         east.set(1, 0.49, 0).project(cam).sub(origin);
         south.set(0, 0.49, 1).project(cam).sub(origin);
+        const xx = east.x*width/2, xy = -east.y*height/2;
+        const zx = south.x*width/2, zy = -south.y*height/2;
+        const ox = (1+origin.x)*width/2, oy = (1-origin.y)*height/2;
+        if (plane) {
+            plane.style.transform = 'matrix('+[xx/32,xy/32,zx/32,zy/32,ox,oy].join(',')+')';
+        }
         for (const {button, x, z} of pinPositions) {
-            const left = (1 + origin.x + east.x * x + south.x * z) * width / 2;
-            const top = (1 - origin.y - east.y * x - south.y * z) * height / 2;
+            const left = ox + xx*x + zx*z;
+            const top = oy + xy*x + zy*z;
             button.style.translate = left + 'px ' + top + 'px';
         }
     }
@@ -67,11 +81,15 @@ function islandCamera({view, cam, gl, port,region}, invalidate, tap) {
             compass.style.transform = 'rotate(' + yaw + 'rad)';
         }
         markers.classList.toggle('overview', scale < 2);
-        markers.style.setProperty('--pin', Math.max(9, Math.min(27, pixels * 0.61)) + 'px');
+        const pinSize = Math.max(9, Math.min(27, pixels * 0.61));
+        markers.style.setProperty('--pin',pinSize+'px');
+        if (plane) plane.style.setProperty('--pin', Math.min(30,32*pinSize/(pixels*Math.sqrt(Math.sin(pitch))))+'px');
         alignPins();
         projectionDirty = false;
     }
     function size() {
+        const ratio = islandPixelRatio(view);
+        if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio);
         width = view.clientWidth;
         height = view.clientHeight;
         const compact = innerWidth < 740;
@@ -91,8 +109,10 @@ function islandCamera({view, cam, gl, port,region}, invalidate, tap) {
         markers.style.width = usableWidth + 'px';
         markers.style.height = usableHeight + 'px';
         compass = document.querySelector('[data-op="north"] svg');
-        if (pins.firstElementChild !== (pinPositions[0]?.button ?? null)) {
-            pinPositions = Array.from(pins.children, (button) => {
+        if (pins.firstElementChild !== firstPin) {
+            firstPin = pins.firstElementChild;
+            plane = firstPin?.classList.contains('plotPlane') ? firstPin : null;
+            pinPositions = Array.from(pins.children).slice(plane ? 1 : 0).map(button => {
                 const [x, z] = button.dataset.marker.split(',').map(Number);
                 return {button, x, z};
             });

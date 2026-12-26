@@ -325,13 +325,12 @@ function picnicReaction(state, scene, rig, route) {
         pivot.position.set(...offset);
         pivot.scale.setScalar(scale);
         joint.add(pivot);
-        for (const {key, color} of harborParts.get(kind)) {
-            const mesh = new THREE.InstancedMesh(scene.geos[key], scene.mat, 1);
-            mesh.setColorAt(0, color);
-            mesh.frustumCulled = false;
-            scene.world.add(mesh);
-            props.push({pivot, mesh});
-        }
+        // 同一件小物的材质已保存在 Blender 顶点色中，整件跟随一个关节。
+        const mesh = new THREE.InstancedMesh(harborGeometry(scene, kind), scene.painted, 1);
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.frustumCulled = false;
+        scene.world.add(mesh);
+        props.push({pivot, mesh});
         return pivot;
     }
     if (wheatPin) {

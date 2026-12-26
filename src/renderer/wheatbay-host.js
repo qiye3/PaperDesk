@@ -1,4 +1,4 @@
-/* 农场页关闭后，宿主仅保留本机开关和独立存档。 */
+/* 麦穗湾使用一个独立沙盒。切换页面时暂停，禁用或进入考试时销毁。 */
 (function (root) {
     const enabledKey = 'paperdesk.wheatbay.enabledSince';
     // v1 保留原始存档，不把售货收入导入订正金币。
@@ -41,7 +41,134 @@
     }
 
     function pageHTML() {
-        return '<iframe id="wheatbay" title="麦穗湾农场" sandbox="allow-scripts" src="vendor/wheatbay.html" style="flex:1;width:100%;min-height:0;border:0"></iframe>';
+        return '<div id="wheatbaySlot" style="flex:1;display:flex;min-height:0;min-width:0"></div>';
+    }
+
+    // 只在同一文档的两个已连接节点之间迁移。moveBefore 保留 iframe 的浏览上下文和 GPU 缓冲。
+    function islandPane(getState, open) {
+        let frame;
+        let ready = false;
+        let idle = null;
+        const activeStyle = 'flex:1;width:100%;min-height:0;min-width:0;border:0';
+        const canPark = () => typeof document.body?.moveBefore === 'function';
+        function discard() {
+            if (idle !== null) root.cancelIdleCallback(idle);
+            idle = null;
+            frame?.remove();
+            frame = null;
+            ready = false;
+        }
+        function create(parent) {
+            ready = false;
+            frame = document.createElement('iframe');
+            frame.title = '麦穗湾农场';
+            frame.sandbox = 'allow-scripts';
+            frame.src = 'vendor/wheatbay.html';
+            parent.append(frame);
+        }
+        function park() {
+            const bounds = (
+                frame.id === 'wheatbay' ? frame : document.querySelector('#app .main')
+            )?.getBoundingClientRect();
+            const width = bounds?.width || innerWidth;
+            const height = bounds?.height || innerHeight;
+            frame.id = 'wheatbayRest';
+            frame.inert = true;
+            frame.style.cssText =
+                'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;border:0;width:' +
+                width +
+                'px;height:' +
+                height +
+                'px';
+            if (frame.parentNode !== document.body) document.body.moveBefore(frame, null);
+        }
+        function detach(exam) {
+            if (exam || !enabled() || getState().active) return discard();
+            if (!frame?.isConnected || frame.id !== 'wheatbay') return;
+            if (!canPark()) return discard();
+            frame.contentWindow.postMessage({wheatbay: 'suspend'}, '*');
+            park();
+        }
+        // 首页已完成资格判断时即可读取本地模型，等渲染器空闲再画存档。
+        function prime() {
+            if (!canPark() || !enabled() || getState().active || document.hidden || frame?.isConnected) return;
+            create(document.body);
+            park();
+        }
+        function attach() {
+            const slot = document.getElementById('wheatbaySlot');
+            if (!enabled() || getState().active) return discard();
+            if (slot) {
+                if (idle !== null) root.cancelIdleCallback(idle);
+                idle = null;
+                if (!frame?.isConnected || !canPark()) {
+                    discard();
+                    create(slot);
+                } else {
+                    slot.moveBefore(frame, null);
+                }
+                frame.id = 'wheatbay';
+                frame.inert = false;
+                frame.style.cssText = activeStyle;
+                if (ready) open();
+                return;
+            }
+            if (frame?.isConnected && !ready && frame.id === 'wheatbayRest') park();
+            if (idle !== null || frame?.isConnected || !canPark() || !root.requestIdleCallback || document.hidden) return;
+            idle = root.requestIdleCallback(
+                () => {
+                    idle = null;
+                    prime();
+                },
+                {timeout: 600},
+            );
+        }
+        function prepared(event) {
+            if (
+                !frame ||
+                event.source !== frame.contentWindow ||
+                event.data?.wheatbay !== 'request' ||
+                event.data.action !== 'ready'
+            )
+                return false;
+            ready = true;
+            if (frame.id === 'wheatbay') return false;
+            if (enabled() && !getState().active) {
+                // 仅在副本上迁移。题库、试卷与结算留在宿主，草稿等正式进入时再读取。
+                try {
+                    const saved = JSON.parse(localStorage.getItem(saveKey)) || IslandFarm.create(Date.now());
+                    IslandFarm.migrate(saved);
+                    const {current, islands, collection, offer, level, xp, roundSize, coins, stock, picnic} = saved;
+                    frame.contentWindow.postMessage(
+                        {
+                            wheatbay: 'prepareScene',
+                            current,
+                            islands,
+                            collection,
+                            offer,
+                            level,
+                            xp,
+                            roundSize,
+                            coins,
+                            stock,
+                            storage: saved.storage || [],
+                            tileStock: saved.tileStock || {},
+                            picnic,
+                            folded: localStorage.getItem(foldedKey) === PaperdeskDaily.localDate(),
+                            generating: !offer?.name,
+                            gap: '',
+                            portLayouts: islands.map((_, index) => readPort(index)),
+                        },
+                        '*',
+                    );
+                } catch {
+                    // 不写入回退档。正式打开时沿用宿主原有的错误提示。
+                    return true;
+                }
+            }
+            return true;
+        }
+        return {attach, detach, prepared, prime};
     }
 
     function studyKind(attempt) {
@@ -629,7 +756,22 @@
             const picnicResult = action === 'picnic' ? {task: data.task, error: message} : undefined;
             send(game, feedback, {placed, copy, sowing, produced, harvested, picnicResult});
         }
+        const pane = islandPane(getState, () => {
+            if (busy() || !enabled() || getState().active) return;
+            try {
+                dispatch({action: 'ready'}, getState());
+            } catch (error) {
+                toast('农场操作失败，' + error.message);
+            }
+        });
+        root.PaperdeskWheatbay.detach = pane.detach;
+        root.PaperdeskWheatbay.attach = pane.attach;
+        pane.prime();
+        document.addEventListener?.('visibilitychange', () => {
+            if (!document.hidden && !getState().active && !document.getElementById('wheatbaySlot')) pane.attach();
+        });
         window.addEventListener('message', (event) => {
+            if (pane.prepared(event)) return;
             const frame = document.getElementById('wheatbay');
             if (
                 !frame ||

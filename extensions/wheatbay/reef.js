@@ -254,31 +254,15 @@ function reefCanyon(scene) {
             const x = cx + (across ? v : u);
             const z = cz + (across ? u : v);
             const size = (0.53 + 0.59 * portNoise(z, x)) * height * (1 - (0.83 * Math.abs(d)) / count);
-            const color = stones[index % 4];
-            scene.shape('rock', x, 0.31, z, 1.23 * size, size, size * 1.11, color, 0.062, x, 0.031);
-            if (index % 3 !== 2)
-                scene.shape(
-                    'round',
-                    x - 0.1 * size,
-                    0.31 + size * 0.523,
-                    z,
-                    1.042 * size,
-                    0.56 * size,
-                    0.941 * size,
-                    '#77ae65',
-                    0,
-                    x,
-                    0,
-                );
+            if (index % 3 !== 2) {
+                harborModel(scene, 'ocean_reef', 0, {reefStone: stones[index % 4]},
+                    [x, 0.187, z, size, size, size, 0.062, x, 0.031]);
+            } else {
+                harborModel(scene, 'ocean_stone', 0, {lilacRock: stones[index % 4]},
+                    [x, 0.048, z, size * 1.23, size + 0.28, size * 1.11, 0, x]);
+            }
             if (size > 1.24 && index % 2 === 0) {
-                for (let k = 0; k < 4; k++)
-                    scene.orb(
-                        x + 0.46 * k - 0.69,
-                        0.438,
-                        z + size * 0.93,
-                        0.181 + 0.154 * portNoise(k, x),
-                        k === 1 ? '#e2c390' : '#74afac',
-                    );
+                harborModel(scene, 'ocean_pebbles', 0, {}, [x, 0.438, z + size * 0.93, 1.6, 1.6, 1.6, 0, x]);
             }
         }
         if (cz < 9) {
@@ -293,30 +277,10 @@ function reefKelp(scene, points) {
     const kelp = scene.portGroup(() => {
         for (const {x, z, base, size} of points) {
             const tall = (0.927 + portNoise(x, z)) * (z > 12 ? 1.15 : 1.41);
-            scene.local(x, base, z, x, size, () => {
-                for (let leaf = -2; leaf <= 2; leaf++) {
-                    const angle = leaf * 2.17;
-                    const dx = leaf * 0.151;
-                    const height = tall * (0.98 - 0.129 * Math.abs(leaf));
-                    const tint = ['#2db58b', '#69b840', '#9ac942', '#21a78d', '#82bd31'][leaf + 2];
-                    scene.shape(
-                        'reefLeaf',
-                        dx,
-                        0,
-                        0.069 * leaf,
-                        0.89,
-                        height,
-                        0.885,
-                        tint,
-                        0.079,
-                        angle * 0.174,
-                        -leaf * 0.159,
-                    );
-                }
-            });
+            harborModel(scene, 'ocean_kelp', 0, {}, [x, base, z, size, size*tall, size, 0, x]);
         }
     });
-    const blades = scene.mat.clone();
+    const blades = scene.painted.clone();
     blades.onBeforeCompile = shader => {
         shader.uniforms.kelpTime = scene.water.uniforms.time;
         shader.uniforms.kelpFlow = {value: reefWeather[scene.weather].current};
@@ -338,7 +302,12 @@ function reefKelp(scene, points) {
 }
 
 function reefGarden(scene, points, layout) {
-    if (layout.groves && points.length) reefKelp(scene, points);
+    // 大片海带随洋流摆动，给可以随时搬动的沉船留出甲板和船舷。
+    if (layout.groves) {
+        const wrecks = layout.pieces.filter(piece => piece.kind === 'reefWreck');
+        const open = points.filter(({x, z}) => !tideOccupied(wrecks, x, z, 0.12));
+        if (open.length) reefKelp(scene, open);
+    }
     if (layout.flowers)
         for (const [index, point] of points.entries()) {
             if (index % 4 !== 0) continue;
@@ -371,22 +340,8 @@ function reefSandDetails(scene, island, layout) {
         const x = (18.917 + portNoise(index, 1) * 2.12) * Math.sin(angle);
         const z = (15.17 + portNoise(index, 4) * 1.449) * Math.cos(angle);
         if (Math.max(Math.abs(x), Math.abs(z)) < 16 && !reefOpen(island, x, z, 0.43)) continue;
-        for (let k = 0; k < 3; k++) {
-            const size = 0.094 + 0.178 * portNoise(index, k);
-            const tint = ['#edd09b', '#fffceb', '#ebb6a2'][k];
-            scene.shape(
-                'rock',
-                x + 0.354 * k,
-                0.436,
-                z + Math.sin(x * k) * 0.4,
-                size,
-                0.52 * size,
-                0.882 * size,
-                tint,
-                0.147,
-                angle,
-            );
-        }
+        const size = 0.623 + 0.557 * portNoise(index, 2);
+        harborModel(scene, 'ocean_pebbles', 0, {}, [x, 0.436, z, size, size, size, 0, angle]);
     }
 }
 
@@ -398,70 +353,21 @@ function reefPath(scene, island) {
         if (!reefOpen(island, x, z, 0.38)) continue;
         const size = 0.47 + portNoise(index, 2) * 0.188;
         const tint = ['#9fb5a7', '#c2bba3', '#a5b69f'][index % 3];
-        scene.shape('rock', x, 0.458, z, size, 0.108, 0.756 * size, tint, 0, index * 0.221);
+        harborModel(scene, 'ocean_paver', 0, {paver: tint}, [x, 0.411, z, size, 0.143, 0.756 * size, 0, index * 0.221]);
         scene.shade(x, z, 1.98 * size, 1.57 * size);
     }
 }
 
-// 身体朝局部 +X，背鳍和条纹随鱼身转动，尾鳍以尾柄为轴单独摆动。
-function reefFish(scene, species, tail) {
-    const {shape} = scene;
-    const blue = species === 1;
-    const body = ['#ffc529', '#186fff', '#ff671b'][species];
-    const fin = blue ? '#ffda36' : body;
-    if (tail) {
-        for (const side of [-1, 1]) {
-            shape('rock', -0.163, 0.082 * side, 0, 0.209, 0.122, 0.051, fin, 0, 0, -side * 0.446);
-        }
-        return;
-    }
-    shape('round', 0, 0, 0, 0.563, 0.321, 0.18, body);
-    shape('rock', -0.119, 0.244, 0, 0.261, 0.141, 0.052, blue ? '#112b6a' : '#ff9c19', 0, 0, -0.053);
-    shape('rock', -0.103, -0.236, 0, 0.211, 0.132, 0.041, body);
-    if (!blue) {
-        for (const x of [-0.363, -0.043, 0.257]) {
-            const breadth = Math.sqrt(1 - (x / 0.563) ** 2);
-            shape('tube', x, 0, 0, 0.332 * breadth, 0.115, 0.184 * breadth, '#453338', 0, 0, Math.PI / 2);
-            shape('tube', x, 0, 0, 0.346 * breadth, 0.089, 0.193 * breadth, '#fff6e3', 0, 0, Math.PI / 2);
-        }
-    }
-    for (const side of [-1, 1]) {
-        if (blue) {
-            shape('rock', -0.113, 0.05, 0.139 * side, 0.373, 0.104, 0.049, '#0b2958', 0, 0, 0.28);
-            shape('rock', -0.022, 0.112, 0.184 * side, 0.167, 0.046, 0.021, '#3ea4f4', 0, 0, 0.234);
-        }
-        shape('rock', 0.056, -0.064, 0.179 * side, 0.132, 0.064, 0.068, fin, 0, side * 0.27, 0.42);
-        shape('round', 0.383, 0.052, 0.121 * side, 0.074, 0.076, 0.037, '#fff6cc');
-        shape('round', 0.392, 0.051, 0.149 * side, 0.054, 0.056, 0.03, '#0f233c');
-        shape('rock', 0.411, 0.076, 0.174 * side, 0.016, 0.016, 0.013, '#ffffff', 0, 0, 0, true);
-    }
-}
-
-// 同种鱼只有一套几何，基准部件在每帧通过实例矩阵挂到该鱼的躯干或尾柄。
+// 躯干、尾鳍各一批，直接共享 Blender 导出的顶点色几何。尾柄沿局部 X 轴对接。
 function reefSchoolParts(scene, species, count, tail) {
-    const sample = scene.portGroup(() => reefFish(scene, species, tail));
-    sample.removeFromParent();
-    const parts = [];
-    const color = new THREE.Color();
-    for (const prototype of sample.children) {
-        const mesh = new THREE.InstancedMesh(prototype.geometry, prototype.material, prototype.count * count);
-        const localPoses = [];
-        for (let index = 0; index < prototype.count; index++) {
-            const pose = new THREE.Matrix4();
-            prototype.getMatrixAt(index, pose);
-            localPoses.push(pose);
-            prototype.getColorAt(index, color);
-            for (let fish = 0; fish < count; fish++) {
-                mesh.setColorAt(fish * prototype.count + index, color);
-            }
-        }
-        prototype.dispose();
-        mesh.frustumCulled = false;
-        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        scene.world.add(mesh);
-        parts.push({mesh, localPoses, tail});
-    }
-    return parts;
+    const body = ['ocean_butterfly', 'ocean_tang', 'ocean_clown'][species];
+    const fin = species === 2 ? 'ocean_clowntail' : 'ocean_yellowtail';
+    const geometry = harborGeometry(scene, tail ? fin : body);
+    const mesh = new THREE.InstancedMesh(geometry, scene.painted, count);
+    mesh.frustumCulled = false;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    scene.world.add(mesh);
+    return mesh;
 }
 
 // 跟随每条鱼的软影只写入一张批次平面，游到水道或离开沙地时收起。
@@ -483,12 +389,12 @@ function reefSchoolShadows(scene, count) {
 function reefSchool(scene, species, east, south, level, size) {
     const {current} = reefWeather[scene.weather];
     const count = (scene.night ? 3 : 4) + (scene.season === 1 ? 1 : 0);
-    const parts = [...reefSchoolParts(scene, species, count, false), ...reefSchoolParts(scene, species, count, true)];
+    const bodies = reefSchoolParts(scene, species, count, false);
+    const tails = reefSchoolParts(scene, species, count, true);
     const shadows = reefSchoolShadows(scene, count);
     const shade = new THREE.Object3D();
     const pose = new THREE.Object3D();
     const tail = new THREE.Object3D();
-    const result = new THREE.Matrix4();
     tail.position.x = -0.477;
     pose.add(tail);
     const swims = Array.from({length: count}, (_, index) => ({
@@ -530,62 +436,20 @@ function reefSchool(scene, species, east, south, level, size) {
             shade.scale.set(onBed ? fish.scale * 1.91 : 0, fish.scale * 0.924, 1);
             shade.updateMatrix();
             shadows.setMatrixAt(index, shade.matrix);
-            for (const part of parts) {
-                const pivot = part.tail ? tail.matrixWorld : pose.matrixWorld;
-                const first = index * part.localPoses.length;
-                part.localPoses.forEach((local, slot) => {
-                    result.multiplyMatrices(pivot, local);
-                    part.mesh.setMatrixAt(first + slot, result);
-                });
-            }
+            bodies.setMatrixAt(index, pose.matrixWorld);
+            tails.setMatrixAt(index, tail.matrixWorld);
         }
         shadows.instanceMatrix.needsUpdate = true;
-        for (const {mesh} of parts) {
-            mesh.instanceMatrix.needsUpdate = true;
-        }
+        bodies.instanceMatrix.needsUpdate = true;
+        tails.instanceMatrix.needsUpdate = true;
     });
 }
 
 function reefTurtle(scene) {
-    const {shape, portGroup} = scene;
-    const turtle = portGroup(() => {
-        shape('round', 0, 0.179, 0, 0.892, 0.429, 0.677, '#427f41');
-        shape('round', 0, -0.052, 0, 0.871, 0.199, 0.66, '#f0cd76');
-        shape('reefRing', 0, 0.031, 0, 0.865, 0.647, 0.691, '#abc44b', Math.PI / 2);
-        shape('rock', 0, 0.523, 0, 0.403, 0.129, 0.303, '#93c333');
-        shape('round', 1.016, 0.229, 0, 0.361, 0.243, 0.26, '#a2c84d');
-        shape('round', 1.172, 0.138, 0, 0.218, 0.099, 0.231, '#ffdb85');
-        shape('rock', 0.779, 0.11, 0, 0.361, 0.18, 0.181, '#7caf3f');
-        for (let tile = 0; tile < 8; tile++) {
-            const angle = (tile * Math.PI) / 4;
-            shape(
-                'rock',
-                0.531 * Math.cos(angle),
-                0.386,
-                0.416 * Math.sin(angle),
-                0.264,
-                0.127,
-                0.229,
-                tile % 2 ? '#9cbe38' : '#70b845',
-                0,
-                -angle,
-                -0.411,
-            );
-        }
-        for (const side of [-1, 1]) {
-            shape('round', 1.136, 0.294, side * 0.223, 0.074, 0.076, 0.052, '#1a352f');
-            shape('rock', 1.166, 0.319, side * 0.264, 0.027, 0.026, 0.019, '#faffdc');
-            shape('round', -0.602, -0.107, side * 0.598, 0.164, 0.071, 0.378, '#6da747', 0, -side * 0.79);
-        }
-    });
+    const turtle = scene.portGroup(() => harborModel(scene, 'ocean_turtle'));
     const flippers = [];
     for (const side of [-1, 1]) {
-        const fin = portGroup(() => {
-            shape('round', -0.075, 0, side * 0.426, 0.225, 0.071, 0.536, '#91bf4d', 0, -side * 0.27);
-            for (let mark = 0; mark < 4; mark++) {
-                shape('rock', -0.047, 0.057, side * (0.269 + mark * 0.136), 0.071, 0.024, 0.057, '#4c934c');
-            }
-        });
+        const fin = scene.portGroup(() => harborModel(scene, side < 0 ? 'ocean_flipper_far' : 'ocean_flipper'));
         fin.position.set(0.433, 0.029, 0.39 * side);
         turtle.add(fin);
         flippers.push(fin);
@@ -702,8 +566,7 @@ function reefLandscape(scene, island, layout, state) {
         reefPath(scene, island);
     }
     if (layout.gulls && !state.survey) {
-        reefSchool(scene, 0, -6.79, -11.08, 3.53, 1.09);
-
+        reefSchool(scene, scene.season === 1 ? 2 : 0, -6.79, -11.08, 3.53, 1.09);
         reefSchool(scene, 1, 9.13, 10.17, 2.323, 1.162);
         reefTurtle(scene);
         reefBubbles(scene);

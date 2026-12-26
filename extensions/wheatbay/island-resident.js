@@ -297,7 +297,7 @@ function drawResident(state, scene) {
     if (!route.length) {
         return;
     }
-    const {world, geos, matrix, mat, lit, night} = scene;
+    const {world, geos, night} = scene;
     const root = new THREE.Group();
     root.scale.setScalar(0.92);
     function joint(parent, x, y, z) {
@@ -306,82 +306,36 @@ function drawResident(state, scene) {
         parent.add(group);
         return group;
     }
-    // 骨架不单独绘制。同种几何体合在一个实例网格中，复用岛景材质。
-    const batches = new Map();
-    function add(type, bone, x, y, z, w, h, d, color, rx = 0, rz = 0) {
-        if (!batches.has(type)) {
-            batches.set(type, []);
-        }
-        batches.get(type).push({bone, local: matrix(x, y, z, rx, 0, rz, w, h, d), color});
-    }
     const body = joint(root, 0, 0.36, 0);
     const head = joint(body, 0, 0.51, 0.02);
     const eyes = joint(head, 0, 0.012, 0);
-    const arms = [];
-    const legs = [];
-    const skin = '#ffbf86';
-    const hair = '#572e25';
-    const cream = '#fff0cb';
-    const scarf = '#ec4029';
-    const denim = '#147587';
-    const boots = '#603423';
-    const straw = '#ffbe37';
-    // 蓝绿背带裤、红领巾和带铜扣的皮背包。
-    add('round', body, 0, 0.14, 0, 0.214, 0.244, 0.161, cream);
-    add('round', body, 0, 0.032, 0.01, 0.224, 0.174, 0.179, denim);
-    add('box', body, 0, 0.125, 0.136, 0.267, 0.166, 0.071, denim);
-    add('round', body, 0, 0.305, 0.017, 0.239, 0.091, 0.208, scarf);
-    add('box', body, 0.058, 0.251, 0.18, 0.127, 0.117, 0.068, scarf, 0, 0.56);
-    add('box', body, 0, 0.105, -0.19, 0.365, 0.335, 0.179, '#9d492c');
-    add('box', body, 0, 0.195, -0.229, 0.38, 0.159, 0.16, '#d87b31');
-    add('box', body, 0, 0.113, -0.311, 0.085, 0.085, 0.032, straw);
-    add('round', head, 0, 0, 0.01, 0.302, 0.278, 0.284, skin);
-    add('round', head, 0, 0.033, -0.102, 0.329, 0.309, 0.251, hair);
-    add('round', head, -0.075, 0.197, 0.198, 0.185, 0.103, 0.086, hair, 0, 0.34);
-    add('round', head, 0.023, -0.066, 0.279, 0.027, 0.014, 0.014, '#94392a', 0, 0.14);
-    for (const side of [-1, 1]) {
-        const arm = joint(body, side * 0.208, 0.239, 0);
-        arms.push(arm);
-        add('round', arm, 0, -0.081, 0, 0.091, 0.151, 0.102, cream);
-        add('round', arm, 0, -0.23, 0, 0.08, 0.092, 0.08, skin);
-        add('box', body, side * 0.131, 0.219, 0.127, 0.051, 0.19, 0.049, denim, 0, -side * 0.23);
-        add('round', body, side * 0.111, 0.181, 0.169, 0.024, 0.024, 0.016, straw);
-        const leg = joint(root, side * 0.108, 0.327, 0);
-        legs.push(leg);
-        add('round', leg, 0, -0.247, 0.035, 0.103, 0.082, 0.146, boots);
-        add('round', leg, 0, -0.118, -0.005, 0.095, 0.165, 0.101, denim);
-        add('round', head, side * 0.288, -0.026, -0.004, 0.058, 0.067, 0.062, skin);
-        add('round', head, side * 0.235, 0.114, 0.12, 0.076, 0.143, 0.109, hair, 0, side * 0.42);
-        add('round', eyes, side * 0.105, 0, 0.268, 0.03, 0.046, 0.023, '#2e2023');
-        add('round', eyes, side * 0.105 - 0.006, 0.014, 0.288, 0.01, 0.012, 0.007, '#fffdfa');
-        add('round', head, side * 0.171, -0.048, 0.231, 0.048, 0.025, 0.021, '#fa8967');
-    }
-    // 帽檐向后倾，让俯视镜头也能看到脸。帽带上别了一枝嫩芽。
+    const mouth = joint(head, 0, -0.056, 0);
+    // 帽沿和头部同属一个网格，帽心仍然用来定位问候气泡。
     const hat = joint(head, 0, 0.215, -0.053);
-    hat.rotation.x = -0.22;
-    hat.rotation.z = -0.065;
-    add('tube', hat, 0, 0, 0, 0.449, 0.057, 0.437, straw);
-    add('round', hat, 0, 0.065, 0, 0.315, 0.216, 0.305, '#ffcd55');
-    add('tube', hat, 0, 0.079, 0, 0.315, 0.095, 0.311, scarf);
-    add('round', hat, 0.27, 0.213, 0.157, 0.069, 0.148, 0.045, '#429552', 0, -0.64);
-    add('round', hat, 0.17, 0.196, 0.208, 0.052, 0.116, 0.044, '#9ad636', 0, 0.51);
-
+    const arms = [-1, 1].map(side => joint(body, side * 0.208, 0.239, 0));
+    const legs = [-1, 1].map(side => joint(root, side * 0.108, 0.327, 0));
+    const bubble = document.getElementById('residentSpeech');
     const lantern = joint(arms[1], 0, -0.25, 0.032);
     const glow = night ? scene.lights.instances(1) : null;
-    if (night) {
-        add('box', lantern, 0, -0.06, 0, 0.031, 0.125, 0.031, boots);
-        add('tube', lantern, 0, -0.118, 0, 0.103, 0.042, 0.103, boots);
-        add('round!', lantern, 0, -0.194, 0, 0.11, 0.108, 0.11, '#fff7b2');
-        add('tube', lantern, 0, -0.281, 0, 0.085, 0.032, 0.085, boots);
-    }
+    // GLB 按动画支点拆分。衣服和背包跟随躯干，同一对手或脚只需一次绘制。
     const layers = [];
-    for (const [type, parts] of batches) {
-        const mesh = new THREE.InstancedMesh(geos[type.replace('!', '')], type.endsWith('!') ? lit : mat, parts.length);
+    function attach(id, bones, material = scene.painted) {
+        const mesh = new THREE.InstancedMesh(harborGeometry(scene, id), material, bones.length);
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.frustumCulled = false;
-        parts.forEach(({color}, i) => mesh.setColorAt(i, new THREE.Color(color)));
+        mesh.receiveShadow = material === scene.painted;
         world.add(mesh);
-        layers.push({mesh, parts});
+        layers.push({mesh, bones});
+    }
+    attach('friend_body', [body]);
+    attach('friend_head', [head]);
+    attach('friend_eyes', [eyes]);
+    attach('friend_smile', [mouth]);
+    attach('friend_arm', arms);
+    attach('friend_leg', legs);
+    if (night) {
+        attach('friend_lantern', [lantern]);
+        attach('friend_light', [lantern], scene.luminous);
     }
     // 脚下阴影随人移动，无须让全岛每帧重新渲染阴影贴图。
     const shadow = new THREE.Mesh(geos.round, new THREE.MeshBasicMaterial({
@@ -399,6 +353,7 @@ function drawResident(state, scene) {
         }
         lastTime = seconds;
         const sitting = walk(receive.time(seconds));
+        mouth.scale.y = bubble.hidden ? 0.38 : 0.76 + 0.23 * Math.sin(seconds * 13.4);
         if (night) {
             arms[1].rotation.x = arms[1].rotation.x * 0.2 - 0.62 - 0.32 * sitting;
             arms[1].rotation.z = 0.62 + 0.74 * sitting;
@@ -415,10 +370,9 @@ function drawResident(state, scene) {
             glow.setMatrixAt(0, pose);
             glow.instanceMatrix.needsUpdate = true;
         }
-        for (const {mesh, parts} of layers) {
-            for (let i = 0; i < parts.length; i++) {
-                const {bone, local} = parts[i];
-                mesh.setMatrixAt(i, pose.multiplyMatrices(bone.matrixWorld, local));
+        for (const {mesh, bones} of layers) {
+            for (let i = 0; i < bones.length; i++) {
+                mesh.setMatrixAt(i, bones[i].matrixWorld);
             }
             mesh.instanceMatrix.needsUpdate = true;
         }

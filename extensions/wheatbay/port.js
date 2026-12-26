@@ -17,16 +17,6 @@ function portNoise(east, south) {
     return value - Math.floor(value);
 }
 
-function gableGeometry() {
-    const outline = new THREE.Shape();
-    outline.moveTo(-0.5, 0);
-    outline.lineTo(0.5, 0);
-    outline.lineTo(0, 1);
-    outline.closePath();
-    const geometry = new THREE.ExtrudeGeometry(outline, {depth: 1, bevelEnabled: false});
-    return geometry.translate(0, 0, -0.5);
-}
-
 function portQuayEdge(east) {
     return 16.48 + 0.039 * (east + 5.2) ** 2;
 }

@@ -69,6 +69,10 @@ function climateMenu() {
 }
 
 // 缓存的地形保留原有边界及高差。草地、圩田和潮滩各自使用一套季节色。
+function meadowStripe(x,z) {
+    return 0.5 + 0.29 * Math.sin(x * 0.81 + Math.cos(z * 0.64)) + 0.21 * Math.cos(z * 1.31 + x * 0.19);
+}
+
 function seasonMeadow(region, season, snowy) {
     const palettes = [
         ['#a5cf65', '#68ac50', '#c69843', '#bacdb2'],
@@ -78,9 +82,8 @@ function seasonMeadow(region, season, snowy) {
     ];
     const tint = new THREE.Color(palettes[region][season]);
     const frost = new THREE.Color('#edf6fc');
-    return (color, x, z) => {
-        const stripe = 0.5 + 0.29 * Math.sin(x * 0.81 + Math.cos(z * 0.64)) + 0.21 * Math.cos(z * 1.31 + x * 0.19);
-        const weight = region === 3 ? 0.075 : region === 2 ? 0.105 : [0.32, 0.16, 0.5, 0.22][season];
+    const weight = region === 3 ? 0.075 : region === 2 ? 0.105 : [0.32, 0.16, 0.5, 0.22][season];
+    return (color, x, z, stripe = meadowStripe(x,z)) => {
         color.lerp(tint, weight * (0.73 + 0.43 * stripe));
         if (snowy && region !== 3) color.lerp(frost, 0.41 + 0.43 * stripe);
     };
