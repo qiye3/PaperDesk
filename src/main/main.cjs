@@ -10,7 +10,7 @@ const Corrections = require('../shared/corrections.js');
 const {createWorkspaceApi} = require('../mcp/workspace-api.cjs');
 const {startBridge} = require('../mcp/bridge.cjs');
 const {createCodeRunner} = require('./code-runner.cjs');
-const {catalog, createSession} = require('./codex-grader.cjs');
+const {catalog, createSession, setProfileReader} = require('./codex-grader.cjs');
 const {createQueue} = require('./grading-queue.cjs');
 const variants = require('./variants.cjs');
 const zhiyan = require('./zhiyan.cjs');
@@ -100,6 +100,7 @@ async function saveArchive(defaultPath,entries){const result=await dialog.showSa
 const safeName=s=>String(s||'paperdesk').replace(/[^\w-]/g,'_').slice(0,120);
 if(lock)app.whenReady().then(async()=>{
  dir=path.join(app.getPath('userData'),'workspace');store=openStore(path.join(dir,'exam.sqlite'));service=createExamService(store,now);
+ setProfileReader(() => service.get()?.settings?.codexDirectory);
  codeRunner = createCodeRunner(() => service.get());
  handle('pd:run-code', request => {
   advance();

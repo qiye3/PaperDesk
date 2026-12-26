@@ -22,7 +22,7 @@ function run(binary, cwd, {model, effort}, prompt, signal, onText) {
     return new Promise((resolve, reject) => {
         const child = spawn(binary, ['app-server', '--stdio', '-c', 'mcp_servers={}', '-c', 'web_search="disabled"',
             '--disable', 'shell_tool', '--disable', 'multi_agent', '--disable', 'hooks'], {
-            cwd, env: {...process.env, CODEX_HOME: codexHome}, stdio: ['pipe', 'pipe', 'ignore'],
+            cwd, env: {...process.env, CODEX_HOME: codexHome()}, stdio: ['pipe', 'pipe', 'ignore'],
         });
         let closed = false;
         let threadId;

@@ -6,7 +6,20 @@ const path = require('node:path');
 const {spawn, execFile} = require('node:child_process');
 const convert = require('node:util').promisify(execFile);
 const home = os.homedir();
-const codexHome = path.join(home, '.codex');
+let readProfile = () => 'auto';
+
+function setProfileReader(reader) {
+    readProfile = reader;
+}
+
+function codexHome(root = home) {
+    const profile = readProfile();
+    if (profile === '.codex' || profile === '.codex-e') {
+        return path.join(root, profile);
+    }
+    const preferred = path.join(root, '.codex-e');
+    return fs.existsSync(path.join(preferred, 'auth.json')) ? preferred : path.join(root, '.codex');
+}
 const executables = [
     '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
     path.join(home, '.local/bin/codex'), '/opt/homebrew/bin/codex', '/usr/local/bin/codex',
@@ -14,7 +27,7 @@ const executables = [
 const {efforts} = require('../shared/codex-settings.js');
 
 function catalog() {
-    const file = path.join(codexHome, 'models_cache.json');
+    const file = path.join(codexHome(), 'models_cache.json');
     const models = new Map([['gpt-6.1-sol', efforts]]);
     if (fs.existsSync(file)) {
         try {
@@ -122,7 +135,7 @@ function invoke(binary, args, directory, prompt, signal) {
     return new Promise((resolve, reject) => {
         const child = spawn(binary, args, {
             cwd: directory, signal, timeout: 15 * 60 * 1000,
-            env: {...process.env, CODEX_HOME: codexHome},
+            env: {...process.env, CODEX_HOME: codexHome()},
             stdio: ['pipe', 'ignore', 'pipe'],
         });
         let diagnostic = '';
@@ -203,4 +216,4 @@ async function structured(config, signal, schema, prepareInput, session) {
     }
 }
 
-module.exports = {createSession, codexHome, executables, catalog, grade, prepare, structured, addAttachment};
+module.exports = {createSession, codexHome, setProfileReader, executables, catalog, grade, prepare, structured, addAttachment};

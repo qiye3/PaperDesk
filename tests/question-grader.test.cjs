@@ -81,3 +81,33 @@ test('单题与整卷串行复用同一个专用会话，重启后仍按 ID 续�
     assert.deepEqual(calls.map(args => args.includes('resume') && args.includes(id)), [false, true, true]);
     assert.ok(calls.every(args => !args.includes('--last')));
 });
+
+test('自动选择配置目录，手动切换时仅续用本目录的批改会话', async t => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const {codexHome, setProfileReader} = require('../src/main/codex-grader.cjs');
+    const session = require('../src/main/codex-session.cjs');
+    const directory = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'pd-profile-'));
+    t.after(() => fs.rmSync(directory, {recursive: true, force: true}));
+    t.after(() => setProfileReader(() => 'auto'));
+    assert.equal(codexHome(directory), path.join(directory, '.codex'));
+    fs.mkdirSync(path.join(directory, '.codex-e'));
+    fs.writeFileSync(path.join(directory, '.codex-e', 'auth.json'), '{}');
+    assert.equal(codexHome(directory), path.join(directory, '.codex-e'));
+
+    const sessions = new Map();
+    async function execute(binary, cwd, args, prompt, signal, timeout, profileHome) {
+        const profile = path.basename(profileHome);
+        const resumed = args.includes('resume') ? args.at(-2) : undefined;
+        assert.equal(resumed, sessions.get(profile));
+        const id = crypto.randomUUID();
+        sessions.set(profile, id);
+        fs.writeFileSync(args[args.indexOf('-o') + 1], '{}');
+        return id;
+    }
+    for (const profile of ['.codex', '.codex-e', '.codex', '.codex-e']) {
+        setProfileReader(() => profile);
+        await session.invoke(directory, {model: 'gpt-test', effort: 'medium'}, new AbortController().signal, {}, '批改', execute);
+        assert.ok(sessions.has(profile));
+    }
+});

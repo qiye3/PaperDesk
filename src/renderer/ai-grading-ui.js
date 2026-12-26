@@ -2,7 +2,7 @@
 window.PaperdeskAI = (() => {
     const bridge = window.paperdesk;
     const enabled = Boolean(bridge?.gradingModels);
-    const models = enabled ? bridge.gradingModels() : {};
+    let models;
     const labels = {queued: '等待 AI 批改', done: 'AI 已批改', partial: 'AI 批改 · 待复核', failed: 'AI 批改失败'};
     let running = enabled ? bridge.runningGrading() : null;
     bridge?.onGradingProgress?.(id => {
@@ -21,6 +21,8 @@ window.PaperdeskAI = (() => {
 
     function settings(state, opts, ic) {
         if (!enabled) return '';
+        models = bridge.gradingModels();
+        const directories = [['auto', '自动（优先 ~/.codex-e）'], ['.codex-e', '~/.codex-e'], ['.codex', '~/.codex']];
         const rows = Object.entries(purposes).map(([purpose, label]) => {
             const {model, effort} = preferences(state, purpose);
             const choices = [...new Set([model, ...Object.keys(models)])];
@@ -34,6 +36,8 @@ window.PaperdeskAI = (() => {
         }).join('');
         return `<section class="panel ai-settings">
             <div class="ai-heading"><h3>AI 模型设置</h3><span>仅对新任务生效</span></div>
+            <label class="ai-saving"><strong>Codex 配置目录</strong>
+                <span class="ai-choice"><select id="codexDirectory">${opts(directories, state.settings.codexDirectory || 'auto')}</select>${ic('down')}</span></label>
             <div class="codex-purpose ai-columns"><span>用途</span><span>Codex 模型</span><span>思考强度</span></div>
             ${rows}
             <label class="ai-saving"><span><strong>辅导省额模式</strong>
@@ -48,6 +52,13 @@ window.PaperdeskAI = (() => {
 
     function bindSettings(mutate, render) {
         if (!enabled) return;
+        const directory = document.getElementById('codexDirectory');
+        directory.onchange = () => {
+            mutate(state => {
+                state.settings.codexDirectory = directory.value;
+            });
+            render();
+        };
         const saving = document.getElementById('tutorEconomy');
         saving.onchange = () => {
             if (!mutate(state => { state.settings.tutorEconomy = saving.checked; })) saving.checked = !saving.checked;

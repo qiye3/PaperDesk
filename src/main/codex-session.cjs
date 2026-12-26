@@ -35,11 +35,11 @@ function argumentsFor(config, session, job, images) {
     }
     return [...args, '-'];
 }
-function run(binary, directory, args, prompt, signal, timeout) {
+function run(binary, directory, args, prompt, signal, timeout, profileHome) {
     return new Promise((resolve, reject) => {
         const child = spawn(binary, args, {
             cwd: directory,
-            env: {...process.env, CODEX_HOME: codexHome},
+            env: {...process.env, CODEX_HOME: profileHome},
             signal,
             timeout,
         });
@@ -68,7 +68,9 @@ function run(binary, directory, args, prompt, signal, timeout) {
                     diagnostic + events,
                 );
             if (/usage_limit|rate_limit|quota exceeded/i.test(diagnostic)) return reject(Error('Codex 额度不足或已限流'));
-            if (/unauthorized|login required|401|not logged in/i.test(diagnostic)) return reject(Error('请先登录 Codex'));
+            if (/unauthorized|login required|401|not logged in/i.test(diagnostic)) {
+                return reject(Error(`Codex 登录失效（~/${path.basename(profileHome)}），请在 AI 模型设置中切换配置目录或重新登录`));
+            }
             if (/model_not_found|not supported|invalid.*effort/i.test(diagnostic)) return reject(Error('请检查模型和思考强度'));
             reject(Error(expired ? 'missing_session' : 'Codex 请求失败，请检查网络或稍后重试'));
         });
@@ -80,7 +82,10 @@ async function invoke(directory, config, signal, schema, prompt, execute = run, 
     if (!binary) {
         throw Error('未安装 Codex CLI');
     }
-    const sessionPath = path.join(directory, 'session.txt');
+    // 原有 session.txt 属于 .codex，切换目录时不能跨账号续用。
+    const profileHome = codexHome();
+    const sessionFile = path.basename(profileHome) === '.codex-e' ? 'session-e.txt' : 'session.txt';
+    const sessionPath = path.join(directory, sessionFile);
     const prior = fs.existsSync(sessionPath) ? fs.readFileSync(sessionPath, 'utf8').trim() : '';
     const session = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(prior) ? prior : null;
     // 会话目录在重启后仍可解析，单次的格式文件和结果另存，完成后清理。
@@ -89,7 +94,7 @@ async function invoke(directory, config, signal, schema, prompt, execute = run, 
     const job = fs.mkdtempSync(path.join(directory, 'request-'));
     try {
         fs.writeFileSync(path.join(job, 'shape.json'), JSON.stringify(schema));
-        const start = (id) => execute(binary, studio, argumentsFor(config, id, job, images), prompt, signal, timeout);
+        const start = (id) => execute(binary, studio, argumentsFor(config, id, job, images), prompt, signal, timeout, profileHome);
         let id;
         try {
             id = await start(session);

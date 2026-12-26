@@ -457,6 +457,9 @@ test('同一天跨重启和换模型只设计一次，保留手写注记，正�
     assert.equal(count, 1);
 });
 test('优先续用设计会话，只有明确丢失时新建，采用当前模型配置', async (t) => {
+    const {setProfileReader} = require('../src/main/codex-grader.cjs');
+    setProfileReader(() => '.codex');
+    t.after(() => setProfileReader(() => 'auto'));
     const directory = temporary(t);
     const id = crypto.randomUUID();
     const nextId = crypto.randomUUID();
