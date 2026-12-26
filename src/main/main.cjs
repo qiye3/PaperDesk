@@ -1,4 +1,12 @@
-const {app,BrowserWindow,ipcMain,dialog,shell,powerMonitor,Menu,clipboard}=require('electron');
+const {app,BrowserWindow,ipcMain,dialog,shell,powerMonitor,Menu,clipboard,systemPreferences}=require('electron');
+const {setImmediate: nextTurn} = require('node:timers/promises');
+// 单窗口由 Paperdesk 从工作区恢复，避免 AppKit 再尝试还原上次的原生窗口。
+if (process.platform === 'darwin') {
+ systemPreferences.registerDefaults({
+  ApplePersistenceIgnoreState: true,
+  NSQuitAlwaysKeepsWindows: false,
+ });
+}
 const path=require('node:path'),fs=require('node:fs');
 const {openStore}=require('./storage.cjs');
 const {createExamService}=require('./exam.cjs');
@@ -101,6 +109,8 @@ function sync(channel,fn){ipcMain.on(channel,(e,...a)=>{try{allowed(e);e.returnV
 async function saveArchive(defaultPath,entries){const result=await dialog.showSaveDialog(win,{title:'保存 Paperdesk 文件包',defaultPath,filters:[{name:'ZIP 文件包',extensions:['zip']}]});if(result.canceled||!result.filePath)return false;atomicWrite(result.filePath,writeZip(entries));return true}
 const safeName=s=>String(s||'paperdesk').replace(/[^\w-]/g,'_').slice(0,120);
 if(lock)app.whenReady().then(async()=>{
+ // 先让系统完成启动事件，再同步打开 SQLite，避免占住原生窗口恢复回调。
+ await nextTurn();
  dir=path.join(app.getPath('userData'),'workspace');store=openStore(path.join(dir,'exam.sqlite'));service=createExamService(store,now);
  setProfileReader(() => service.get()?.settings?.codexDirectory);
  codeRunner = createCodeRunner(() => service.get());
