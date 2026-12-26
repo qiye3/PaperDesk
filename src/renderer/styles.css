@@ -2315,21 +2315,25 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
 .review-summary {gap: 6px; padding: 6px 16px}
 .review-summary .ai-job {gap: 5px; font-size: 11px}
 .review-summary .ai-job strong {font-size: 12px}
-#reviewStats:not([hidden]) {display: contents}
+/* 空间不足时按整组换行，题号设置始终跟随批改与订正控件。 */
+#reviewStats:not([hidden]), .review-controls {
+    display: flex;
+    align-items: center;
+    flex: 1 0 max-content;
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+}
+.review-summary {column-gap: 18px}
+#reviewStats > [data-diagnosis] {margin-left: auto}
+#reviewStats:has([data-diagnosis]) .review-events {margin-left: 4px}
+.review-controls .review-tools {flex: none}
 .review-tools {margin-left: auto; display: flex; gap: 8px; align-items: center}
 .review-tools .analysis-tabs button {font-size: 12px; padding: 3px 8px}
 .review-question-nav[data-layout="hidden"] {display: none}
 .review-question-nav[data-layout="line"] {flex-wrap: nowrap; padding-block: 6px}
 .review-question-nav[data-layout="line"] .review-question-chip {flex: none; white-space: nowrap; padding: 4px 8px; gap: 5px; scroll-margin-inline: 12px}
 .review-question-nav[data-layout="expanded"] {max-height: min(32vh, 320px)}
-.review-harvest {position: relative}
-.review-harvest > summary {cursor: pointer; list-style: none}
-.review-harvest[open] > summary {background: var(--accent-bg); color: var(--accent)}
-.review-harvest > .reviewRewards {
-    position: absolute; top: calc(100% + 6px); right: 0; z-index: 12;
-    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
-    padding: 12px; box-shadow: var(--shadow); width: min(340px, 50vw); max-height: 40vh; overflow: auto;
-}
 #reviewRewards:empty {display: none}
 .reviewRewards, .rewardDetails {
     display: flex;
@@ -2337,7 +2341,16 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
     gap: 6px 12px;
     color: var(--sub);
 }
-.reviewRewards > .icon {width: 16px; height: 16px; flex: none}
+.rewardDetails .rewardLink:is(.earned-xp, .earned-coins) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    font-weight: 550;
+}
+.rewardDetails .rewardLink.earned-xp {color: var(--green)}
+.rewardDetails .rewardLink.earned-coins {color: var(--amber)}
+.rewardDetails .rewardLink .icon {width: 15px; height: 15px}
 .rewardDetails {flex: 1; flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere}
 .rewardDetails b {font-weight: 600; color: var(--text)}
 .rewardDetails .rewardLink {

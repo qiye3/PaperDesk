@@ -31,18 +31,17 @@ window.PaperdeskAttemptsUI = {
             let back = resume || '';
             let destination = '';
             const progress = [];
-            if (xp) {
-                progress.push('本场贡献 ' + xp + ' 经验');
+            // 每日答题与订正分别入账，复盘只汇总本场已经结算的奖励。
+            const dailyCoins = rewards.dailyReward?.amount ?? 0;
+            if (eligible || xp || coins || dailyCoins) {
+                const coinIcon = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9h6v6H9z"/></svg>';
+                const breakdown = dailyCoins ? `每日一题 +${dailyCoins}，订正 +${coins}` : '订正金币 +' + coins;
+                parts.push(`<button class="rewardLink earned-xp" data-page="wheatbay" data-farm-view="level" title="查看麦穗湾等级">${ic('sprout')}+${xp} 经验</button>`);
+                parts.push(`<button class="rewardLink earned-coins" data-page="wheatbay" data-farm-view="wallet" title="${breakdown} · 查看钱包">${coinIcon}+${coins + dailyCoins} 金币</button>`);
             }
             if (level) progress.push('升至 Lv.' + level);
             if (rewards.unlocks?.length) progress.push('解锁' + rewards.unlocks.join('、'));
             if (progress.length) parts.push(link('level', progress.join(' · ')));
-            if (rewards.dailyReward) {
-                const {makeup, amount} = rewards.dailyReward;
-                const label = makeup ? '每日一题补做' : '每日一题';
-                parts.push(link('wallet', label + ' +' + amount + ' 金币'));
-            }
-            if (coins) parts.push(link('wallet', '订正金币 +' + coins));
             if (receipt?.newItem) {
                 parts.unshift(`<span>已获得 <b>${esc(receipt.name)}</b></span>`);
                 if (!resume) {
@@ -82,15 +81,7 @@ window.PaperdeskAttemptsUI = {
             }
             const action = back ? `<button class="btn small${goal?.ready ? ' on' : ''}" data-page="wheatbay" ${destination}>${esc(back)}${ic('arrowright')}</button>` : '';
             return `<div class="reviewRewards" role="group" aria-label="麦穗湾">
-                ${ic('sprout')}<div class="rewardDetails">${parts.join('')}</div>${action}</div>`;
-        }
-
-        function rewardMenu(attempt) {
-            const content = rewardLine(attempt);
-            if (!content) {
-                return '';
-            }
-            return `<details class="review-harvest"><summary class="btn small">${ic('sprout')}收获</summary>${content}</details>`;
+                <div class="rewardDetails">${parts.join('')}</div>${action}</div>`;
         }
 
         function navigationTools() {
@@ -132,12 +123,6 @@ window.PaperdeskAttemptsUI = {
                     localStorage.setItem('review.layout', nav.dataset.layout);
                 };
             }
-            root.addEventListener('click', event => {
-                const menu = root.querySelector('.review-harvest[open]');
-                if (menu && !menu.contains(event.target)) {
-                    menu.open = false;
-                }
-            });
         }
 
         const outcomeIcons = {correct: 'check', partial: 'partial', incorrect: 'close', pending: 'clock'};
@@ -190,7 +175,7 @@ window.PaperdeskAttemptsUI = {
             const rewards = document.getElementById('reviewRewards');
             const attempt = currentAttempt();
             if (rewards && attempt) {
-                rewards.innerHTML = rewardMenu(attempt);
+                rewards.innerHTML = rewardLine(attempt);
             }
         }
 
@@ -592,19 +577,22 @@ window.PaperdeskAttemptsUI = {
             const elapsed = attempt.training ? '' : ' · ' + fmtTime(attempt.elapsed);
             const subtitle = summary + elapsed + ' · ' + esc(attempt.date);
             return header('作答复盘', subtitle, returnToFarm + retry + actions) + `<section class="attempt-review">${recoveryHTML()}${compactAI ? '' : badge}
-                <div class="review-summary">${modeControls}${correctionControls}
+                <div class="review-summary">
                     <div id="reviewStats"><strong id="reviewTotal">${gradeText(attempt)}</strong><span id="reviewProgress">${result.gradedCount}/${result.count} 题已批</span>
                     ${compactAI ? `<div title="${esc(attempt.aiGrading.model)} · ${esc(attempt.aiGrading.effort)}">${badge}</div>` : ''}
                     <div class="review-outcome-counts" aria-label="判定统计">${['correct', 'partial', 'incorrect'].map(value => `<span class="review-outcome-count ${value}" data-review-count="${value}" aria-label="${grading.outcomeLabels[value]} ${result.outcomes[value]} 题" title="${grading.outcomeLabels[value]}">${ic(outcomeIcons[value])}${result.outcomes[value]}</span>`).join('')}</div>
+                    <div id="reviewRewards" aria-live="polite">${rewardLine(attempt)}</div>
                     ${result.legacy && !result.legacyOnly ? `<span class="smallmuted">原录入总分 ${result.legacy.score}/${result.legacy.total}</span>` : ''}
                     ${!attempt.practice ? '<button class="btn small on" data-diagnosis>考后诊断</button>' : ''}
                     ${native?.openZhiyan && !getState().active && attempt.stage === 'done' && attempt.training?.kind !== 'calc'
                         ? '<button class="btn small" data-zy-review>知识点复盘</button>' : ''}
                     ${attempt.report ? '<button class="btn small" data-review-action="report">整卷批改</button>' : ''}
                     ${attempt.events.length ? `<details class="review-events"><summary>考试事件 ${attempt.events.length}</summary><div>${attempt.events.map(event => `<p>${esc(PaperdeskTime.dateTime(event.time))} ${esc(event.type)}</p>`).join('')}</div></details>` : ''}
-                    <div id="reviewRewards" aria-live="polite">${rewardMenu(attempt)}</div>
                     </div>
-                    ${navigationTools()}
+                    <div class="review-controls">
+                        ${modeControls}${correctionControls}
+                        ${navigationTools()}
+                    </div>
                 </div>
                 <nav class="review-question-nav" aria-label="逐题查看与批改">${chips}</nav>
                 ${body}
