@@ -157,6 +157,9 @@ window.PaperdeskAnalyticsUI = function ({openModal, mdHTML, getState, esc, opts,
         return header('训练分析', sessions.length + ' 场考试与训练 · 不含自由练习', filters) + `
             <div class="contentpage analysis-page">
                 ${tabs}
+                <button class="btn small statistics-jump">查看训练统计 ↓</button>
+                <div id="studyReport"></div>
+                <div class="analysis-heading training-heading"><h3>训练统计</h3><span>按顶部时间与目录筛选</span></div>
                 <div class="metric-grid" aria-label="选择趋势指标">${cards}</div>
                 <div class="analysis-charts">
                     <section class="panel"><div class="analysis-heading"><h3>${labels[metric]}趋势</h3><span>${count} 场</span></div>
@@ -180,7 +183,26 @@ window.PaperdeskAnalyticsUI = function ({openModal, mdHTML, getState, esc, opts,
             </div>`;
     }
 
+    function updateStudyReport() {
+        if (!document.getElementById('studyReport')) return;
+        PaperdeskStudyReport({
+            state: getState(), esc, mdHTML, openModal, review,
+            showProfile(id) {
+                Object.assign(profileOptions, {active: id, repeat: 'first', period: false, matrix: false});
+                days = 0;
+                folder = '';
+                tab = 'profile';
+                render();
+            },
+        });
+    }
+    window.paperdesk?.onStudyReport?.(updateStudyReport);
+
     function bind() {
+        if (tab === 'overview') {
+            updateStudyReport();
+            document.querySelector('.statistics-jump').onclick = () => document.querySelector('.training-heading').scrollIntoView({block: 'start'});
+        }
         document.getElementById('analysisDays').onchange = event => {
             days = Number(event.target.value);
             render();

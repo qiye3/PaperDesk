@@ -1,5 +1,5 @@
 // 按完整历史判定首次作答，再应用日期和目录筛选。自由练习仍在考试行为中统计。
-window.PaperdeskAbilityProfile = function ({ state, openModal, mdHTML, esc, profileOptions }) {
+window.PaperdeskAbilityProfile = function ({ state, openModal, mdHTML, esc, profileOptions, preview = false }) {
     const app = document.querySelector('#portrait');
     const $ = (selector) => app.querySelector(selector);
     const today = PaperdeskDaily.localDate(new Date());
@@ -171,6 +171,10 @@ window.PaperdeskAbilityProfile = function ({ state, openModal, mdHTML, esc, prof
                 : '表现分 · 满分 100　／　不足 5 题留空') +
             '</div>'
         );
+    }
+    if (preview) {
+        const first = data.filter(row => !row.repeat);
+        return radar(ids.map(id => obs(first, id)));
     }
     function spark(g) {
         const points = [...Map.groupBy(g, (x) => x.session).values()]

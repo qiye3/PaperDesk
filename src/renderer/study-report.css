@@ -1,0 +1,245 @@
+@scope (#studyReport, .profile-popup) {
+    #diagnosticHome[hidden] {
+        display: none;
+    }
+    #diagnosticHome {
+        color: var(--text);
+        font-size: 13px;
+    }
+    #diagnosticHome .hero35 {
+        display: grid;
+        grid-template-columns: 1.7fr 1fr;
+        align-items: center;
+        padding: 20px 30px;
+        gap: 32px;
+    }
+    .eyebrow {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--accent);
+    }
+    .eyebrow span,
+    .foot35,
+    .findings span,
+    .proof35 small {
+        font-size: 12px;
+        color: var(--sub);
+        font-weight: 400;
+    }
+    .story h2 {
+        font-size: clamp(20px, 2.05cqw, 27px);
+        line-height: 1.5;
+        margin: 15px 0 10px;
+        letter-spacing: 0.15px;
+    }
+    #diagnosticHome p {
+        font-size: 14px;
+        color: var(--sub);
+        line-height: 1.85;
+        margin: 0;
+    }
+    .findings {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        margin-top: 27px;
+        border-top: 1px solid var(--line);
+        padding-top: 20px;
+    }
+    .findings button {
+        color: var(--text);
+        text-align: left;
+        padding: 0 10px 0 0;
+    }
+    .findings button + button {
+        padding-left: 22px;
+        border-left: 1px solid var(--line);
+    }
+    .findings strong {
+        display: block;
+        margin: 7px 0 5px;
+        font-size: 15px;
+    }
+    .findings small {
+        font-weight: 400;
+        font-size: 12px;
+        color: var(--sub);
+    }
+    .findings button div {
+        color: var(--sub);
+        font-size: 12px;
+    }
+    .findings b {
+        font-size: 19px;
+        color: var(--accent);
+        font-weight: 600;
+    }
+    .findings button:hover strong,
+    .heading35 button,
+    .jump,
+    .action35 button:last-child {
+        color: var(--accent);
+    }
+    .rad35 {
+        text-align: center;
+    }
+    .rad35 .skill-radar {
+        height: 245px;
+    }
+    .jump {
+        margin-top: 9px;
+        font-size: 13px;
+    }
+    .heading35 {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 24px 2px 12px;
+    }
+    #diagnosticHome h3 {
+        margin: 0;
+        font-size: 16px;
+    }
+    #diagnosticHome .work35 {
+        display: grid;
+        grid-template-columns: 43% 1fr;
+        gap: 23px;
+        padding: 18px;
+    }
+    .queue {
+        display: grid;
+        gap: 5px;
+    }
+    .queue button {
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        text-align: left;
+        border-radius: 7px;
+        padding: 17px;
+        color: var(--text);
+    }
+    .queue button:hover {
+        background: var(--side);
+    }
+    .queue button[aria-pressed='true'] {
+        background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+        color: var(--accent);
+    }
+    .queue button span {
+        margin-left: auto;
+        font-size: 20px;
+        color: var(--muted);
+    }
+    .queue i {
+        font-style: normal;
+        font-size: 13px;
+        align-self: flex-start;
+        line-height: 21px;
+        color: var(--muted);
+    }
+    .queue strong {
+        font-size: 14px;
+    }
+    #diagnosticHome .queue p {
+        font-size: 13px;
+        margin-top: 4px;
+    }
+    #case35 {
+        border-left: 1px solid var(--line);
+        padding: 9px 12px 9px 25px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+    }
+    #diagnosticHome #case35 h3 {
+        font-size: 19px;
+        margin: 13px 0 7px;
+    }
+    .train35 {
+        font-size: 13px;
+        line-height: 1.8;
+        margin: 14px 0 20px;
+        color: var(--sub);
+    }
+    .train35 b {
+        color: var(--text);
+        margin-right: 10px;
+    }
+    .action35 {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+    }
+    .action35 button:last-child {
+        margin-left: auto;
+        font-size: 13px;
+    }
+    .foot35 {
+        padding: 14px 2px;
+    }
+    .proof35 {
+        border-top: 1px solid var(--line);
+        padding: 10px 0;
+    }
+    .proof35 summary {
+        cursor: pointer;
+    }
+    .proof35 b {
+        color: var(--accent);
+        margin-right: 12px;
+    }
+    .proof35 small {
+        display: block;
+        margin-left: 16px;
+    }
+    #draft35 {
+        background: var(--bg);
+        color: var(--text);
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 12px;
+        font: inherit;
+        resize: vertical;
+    }
+    @container (max-width:940px) {
+        #diagnosticHome .hero35,
+        #diagnosticHome .work35 {
+            grid-template-columns: 1fr;
+        }
+        #case35 {
+            border: 0;
+            padding: 12px;
+        }
+        .rad35 .skill-radar {
+            height: 220px;
+        }
+        .findings button + button {
+            padding-left: 8px;
+        }
+    }
+
+    .report-status {
+        font-size: 13px;
+        color: var(--sub);
+        padding: 6px 0 15px;
+    }
+    #diagnosticHome .skill-radar {
+        max-width: 355px;
+    }
+    #diagnosticHome .story h2 {
+        overflow-wrap: anywhere;
+    }
+    #case35 {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+}
+.training-heading {
+    margin: 16px 0 12px;
+}
+.statistics-jump {float:right;margin-top:4px}.training-heading{scroll-margin-top:14px}

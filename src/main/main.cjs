@@ -22,6 +22,7 @@ let tutor;
 let gradingQueue;
 let questionGrader;
 let gradingTimer;
+let studyReports;
 let codeRunner;
 let mcpBridge;
 const mcpPreparations = new Map();
@@ -321,7 +322,13 @@ if(lock)app.whenReady().then(async()=>{
  handle('pd:cancel-question-grade', () => questionGrader.cancel());
  sync('pd:grading-models', catalog);
  sync('pd:grading-running', () => gradingQueue.running() || null);
+ studyReports = require('./study-report.cjs').createReports({
+  service, directory: dir, publish: () => emit('pd:study-report-updated'),
+ });
+ sync('pd:study-report', () => studyReports.read());
+ handle('pd:retry-study-report', () => studyReports.poll(true));
  gradingTimer = setInterval(() => {
+  studyReports.poll();
   gradingQueue.poll().catch(error => console.error('保存自动批改结果失败', error.message));
  }, 1500);
  timer=setInterval(advance,500);powerMonitor.on('suspend',()=>event('系统休眠'));powerMonitor.on('resume',()=>{advance();event('系统恢复')});
@@ -359,6 +366,7 @@ app.on('before-quit', () => {
  variantJob?.abort();
  tutor?.cancel();
  questionGrader?.cancel();
+ studyReports?.stop();
  gradingQueue?.stop();
  codeRunner?.cancel();
 });
