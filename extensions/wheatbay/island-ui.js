@@ -72,7 +72,7 @@ function setFolded(value) {
     send('foldToday', {folded});
 }
 function syncVisibility() {
-    sceneCovered = element('albumCheckout').open || !element('atlas').hidden || element('showcase').open || element('album').open || element('balance').open;
+    sceneCovered = picnicDialog.open || element('albumCheckout').open || !element('atlas').hidden || element('showcase').open || element('album').open || element('balance').open;
     scene?.sync();
     preview.sync();
 }
@@ -305,7 +305,7 @@ function ownedAction(item) {
     const reward = 'data-reward="' + esc(item.date) + '"';
     const type = items.placement[item.kind];
     if (items.isSeed(item.kind)) {
-        return button('plan', '选地播种 · 每格 ' + farm.seedPrices.seed + ' 金币', 'primary', reward + ' data-type="' + type + '"');
+        return button('plan', '选地播种 · 每格 ' + farm.seedPrice(type, true) + ' 金币', 'primary', reward + ' data-type="' + type + '"');
     }
     if (items.onSea(item.kind) && farm.inStock(item)) {
         return button('light', '放到海上', 'primary', reward);
@@ -517,8 +517,9 @@ function prices(priceTab) {
     } else if (priceTab === 'seeds') {
         headers = ['作物', '每格', '成熟', '收成'];
         rows = Object.entries(farm.seedPrices).map(([type, price]) => {
-            if (type === 'seed') {
-                return ['限定种子', price, items.duration(items.minutes.seed), '对应作物 ×2'];
+            if (type === 'seed' || type === 'root') {
+                const crop = type === 'root' ? '胡萝卜' : '小麦';
+                return ['限定' + crop, price, items.duration(items.minutes.seed), crop + ' ×2'];
             }
             const [name, , , minutes] = items.crops[type];
             return [name, price, items.duration(minutes), '1 ' + items.stock[type]];
@@ -555,6 +556,8 @@ function prices(priceTab) {
 
 // 收成图标独立于三维场景，库存变化时只需更新数量。
 const harvestArt = {
+    biscuit: '<text x="2" y="39" font-size="37">🫓</text>',
+    bread: '<text x="2" y="39" font-size="37">🍞</text>',
     wheat: `<g transform="rotate(30 24 24)">
         <path d="M24 41V11M24 34Q12 32 12 21Q21 23 24 34" fill="#94a64a" stroke="#93722d" stroke-width="2.5" stroke-linecap="round"/>
         <path fill="#e59822" d="M24 32Q13 31 15 22Q24 24 24 32M24 24Q13 23 15 14Q24 16 24 24M24 16Q13 15 15 6Q24 8 24 16"/>
@@ -648,7 +651,7 @@ function choices() {
         const type = items.placement[item.kind];
         const time = items.duration(farm.growingMinutes(here().cells, selected, 'seed'));
         const label = `<span>${esc(item.name)}<small>${time}</small></span>`;
-        options.push(button('plan', cropIcon(type) + label + money(farm.seedPrices.seed),
+        options.push(button('plan', cropIcon(type) + label + money(farm.seedPrice(type, true)),
             '', `data-type="${type}" data-reward="${item.date}"`));
     }
     if (recent.length > 2) options.push(button('moreItems', '更多种子 ›', 'trayLink'));
@@ -686,7 +689,7 @@ function sowBar() {
     const variety = reward ? 'seed' : type;
     const item = game.collection.find(entry => entry.date === reward);
     const name = item?.name || items.crops[type][0];
-    const unit = farm.seedPrices[variety];
+    const unit = farm.seedPrice(type, reward);
     const cost = unit * indices.length;
     const times = (indices.length ? indices : [null]).map(i => farm.growingMinutes(here().cells, i, variety));
     const first = Math.min(...times);
@@ -791,6 +794,11 @@ function detail() {
             : button('produce', (mill ? '磨面' : '喂鸡') + ' · 小麦 −' + cost, 'trayPay');
     } else if (cell.type === 'house' || cell.type === 'barn') {
         html += button('materials', '查看收成', 'trayPay');
+        if (cell.type === 'house' && game.current === 0) {
+            html += button('picnicOpen', '送给小禾', 'trayLink');
+            const ready = game.picnic.batch?.due <= Date.now();
+            html += button('picnicOpen', ready ? '烤炉 · 可收取' : '烤炉', 'trayLink', 'data-type="oven"');
+        }
     }
     if (!cell.crop) {
         html += button('moving', '移动' + money(farm.moveCost(cell.type)), 'trayLink');
@@ -869,8 +877,9 @@ function markers() {
         return;
     }
     const pins = !surveying() ? [] : landLocks();
-    const placing = ['plan', 'stored', 'moving', 'choices', 'terrain'].includes(screen);
+    const placing = ['picnic', 'plan', 'stored', 'moving', 'choices', 'terrain'].includes(screen);
     element('markers').classList.toggle('placing', placing);
+    element('markers').classList.toggle('picnicPick', screen === 'picnic');
     if (!surveying()) addCellMarkers(pins);
     element('pins').innerHTML = pins.join('');
 }
@@ -890,7 +899,7 @@ function addCellMarkers(pins) {
     const grouped = (screen === 'home' || screen === 'detail') ? portHarvestBeds(pins) : null;
     const editing = screen === 'terrain';
     const selectingSeeds = seedSelection() || laying();
-    const choosing = screen === 'plan' || screen === 'stored' || selectingSeeds;
+    const choosing = screen === 'picnic' || screen === 'plan' || screen === 'stored' || selectingSeeds;
     const showSpaces = choosing || editing || screen === 'choices' || screen === 'moving';
     const ground = terrainEditor.preview().ground;
     const origins = screen === 'stored'
@@ -903,16 +912,23 @@ function addCellMarkers(pins) {
             continue;
         }
         const cell = here().cells[index];
+        if (screen === 'picnic' && !picnicSpots.includes(index)) {
+            continue;
+        }
         if (screen === 'moving' && cell && index !== selected) continue;
         const inspect = selectingSeeds && !laying() && cell?.crop;
-        if (cell && !inspect && (choosing || editing)) {
+        if (cell && screen !== 'picnic' && !inspect && (choosing || editing)) {
             continue;
         }
         if (ground[index] && !editing) {
             continue;
         }
         const ready = cell?.due <= Date.now();
-        let title = cell ? (items.objects[cell.type] || items.crops[cell.type] || items.collection[cell.type])[0] : '空地';
+        let title = '空地';
+        if (cell) {
+            const definition = items.objects[cell.type] || items.crops[cell.type] || items.collection[cell.type];
+            title = cell.type === 'picnic' ? '小禾的野餐布' : definition[0];
+        }
         if (editing) {
             title = items.terrain[ground[index] || 'grass'][0];
         }
@@ -1054,14 +1070,15 @@ function paint(now = Date.now()) {
     const survey = !scouting && surveying();
     const portLayout = scouting?.layout || portStudio.layout(island);
     const climate = islandClimate(time, region, climatePreview);
-    const key = JSON.stringify([region, island, sky, time.month, climate, stages, survey, portLayout]);
+    const picnicView = screen === 'picnic' ? selected : null;
+    const key = JSON.stringify([region, island, game.picnic?.version, picnicView, sky, time.month, climate, stages, survey, portLayout]);
     syncVisibility();
     if (key !== lastPaint) {
         lastPaint = key;
         scene?.dispose();
         const islands = game.islands.slice();
         islands[region] = island;
-        scene = model(element('land'), {...game, current:region, survey, islands, portLayout, ...climate});
+        scene = model(element('land'), {...game, current:region, picnicView, survey, islands, portLayout, ...climate});
     } else {
         scene.size();
     }
@@ -1100,13 +1117,17 @@ function renderPanel() {
     if (screen !== 'home') reviewItemDate = '';
     panel.classList.toggle('todayCard', screen === 'home');
     const tray = element('tray');
+    document.body.classList.toggle('choosingPicnic', screen === 'picnic');
     previewItem = null;
-    tray.hidden = !surveying() && !['choices', 'plan', 'stored', 'moving', 'detail', 'terrain'].includes(screen);
+    tray.hidden = !surveying() && !['picnic', 'choices', 'plan', 'stored', 'moving', 'detail', 'terrain'].includes(screen);
     tray.classList.toggle('surveyBar', surveying());
     tray.classList.toggle('terrainBar', screen === 'terrain');
-    tray.classList.toggle('planning', ['plan', 'stored', 'moving'].includes(screen));
+    tray.classList.toggle('planning', ['picnic', 'plan', 'stored', 'moving'].includes(screen));
     tray.classList.toggle('plotTray', screen === 'detail');
     tray.replaceChildren();
+    if (screen === 'picnic') {
+        tray.innerHTML = picnicTray();
+    }
     if (screen === 'detail') tray.innerHTML = detail();
     if (surveying()) tray.innerHTML = expansion();
     if (screen === 'terrain') tray.innerHTML = terrainEditor.card();
@@ -1299,6 +1320,15 @@ function editingDraft() {
 }
 function handleButton(target) {
     const {op, type, reward} = target.dataset;
+    if (screen === 'picnic' && !['picnicCancel', 'picnicSubmit', 'cell', 'focus', 'minus', 'plus', 'north', 'center'].includes(op)) {
+        return;
+    }
+    if (screen === 'picnic' && picnicPending) {
+        return;
+    }
+    if (op.startsWith('picnic')) {
+        return picnicButton(target);
+    }
     if (op === 'endScout' && scouting) return returnToChart();
     if (scouting && !['center','dockView','hillView','focus','minus','plus','north','tour','photo'].includes(op)) return;
     if (portStudio.action(target)) {
@@ -1464,6 +1494,13 @@ function handleButton(target) {
         case 'undoGround':
             return terrainEditor.handle(op, type);
         case 'cell':
+            if (screen === 'picnic') {
+                selected = index;
+                break;
+            }
+            if (here().cells[index]?.type === 'picnic' && ['home', 'detail', 'choices'].includes(screen)) {
+                return openPicnic('decor');
+            }
             if (seedSelection() && here().cells[index]?.crop) {
                 return notify(cropStatus(here().cells[index]));
             }
@@ -1602,6 +1639,12 @@ element('climate').addEventListener('beforetoggle',event=>{
     if (event.newState==='open') climateMenu();
 });
 document.addEventListener('keydown', (event) => {
+    if (picnicDialog.open) {
+        return;
+    }
+    if (event.key === 'Escape' && screen === 'picnic') {
+        return picnicButton({dataset: {op: 'picnicCancel'}});
+    }
     if (event.key==='Escape' && element('climate').matches(':popover-open')) return;
     if (game && portStudio.key(event)) {
         return;
@@ -1713,6 +1756,12 @@ window.addEventListener('message', (event) => {
     const keepTerrain = screen === 'terrain' && game.current === event.data.current;
     const arrived = !game || game.current !== event.data.current;
     game = event.data;
+    if (game.picnicResult) {
+        picnicResponse(game.picnicResult);
+    }
+    if (arrived && game.current === 0 && game.picnic?.serving && !game.draft) {
+        folded = true;
+    }
     if (arrived) {
         portStudio.leave();
         if (!game.draft && !game.focusView && !game.focusReward) {
@@ -1743,7 +1792,7 @@ window.addEventListener('message', (event) => {
         selected = null;
     } else if (keepTerrain) {
         terrainEditor.sync();
-    } else if (!keepSowing && !keepPlan && !keepDetail && !element('album').open) {
+    } else if (!(screen === 'picnic' && !arrived) && !keepSowing && !keepPlan && !keepDetail && !element('album').open) {
         screen = 'home';
         selected = destination = choice = null;
     }
@@ -1813,6 +1862,10 @@ window.addEventListener('message', (event) => {
         reviewItemDate = game.focusView ? '' : game.focusReward;
         folded = false;
     }
+    if (arrived && game.current === 0 && game.picnic?.serving && screen === 'home') {
+        focusPlot(game.picnic.spot);
+        cameraState.scale = 4.6;
+    }
     dailyAlbum.sync();
     render();
     if (planted?.length) showSowing(planted);
@@ -1849,6 +1902,10 @@ function pulse() {
         return;
     }
     lastSecond = second;
+    if (picnicDialog.open && picnicTab === 'oven' && game.picnic.batch?.due <= now &&
+        picnicDialog.querySelector('[data-task=collect]:disabled')) {
+        openPicnic('oven');
+    }
     const status = element('production');
     if (status) {
         const cell = here().cells[selected];

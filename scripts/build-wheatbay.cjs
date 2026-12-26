@@ -17,7 +17,8 @@ function inlineScript(_, name) {
             const match = /^harbor_([a-z_]+)\.glb$/.exec(file);
             if (match) models[match[1]] = fs.readFileSync(path.join(directory, file)).toString('base64');
         }
-        for (const key of ['home', 'tree', 'shore', 'magnolia', 'alpine', 'moon', 'sail', 'coral'])
+        for (const key of ['home', 'tree', 'shore', 'magnolia', 'alpine', 'moon', 'sail', 'coral',
+            'oven', 'picnic', 'carrot', 'biscuit', 'board', 'sprig'])
             if (!models[key]) throw Error('缺少模型 ' + key);
         const slot = /\/\*INLINE_HARBOR\*\/\s*\{\}/;
         if (!slot.test(source)) throw Error('模型资源入口缺失');

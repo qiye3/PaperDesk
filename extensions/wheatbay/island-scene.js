@@ -307,6 +307,9 @@ function scatterGrass(state, scene, island) {
 function drawIslandObjects(state, scene, island) {
     for (const [number, cell] of Object.entries(island.cells)) {
         const [x, z] = farmPoint(Number(number));
+        if (cell.type === 'picnic') {
+            continue;
+        }
         const prize = cell.reward && state.collection.find((item) => item.date === cell.reward);
         if (prize) {
             const factor = cell.crop ? 0.24 + growth(cell) * 0.76 : 1;
@@ -344,6 +347,7 @@ function drawIslandObjects(state, scene, island) {
     if (scene.port) {
         finishPort(scene);
     }
+    drawPicnic(state, scene);
     drawResident(state, scene);
     scene.finish();
 }

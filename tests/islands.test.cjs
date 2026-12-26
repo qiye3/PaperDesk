@@ -813,7 +813,7 @@ test('限定种子与邻格设施作用于播种当时，同类不叠加，海�
     game.collection.push({kind:'root', color:'金黄', date:'root'});
     const plant = {action:'sow', island:0, indices:[490], type:'carrot', reward:'root'};
     assert.equal(farm.act(game, plant, now), undefined);
-    assert.equal(game.coins, 46);
+    assert.equal(game.coins, 48);
     const planted = farm.current(game).cells;
     assert.equal(planted[490].due - now, 216 * 60000);
     assert.equal(farm.harvestAmount(planted[490]), 3);

@@ -113,6 +113,7 @@
             storage: game.storage,
             tileStock: game.tileStock,
             stock: game.stock,
+            picnic: game.picnic,
             collection: game.collection,
             lastResult: game.lastResult,
             offer,
@@ -148,7 +149,7 @@
             if (draft?.attemptId !== attempt.id || !draft.indices?.length || !enabled()) return;
             const game = JSON.parse(localStorage.getItem(saveKey));
             if (!game || game.current !== draft.island) return;
-            const price = IslandFarm.seedPrices[draft.reward ? 'seed' : draft.type];
+            const price = IslandFarm.seedPrice(draft.type, draft.reward);
             const missing = draft.indices.length * price - game.coins;
             if (!price) return;
             if (missing <= 0) return {ready: true};
@@ -448,6 +449,13 @@
             const game = JSON.parse(localStorage.getItem(saveKey)) || IslandFarm.create(now);
             IslandFarm.migrate(game);
             const action = data.action;
+            if (action === 'picnicSeen') {
+                if (game.picnic.version === data.version && game.picnic.serving) {
+                    game.picnic.serving = null;
+                    save(game);
+                }
+                return;
+            }
             if (action === 'ready' || action === 'refresh') {
                 prepare();
                 const {xp, coins, level} = game;
@@ -618,7 +626,8 @@
             }
             const produced = action === 'produce' ? data.index : undefined;
             const harvested = action === 'harvestCrops' && !message;
-            send(game, feedback, {placed, copy, sowing, produced, harvested});
+            const picnicResult = action === 'picnic' ? {task: data.task, error: message} : undefined;
+            send(game, feedback, {placed, copy, sowing, produced, harvested, picnicResult});
         }
         window.addEventListener('message', (event) => {
             const frame = document.getElementById('wheatbay');

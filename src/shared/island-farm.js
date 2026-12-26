@@ -1,11 +1,11 @@
 // 只有宿主能改动存档。交易在确认时按当前库存和余额结算。
 (function (root, factory) {
     if (typeof module === 'object') {
-        module.exports = factory(require('./island-items.js'), require('./beijing-time.js'));
+        module.exports = factory(require('./island-items.js'), require('./beijing-time.js'), require('./island-picnic.js'));
     } else {
-        root.IslandFarm = factory(root.IslandItems, root.PaperdeskTime);
+        root.IslandFarm = factory(root.IslandItems, root.PaperdeskTime, root.IslandPicnic);
     }
-})(globalThis, (items, clock) => {
+})(globalThis, (items, clock, picnic) => {
     const dailyPay = 10;
     const makeupPay = 1;
     const correctionPay = 6;
@@ -98,9 +98,18 @@
     const promotionScore = {total: 75, each: 30}; // 旧版两题卷按开考时规则评分
     const islandLevels = [1, 15, 25, 35];
     // 各岛独立计价。建筑按用途收费，收起后再放按原有物件收费。
-    const seedPrices = {carrot: 1, wheat: 2, bloom: 3, seed: 4};
+    const seedPrices = {carrot: 1, wheat: 2, bloom: 2, seed: 4, root: 2};
     const costs = {path: 0, fence: 0, lamp: 12, mill: 48, coop: 36, glass: 72, beacon: 96};
+    function seedPrice(type, limited) {
+        if (limited) {
+            return type === 'carrot' ? seedPrices.root : seedPrices.seed;
+        }
+        return seedPrices[type];
+    }
     function moveCost(type) {
+        if (type === 'path' || type === 'fence') {
+            return 1;
+        }
         if (['mill', 'beacon'].includes(type)) {
             return 24;
         }
@@ -175,6 +184,9 @@
     // 旧岛的 8 × 6 区域居中平移，已购的三档土地各换一块同价地，保留作物时间和原址记录。
     function migrate(game) {
         migratePlots(game);
+        game.picnic ??= picnic.initial();
+        game.stock.biscuit ??= 0;
+        game.stock.bread ??= 0;
         delete game.pass;
         delete game.rounds;
         delete game.until;
@@ -235,7 +247,8 @@
             tileStock: {},
             current: 0,
             storage: [],
-            stock: {wheat: 0, carrot: 0, bloom: 0, flour: 0, egg: 0},
+            picnic: picnic.initial(),
+            stock: {wheat: 0, carrot: 0, bloom: 0, flour: 0, egg: 0, biscuit: 0, bread: 0},
             collection: [],
             offer: null,
             challenge: null,
@@ -293,6 +306,9 @@
         if (!available(game, from) || !source || source.crop || !available(game, index)) {
             return '请选择已解锁的土地';
         }
+        if (source.type === 'picnic') {
+            return '请从小禾的野餐布选择位置';
+        }
         if (from === index) {
             return;
         }
@@ -310,7 +326,7 @@
     function storeObject(game, index) {
         const {cells} = current(game);
         const object = cells[index];
-        if (!object || object.crop || object.type === 'house' || object.due) {
+        if (!object || object.crop || ['house', 'picnic'].includes(object.type) || object.due) {
             return '当前物品不能收起';
         }
         game.storage.push({id: crypto.randomUUID(), object, island: game.current, from: index});
@@ -378,7 +394,7 @@
             if (type === 'bloom' && game.islands.length < 3) {
                 return '需要先解锁潮汐岛';
             }
-            const price = seedPrices[item ? 'seed' : type];
+            const price = seedPrice(type, item);
             if (game.coins < price) {
                 return '金币不足';
             }
@@ -553,6 +569,8 @@
         const {action, index, type, reward} = request;
         const name = game.collection.find(item => item.date === reward)?.name;
         switch (action) {
+            case 'picnic':
+                return '建造 · 小屋烤炉';
             case 'copy':
                 return '添购 · ' + name;
             case 'buy':
@@ -606,6 +624,8 @@
             return seaLight(game, item, action === 'takeLight');
         }
         switch (action) {
+            case 'picnic':
+                return picnic.act(game, request, now, {side, positions, current, available, inStock, isSeed: items.isSeed});
             case 'harvestCrops': {
                 if (request.island !== game.current) return '请在原岛收获';
                 const crops = ripeCrops(game, now);
@@ -686,6 +706,7 @@
         promotionDue,
         promotionScore,
         seedPrices,
+        seedPrice,
         costs,
         moveCost,
         names,

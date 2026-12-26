@@ -21,7 +21,7 @@ function residentRoute(state) {
         return steps.filter((next) => IslandFarm.available(state, next));
     }
     function free(i) {
-        return (!cells[i] || cells[i].type === 'path') &&
+        return (!cells[i] || ['path', 'picnic'].includes(cells[i].type)) &&
             (!ground[i] || ground[i] === 'gravel' || ground[i] === 'sand');
     }
     // 从门口出发，优先站在前院，留出正门。四面封住时留在屋里。
@@ -63,6 +63,15 @@ function residentRoute(state) {
             }
         }
     }
+    const spot = state.picnic?.spot;
+    if (spot === home) {
+        route[0].stop = 'picnic';
+    } else if (Number.isInteger(spot)) {
+        visit('picnic', index => index === spot ? index : undefined);
+        if (route.at(-1).stop === 'picnic') {
+            route.at(-1).yaw = .16;
+        }
+    }
     visit('pond', (_, near) => near.find((i) => ground[i] === 'water'));
     visit('field', (index, near, start) => {
         if (distance(index, start) >= 3) {
@@ -83,13 +92,17 @@ function residentRoute(state) {
     if (route.length > 1) {
         route.pop(); // 循环末尾与起点重合。
     }
+    const picnicStop = route.findIndex(point => point.stop === 'picnic');
+    if (state.picnic?.serving && picnicStop > 0) {
+        route.push(...route.splice(0, picnicStop));
+    }
     return route;
 }
 
 // 每段只沿一条格边走。拐弯时先收脚再转身，避免从两格水面之间斜穿。
 function residentWalk(route, island, {root, body, head, eyes, arms, legs}) {
     const stepTime = 0.92;
-    const stops = {home: route.length === 1 ? 15 : 4.2, pond: 9.6, field: 3, tree: 12, walk: 8};
+    const stops = {picnic: 10, home: route.length === 1 ? 15 : 4.2, pond: 9.6, field: 3, tree: 12, walk: 8};
     const segments = [];
     let duration = 0;
     for (const [i, point] of route.entries()) {
@@ -125,6 +138,8 @@ function residentWalk(route, island, {root, body, head, eyes, arms, legs}) {
         const incoming = segments[(i + segments.length - 1) % segments.length].heading;
         const {x, y, z, heading, stop, yaw, pause, start} = current;
         const elapsed = t - start;
+        root.userData.stop = stop;
+        root.userData.elapsed = elapsed;
         const resting = route.length === 1;
         const f = resting ? 0 : Math.max(0, (elapsed - pause) / stepTime);
         const startSlow = pause > 0 || incoming !== heading;
@@ -255,6 +270,10 @@ function residentSpeech(scene, hat, body) {
         bubble.hidden = false;
         bubble.style.transform = `translate3d(${point.x}px, ${point.y}px, 0) translate(-50%, -100%)`;
     }
+    scene.sayThanks = line => {
+        show();
+        bubble.textContent = line;
+    };
     scene.greet = event => {
         if (screen !== 'home' || event.target !== scene.gl.domElement) {
             return false;
@@ -266,7 +285,7 @@ function residentSpeech(scene, hat, body) {
             return false;
         }
         show();
-        update();
+        openPicnic('gift', bubble.textContent);
         return true;
     };
     scene.clock.push(update);
@@ -372,19 +391,23 @@ function drawResident(state, scene) {
     world.add(shadow);
     const pose = new THREE.Matrix4();
     const walk = residentWalk(route, IslandFarm.current(state), {root, body, head, eyes, arms, legs});
+    const receive = picnicReaction(state, scene, {root, arms, head, body, hat}, route);
     let lastTime;
     scene.clock.push((seconds) => {
         if (seconds === lastTime) {
             return;
         }
         lastTime = seconds;
-        const sitting = walk(seconds);
+        const sitting = walk(receive.time(seconds));
         if (night) {
             arms[1].rotation.x = arms[1].rotation.x * 0.2 - 0.62 - 0.32 * sitting;
             arms[1].rotation.z = 0.62 + 0.74 * sitting;
             lantern.quaternion.copy(body.quaternion).multiply(arms[1].quaternion).invert();
         }
+        receive.pose(seconds);
         root.updateMatrixWorld();
+        receive.place();
+
         shadow.position.copy(root.position);
         shadow.rotation.y = root.rotation.y;
         if (glow) {

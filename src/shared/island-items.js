@@ -73,11 +73,13 @@
         beacon: ['灯塔', '一座红白相间的塔。', '可以在夜间照亮一片海面。', 9, 'egg', 6],
     };
     const stockInfo = {
-        flour: ['面粉', '用两份小麦磨成的粉。', '三份面粉可用来建一座鸡舍。'],
-        egg: ['鸡蛋', '母鸡产下的蛋。', '六枚鸡蛋可用于建造灯塔。'],
+        biscuit: ['麦饼', '一块烤得金黄的圆麦饼。', '可以送给小禾，解锁麦穗格布。'],
+        bread: ['面包', '一只松软的面包。', '可以送给小禾，也可以配鸡蛋做早餐。'],
+        flour: ['面粉', '用两份小麦磨成的粉。', '可以烤面包，三份面粉可用来建一座鸡舍。'],
+        egg: ['鸡蛋', '母鸡产下的蛋。', '可以搭配面包做早餐，六枚可用于建造灯塔。'],
         bloom: ['花籽', '向日葵的种子。', '六份花籽可用于建造温室。'],
     };
-    const stock = {wheat: '小麦', carrot: '胡萝卜', flour: '面粉', egg: '鸡蛋', bloom: '花籽'};
+    const stock = {biscuit: '麦饼', bread: '面包', wheat: '小麦', carrot: '胡萝卜', flour: '面粉', egg: '鸡蛋', bloom: '花籽'};
     const placement = {
         apple: 'apple', rabbit: 'rabbit', fountain: 'fountain', barn: 'barn',
         root: 'carrot', seed: 'wheat', shed: 'glass', hen: 'coop', lamp: 'lamp', fence: 'fence', path: 'path',
@@ -218,7 +220,7 @@
         物产: {
             农产物: {粮食:'stock.wheat', 蔬菜:'stock.carrot', 种籽:'stock.bloom'},
             畜产物: {蛋类:'stock.egg'},
-            加工品: {磨粉:'stock.flour'},
+            加工品: {磨粉:'stock.flour', 烘焙:'stock.biscuit stock.bread'},
         },
     };
 
@@ -298,8 +300,8 @@
         peak:['青草台地','一组覆着草皮的层叠高地。','可以在岛屿外围布置成山坡。'],
     };
     const harvestInfo = {
-        wheat:['小麦','一份收获的小麦。','可以磨面、喂鸡或者修建道路和设施。'],
-        carrot:['胡萝卜','一份收获的胡萝卜。','两份可以用来修建一段木栅栏。'],
+        wheat:['小麦','一份收获的小麦。','可以烤饼、磨面、喂鸡、建造或送给小禾。'],
+        carrot:['胡萝卜','一份收获的胡萝卜。','两份可以修一段栅栏，也可以送给小禾。'],
         ...stockInfo,
     };
     const sources = {crop:crops,base:objects,daily:collection,port:portDescriptions,terrain,stock:harvestInfo};
@@ -324,6 +326,8 @@
     for (const [kind,recipe] of Object.entries(objects)) {
         if (recipe[4]) relate('stock.'+recipe[4],'base.'+kind,'建造','建材 ×'+recipe[5]);
     }
+    relate('stock.wheat', 'stock.biscuit', '烘焙', '原料 ×2');
+    relate('stock.flour', 'stock.bread', '烘焙', '原料 ×1');
     const production = {
         mill:{input:'wheat',count:2,output:'flour'},
         coop:{input:'wheat',count:1,output:'egg'},

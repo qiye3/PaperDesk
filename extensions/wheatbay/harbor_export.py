@@ -7,7 +7,8 @@ import runpy
 root=Path(__file__).resolve().parent
 out=Path(sys.argv[sys.argv.index('--')+1]).resolve()
 out.mkdir(parents=True,exist_ok=True)
-for kind in sys.argv[sys.argv.index('--')+2:] or ('shore','home','tree','magnolia','alpine','moon','sail','coral'):
+for kind in sys.argv[sys.argv.index('--')+2:] or ('shore','home','tree','magnolia','alpine','moon','sail','coral',
+                                               'oven','picnic','carrot','biscuit','board','sprig'):
     script=root/f'harbor_{kind}.py'
     if not script.exists():
         raise FileNotFoundError(script)

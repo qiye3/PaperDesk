@@ -73,13 +73,16 @@ const dailyAlbum = (() => {
         search(resume.page || 0);
     }
     function showMaterials() {
-        const harvest = Object.entries(game.stock).map(([id, count]) => harvestRow(id, count)).join('');
+        const foods = ['biscuit', 'bread'];
+        const showFood = game.picnic.oven || foods.some(type => game.stock[type]);
+        const rows = Object.entries(game.stock).filter(([id]) => showFood || !foods.includes(id));
+        const harvest = rows.map(([id, count]) => harvestRow(id, count)).join('');
         const tiles = Object.entries(items.terrain).filter(([, tile]) => tile[3]).map(([type, [name, what, use]]) =>
             `<div class="row harvest"><i class="sample ${type}"></i>
                 <div><b>${name}</b><span class="sub">${what}<br>${use}</span></div>
                 <strong>${game.tileStock[type] || 0}</strong></div>`
         ).join('');
-        materials.innerHTML = '<div>' + heading('收成') + harvest + '</div><div>' +
+        materials.innerHTML = '<div>' + heading('收成', picnicShortcut()) + harvest + '</div><div>' +
             heading('地形块', button('terrainOpen', screen === 'terrain' ? '继续试铺' : '编辑地形', 'minor')) +
             tiles + '</div>';
     }
@@ -99,7 +102,7 @@ const dailyAlbum = (() => {
         }
         game.islands.forEach((island, i) => {
             for (const [index, cell] of Object.entries(island.cells)) {
-                if (cell.type === 'house' || (cell.crop && !cell.reward)) continue;
+                if (cell.type === 'house' || cell.type === 'picnic' || (cell.crop && !cell.reward)) continue;
                 add(cell.reward || 'base-' + cell.type, i, Number(index));
             }
             for (const date of island.lights || []) add(date, i, null);
@@ -200,7 +203,7 @@ const dailyAlbum = (() => {
         if (view === 'history') return claimed.has(item.date) === (owned.value === 'yes');
         if (owned.value === '可播种') return items.isSeed(item.kind);
         if (owned.value === '可安放') return !items.isSeed(item.kind) && stockCount(item) > 0;
-        return locations.has(item.date);
+        return locations.has(item.date) || game.picnic.gift === item.date;
     }
     function matches(item) {
         if (month.value && !item.date.startsWith(month.value)) return false;
@@ -373,7 +376,7 @@ const dailyAlbum = (() => {
         const type = items.placement[item.kind];
         const attributes = `data-type="${type}" data-reward="${esc(item.date)}"`;
         if (items.isSeed(item.kind)) {
-            return button('plan', '选地播种　·　每格 ' + farm.seedPrices.seed + ' 金币', 'primary', attributes);
+            return button('plan', '选地播种　·　每格 ' + farm.seedPrice(type, true) + ' 金币', 'primary', attributes);
         }
         const stored = returned.get(item.date) || [];
         const water = items.onSea(item.kind);
@@ -396,7 +399,16 @@ const dailyAlbum = (() => {
         }
         const takeBack = water && local.length ? '<button class="minor" id="albumTake">收回一件</button>' : '';
         const counts = islands.flatMap((slots, i) => slots.length ? [farm.names[i] + ' ×' + slots.length] : []);
-        const status = [stock ? '库存 ' + stock : '', ...counts].filter(Boolean).join('　');
+        const withResident = game.picnic.gift === item.date;
+        const holder = withResident ? '小禾 ×1' : '';
+        const status = [stock ? '库存 ' + stock : '', holder, ...counts].filter(Boolean).join('　');
+        if (!item.basic && game.current === 0 && !editingDraft() && !portStudio.active() && !takeBack) {
+            if (withResident) {
+                action = button('picnicOpen', '从小禾处取回', 'minor', 'data-type="display"') + action;
+            } else if (stock > 0) {
+                action = button('picnicOption', '送给小禾', 'minor', 'data-task="give" ' + attributes) + action;
+            }
+        }
         return `<div class="albumPrice"><small>${status}</small>${takeBack}${action}</div>`;
     }
     function select(index, item = models[index]) {
@@ -508,6 +520,9 @@ const dailyAlbum = (() => {
         if (view === 'history') return item.date;
         if (items.isSeed(item.kind)) return '可播种';
         const count = stockCount(item);
+        if (!count && game.picnic.gift === item.date) {
+            return '小禾';
+        }
         return count ? '×' + count : '岛上';
     }
     function display(entries) {

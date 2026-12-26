@@ -1,0 +1,40 @@
+.choosingPicnic #tools, .choosingPicnic #head {visibility:hidden}
+#picnic {
+    box-sizing: border-box;
+    width: min(490px, 92vw);
+    max-height: 85vh;
+    margin: auto;
+    padding: 22px 24px;
+    background: #fffcf2;
+    color: #274638;
+    border: 1px solid #ffffffae;
+    border-radius: 24px;
+    box-shadow: 0 22px 72px #12332040;
+    overflow: hidden;
+}
+#picnic::backdrop {background: #0c302e45; backdrop-filter: blur(4px)}
+#picnic[open] {display:flex; flex-direction:column; gap:14px}
+#picnic header, #picnic footer, #picnic nav {display:flex; align-items:center; gap:8px}
+#picnic header {position:static; justify-content:space-between}
+#picnic nav {box-shadow:none}
+#markers.picnicPick .space:not(:hover):not(.chosen) {opacity:.28}
+#markers.picnicPick button.chosen {background:none; color:transparent; box-shadow:0 0 0 2px #fff9cd; width:var(--pin);height:var(--pin)}
+#picnic footer {justify-content:flex-end; margin-top:18px}
+#picnic header button {margin:0; font-size:22px; padding:4px 10px}
+#picnic h2, #picnic p {margin:0; line-height:1.5}
+#picnic p {color:#587361; font-size:14px; white-space:pre-line}
+#picnic nav {padding:4px; background:#edeedc; border-radius:14px}
+#picnic nav button {flex:1; background:transparent; color:#466350; padding:8px 0; border-radius:11px}
+#picnic nav [aria-pressed=true] {background:#fffefa; color:#154731; box-shadow:0 1px 4px #1b352125}
+#picnic section {min-height:0; overflow:auto}
+#picnic .picnicOption {display:flex; width:100%; text-align:left; align-items:center; justify-content:start;
+    background:none; color:inherit; padding:13px 9px; gap:12px; border-radius:14px; box-shadow:none}
+#picnic .picnicOption:not(:disabled):hover {background:#f1eedc}
+#picnic .picnicOption svg {width:40px;height:40px}
+#picnic .picnicOption span {display:grid; flex:1; gap:5px; min-width:0; overflow-wrap:anywhere}
+#picnic small {font-size:12px; color:#627565; font-weight:500}
+#picnic .picnicOption img {width:63px;height:46px;object-fit:contain;background:#f2ead3;border-radius:12px}
+#picnic footer .minor {margin:0;width:auto}
+#picnic strong {font-size:13px;color:#286245}
+#picnic .picnicOption:disabled {opacity:.63}
+#giftSearch {width:100%;box-sizing:border-box; border:1px solid #dae0d3; border-radius:10px; padding:10px; margin:0 0 8px; font:inherit}

@@ -84,7 +84,7 @@ function islandCost(entry) {
     if (origin === 'crop') return items.duration(items.minutes[kind]) + ' · ' + farm.seedPrices[kind] + ' 金币';
     if (origin === 'daily') {
         if (!item) return '每日收藏 · 未获得';
-        if (items.isSeed(kind)) return '可播种 · ' + farm.seedPrices.seed + ' 金币';
+        if (items.isSeed(kind)) return '可播种 · ' + farm.seedPrice(items.placement[kind], true) + ' 金币';
         if (stock + stored.length) return (items.onSea(kind) ? '海上' : '收藏') + ' · 库存 ' + (stock + stored.length);
         return '已收藏 · 在岛上';
     }
@@ -167,7 +167,12 @@ const islandBook = (() => {
         if (entry.origin === 'port' && districtOf(entry.kind) !== null) {
             statuses.unshift(farm.names[districtOf(entry.kind)] + '专属');
         }
-        if (entry.item) statuses.push(entry.item.date);
+        if (entry.item) {
+            statuses.push(entry.item.date);
+            if (entry.item.date === game.picnic?.gift) {
+                statuses.push('小禾 ×1');
+            }
+        }
         const connections = entry.links.map(({id, label}) => {
             const matches = [...records.values()].filter(row => row.id === id);
             return matches.map(match => link(match, '<small>' + label + '</small>' + esc(match.name) + '　›')).join('');
