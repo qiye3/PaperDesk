@@ -71,9 +71,13 @@
             game.round = [...ids];
         }
         game.roundSize = ids.size;
-        game.xp = game.round.filter(id => paid.has(id)).length * 10;
+        game.xp = game.round.filter(id => paid.has(id)).length * xpPerOriginal;
         game.reviewCount = game.round.filter(id => reviewed.has(id)).length;
         return {ids, paid, reviewed};
+    }
+    const xpPerOriginal = 10;
+    function independentAnswer(row) {
+        return row.complete && !row.help && row.answered.length > 0;
     }
     function earnExperience(game, row, attempt, state, round) {
         const id = row.original?.id;
@@ -86,11 +90,13 @@
             game.reviewed.push(id);
             game.reviewCount++;
         }
-        if (!row.complete || row.help || round.paid.has(id)) return 0;
+        if (!independentAnswer(row) || round.paid.has(id)) {
+            return 0;
+        }
         round.paid.add(id);
         game.paid.push(id);
-        game.xp += 10;
-        return 10;
+        game.xp += xpPerOriginal;
+        return xpPerOriginal;
     }
     // 同一道题再次计酬，要求上次订正后至少三十天再参加一次独立限时考试。
     function payable(game, key, attempt) {
@@ -389,7 +395,7 @@
     }
     function advance(game) {
         if (!game.roundSize) return;
-        if (game.finalPassed && game.reviewCount === game.roundSize && game.xp >= game.roundSize * 10) game.level = 100;
+        if (game.finalPassed && game.reviewCount === game.roundSize && game.xp >= game.roundSize * xpPerOriginal) game.level = 100;
         while (game.level < 100 && (game.level + 1) % 10 !== 0 &&
             game.xp >= farm.requiredXp(game.level + 1, game.roundSize)) {
             game.level++;
@@ -398,6 +404,8 @@
     function settle(game, state) {
         prepareCorrections(game, state);
         const round = prepareRound(game, state);
+        const sources = new Map(Object.entries(game.xpSources || {}));
+        const historical = new Map();
         const library = new Map(state.questions.map((question) => [question.id, question]));
         const attempts = state.attempts.filter(
             (attempt) => attempt.stage === 'done' && attempt.training?.kind !== 'calc',
@@ -409,6 +417,15 @@
             for (const row of groups.values()) {
                 xp += earnExperience(game, row, attempt, state, round);
                 earnCoins(game, row, attempt, state);
+                // 旧档只有领过经验的原题编号。先匹配启用后的首场有效作答，再用启用前的历史补缺。
+                const id = row.original?.id;
+                if (round.ids.has(id) && round.paid.has(id) && !sources.has(id) && independentAnswer(row)) {
+                    if (attempt.start >= game.since) {
+                        sources.set(id, attempt.id);
+                    } else if (!historical.has(id)) {
+                        historical.set(id, attempt.id);
+                    }
+                }
             }
             evaluate(game, attempt, groups);
             if (xp || game.level !== level) {
@@ -425,18 +442,29 @@
                 Object.defineProperty(rewards, attempt.id, {value: record, enumerable: true, configurable: true});
             }
         }
+        for (const [id, attemptId] of historical) {
+            if (!sources.has(id)) {
+                sources.set(id, attemptId);
+            }
+        }
+        game.xpSources = Object.fromEntries(sources);
         game.roundReady = true;
         advance(game);
     }
     function examRewards(game, attempt) {
         const record = game.examRewards?.[attempt.id];
+        // 复盘展示本轮已计入总经验的原题贡献，旧流水只记录当次增量。
+        const paid = new Set(game.paid);
+        const credited = (game.round || []).filter(id =>
+            paid.has(id) && game.xpSources?.[id] === attempt.id);
+        const xp = credited.length * xpPerOriginal;
         const coins = game.ledger.reduce((sum, entry) =>
             entry.attemptId === attempt.id && entry.amount > 0 && entry.questionId ? sum + entry.amount : sum, 0);
         const unlocks = [
             [3, '路灯'], [farm.islandLevels[1], '风车湾开岛挑战'],
             [7, '鸡舍'], [farm.islandLevels[2], '潮汐岛开岛挑战'],
         ].filter(([rank]) => record?.from < rank && rank <= record.level).map(([, name]) => name);
-        return {xp: record?.xp || 0, level: record?.level, unlocks, coins, receipt: game.receipts?.[attempt.id]};
+        return {xp, level: record?.level, unlocks, coins, receipt: game.receipts?.[attempt.id]};
     }
     const subjects = [
         null,

@@ -31,7 +31,9 @@ window.PaperdeskAttemptsUI = {
             let back = resume || '';
             let destination = '';
             const progress = [];
-            if (xp) progress.push('经验 +' + xp);
+            if (xp) {
+                progress.push('本场贡献 ' + xp + ' 经验');
+            }
             if (level) progress.push('升至 Lv.' + level);
             if (rewards.unlocks?.length) progress.push('解锁' + rewards.unlocks.join('、'));
             if (progress.length) parts.push(link('level', progress.join(' · ')));

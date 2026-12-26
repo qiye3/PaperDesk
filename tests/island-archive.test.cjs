@@ -261,14 +261,15 @@ test('复盘按场累计评分经验，与订正金币分开，重新打开或�
     assert.equal(reloaded.host.examRewards(attempt), undefined);
 });
 
-test('旧档无法归属的经验和其他考试的订正都不算到本场', () => {
+test('旧档缺失场次流水时可以按原题恢复贡献，其他考试的订正不算到本场', () => {
     const {game, state} = ready();
     submit(state, game, 10);
     delete game.examRewards;
+    delete game.xpSources;
     game.ledger.push({attemptId: 'previous', questionId: 'a', amount: 6, at: now});
     const {host, saved} = connectFarm(game, state, {});
     const row = host.examRewards(state.attempts[0]);
-    assert.equal(row.xp, 0);
+    assert.equal(row.xp, 20);
     assert.equal(row.coins, 0);
     assert.equal(saved().xp, game.xp);
 });
@@ -634,4 +635,34 @@ test('购买并安放浮灯只在原岛结算，仓库不留待安放副本', ()
     assert.equal(game.coins, 53);
     assert.equal(farm.inStock(game.collection[0]), 0);
     assert.deepEqual(farm.current(game).lights, [lamp.date]);
+});
+
+test('旧版长卷复盘合并已计入的 34 题和零分补计的 3 题，重复打开不改余额', () => {
+    const {state, game} = ready();
+    const questions = Array.from({length: 37}, (_, index) => ({id: 'q' + index, score: 10}));
+    state.questions = questions;
+    const attempt = {
+        id: 'chapter', stage: 'done', start: now, questions,
+        answers: questions.map(() => '推导'),
+        questionGrades: Object.fromEntries(questions.map(({id}, index) =>
+            [id, {score: [26, 27, 36].includes(index) ? 0 : 7}])),
+    };
+    const earlier = {...attempt, id: 'before', start: game.since - 1000, questions: [questions[3]]};
+    const repeat = {...attempt, id: 'repeat', start: now + 1000};
+    state.attempts = [repeat, attempt, earlier];
+    game.round = questions.map(question => question.id);
+    game.paid = game.round.slice();
+    game.xp = 370;
+    game.level = 9;
+    game.examRewards = {chapter: {xp: 30}};
+    delete game.xpSources;
+    const {host, saved} = connectFarm(game, state, {});
+    assert.equal(host.examRewards(attempt).xp, 370);
+    assert.equal(host.examRewards(repeat).xp, 0);
+    assert.equal(host.examRewards(earlier).xp, 0);
+    const restored = connectFarm(saved(), state, {});
+    assert.equal(restored.host.examRewards(attempt).xp, 370);
+    assert.equal(restored.saved().xp, 370);
+    assert.equal(restored.saved().coins, game.coins);
+    assert.equal(restored.saved().examRewards.chapter.xp, 30);
 });
