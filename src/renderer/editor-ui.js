@@ -27,10 +27,9 @@ document.addEventListener('keydown', event => {
     input.setSelectionRange(edit.anchor, edit.head);
 });
 
-// 正文用两个全角空格，避免 Markdown 把行首四个半角空格解析成代码块。
 function bindParagraphIndent(editor) {
     const rich = editor.rich;
-    const indent = '\u3000\u3000';
+    const indent = '    ';
     const blocks = 'p,li,h1,h2,h3,h4,h5,h6,div';
     const element = node => node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
 

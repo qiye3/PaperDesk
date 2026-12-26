@@ -33,7 +33,11 @@ def verify_tab_indent(page):
     expect(rich).to_be_focused()
     page.keyboard.insert_text('段落')
     editor.locator('[data-mode="source"]').click()
-    assert source.input_value() == '\u3000\u3000段落'
+    assert source.input_value() == '    段落'
+    editor.locator('[data-mode="rich"]').click()
+    expect(rich.locator('pre')).to_have_count(0)
+    assert rich.locator('p').text_content() == '    段落'
+    editor.locator('[data-mode="source"]').click()
     source.fill('甲\n\n乙')
     source.select_text()
     source.press('Tab')
@@ -43,7 +47,7 @@ def verify_tab_indent(page):
     editor.locator('[data-mode="rich"]').click()
     rich.evaluate('el => getSelection().selectAllChildren(el)')
     rich.press('Tab')
-    assert rich.locator('p').all_text_contents() == ['\u3000\u3000甲', '\u3000\u3000乙']
+    assert rich.locator('p').all_text_contents() == ['    甲', '    乙']
     rich.press('Shift+Tab')
     assert rich.locator('p').all_text_contents() == ['甲', '乙']
 

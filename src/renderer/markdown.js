@@ -53,12 +53,23 @@ marked.use({extensions: [
         },
     },
 ]});
-function mdHTML(raw=''){try{return marked.parse(String(raw),{renderer,gfm:true,breaks:false,mangle:false,headerIds:false})}catch{return `<pre>${esc(raw)}</pre>`}}
+// 四个空格是普通缩进，显式围栏仍交给代码高亮器。
+const tokenizer = new marked.Tokenizer();
+tokenizer.code = () => undefined;
+renderer.paragraph = body => '<p' + (body.includes('    ') ? ' class="text-indent"' : '') + '>' + body + '</p>';
+function mdHTML(raw = '') {
+    if (/^ {4,}$/.test(raw)) return '<p class="text-indent">' + raw + '</p>';
+    try {
+        return marked.parse(String(raw), {renderer, tokenizer, gfm: true, breaks: false, mangle: false, headerIds: false});
+    } catch {
+        return '<pre>' + esc(raw) + '</pre>';
+    }
+}
 // Avoid interpreting literal punctuation as newly typed Markdown on round-trip.
 const escapeText=s=>s.replace(/[\\`*_~\[\]$<>]/g,'\\$&');
 const inlineCode=s=>{const n=Math.max(0,...(s.match(/`+/g)||[]).map(x=>x.length))+1,f='`'.repeat(n);return f+(/^`|`$|^ | $/.test(s)?' '+s+' ':s)+f};
-// 保留正文的全角缩进，仅清理 Markdown 块边界的普通空白。
-const trimBlock = value => value.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+// 保留用户输入的空格，只移除块级元素产生的首尾换行。
+const trimBlock = value => value.replace(/^[\r\n]+|[\r\n]+$/g, '');
 function htmlMD(root){
  function children(n){return Array.from(n.childNodes).map(rec).join('')}
  function rec(n){if(n.nodeType===3)return escapeText(n.nodeValue.replace(/\u00a0/g,' '));if(n.nodeType!==1)return '';if(n.hasAttribute('data-editor-ui'))return '';if(n.dataset.markdown!==undefined)return n.dataset.markdown;if(n.dataset.math!==undefined)return n.dataset.block==='1'?'\n\n$$\n'+n.dataset.math+'\n$$\n\n':'$'+n.dataset.math+'$';if(n.dataset.task!==undefined)return '['+n.dataset.task+'] ';let t=n.tagName.toLowerCase();if(t==='mjx-container')return '';if(t==='img'){const src=n.getAttribute('src'),title=n.getAttribute('title');return imageOK.test(src)?`![${escapeText(n.alt||'图片')}](${src}${title?' "'+title.replaceAll('"','\\"')+'"':''})`:'[图片]'}if(n.dataset.link!==undefined){return `[${children(n)}](<${n.dataset.link.replace(/[\n<>]/g,c=>encodeURIComponent(c))}>${n.dataset.linkTitle?' "'+n.dataset.linkTitle.replaceAll('"','\\"')+'"':''})`}

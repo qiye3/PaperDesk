@@ -190,6 +190,8 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
     .review-grade-pane {border-left: 0; border-top: 1px solid var(--line)}
     .review-feedback {min-height: 140px}
 }
+.doc .text-indent, .editable, .editable li { white-space: pre-wrap; }
+.editable :is(ul, ol, table) { white-space: normal; }
 .editorbar .table-tool{font-size:10px;width:auto;min-width:26px;padding:0 4px}
 .editorbar{flex-wrap:wrap}
 
