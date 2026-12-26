@@ -6,6 +6,8 @@
         root.IslandFarm = factory(root.IslandItems, root.PaperdeskTime);
     }
 })(globalThis, (items, clock) => {
+    const dailyPay = 10;
+    const makeupPay = 1;
     const correctionPay = 6;
     const archiveFee = 50;
     const copyPrices = Object.freeze({
@@ -664,6 +666,8 @@
         copyPrices,
         restoreCost,
         terrainQuote,
+        dailyPay,
+        makeupPay,
         correctionPay,
         growingMinutes,
         create,

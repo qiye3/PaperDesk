@@ -666,3 +666,57 @@ test('旧版长卷复盘合并已计入的 34 题和零分补计的 3 题，重�
     assert.equal(restored.saved().coins, game.coins);
     assert.equal(restored.saved().examRewards.chapter.xp, 30);
 });
+
+test('每日一题按北京开题日结算，跨夜不降额，补做附件另得一枚，订正仍独立计酬', () => {
+    const {game, state} = ready();
+    const today = {
+        id: 'today', dailyDate: '2026-12-16', stage: 'done', practice: true, start: now,
+        finishTime: new Date(now + 86400000).toISOString(),
+        questions: [state.questions[0]], answers: ['解答'], questionGrades: {},
+    };
+    const past = {
+        ...today, id: 'past', dailyDate: '2026-12-15', date: '2026-12-15',
+        questions: [state.questions[1]], answers: [''], attachments: [[{name: '答案.png'}]],
+    };
+    state.dailyQuestions = [
+        {date: today.dailyDate, attemptId: today.id, questionId: 'a'},
+        {date: past.dailyDate, attemptId: past.id, questionId: 'b'},
+    ];
+    state.attempts.push(today, past);
+    const jumps = [];
+    const {host, saved, request, replies} = connectFarm(game, state, {toast() {}, review: (...args) => jumps.push(args)});
+    assert.equal(host.examRewards(today).dailyReward.amount, 10);
+    assert.equal(host.examRewards(past).dailyReward.amount, 1);
+    assert.equal(saved().coins, 67);
+    request({action: 'ledger', request: 42});
+    const row = replies[0].entries.find(entry => entry.label.startsWith('每日一题补做'));
+    request({action: 'ledgerReview', index: row.link, at: row.at});
+    assert.deepEqual(jumps, [['past', 0, 'grading']]);
+    today.questionGrades.a = {score: 0};
+    const corrections = require('../src/shared/corrections.js');
+    const metadata = corrections.source(state, today, today.questions[0]);
+    corrections.save(state, metadata, '订正', true, new Date(now + 86401000).toISOString());
+    host.correctionReward(metadata, true);
+    const restored = connectFarm(saved(), state, {});
+    assert.equal(restored.host.examRewards(today).coins, 6);
+    assert.equal(restored.saved().coins, 73);
+    assert.equal(restored.saved().ledger.length, 3);
+});
+
+test('草稿、空白、未交卷或不匹配的每日记录均无额外金币', () => {
+    const {game, state} = ready();
+    const attempt = {
+        id: 'daily', stage: 'done', start: now, dailyDate: '2026-12-16',
+        questions: [state.questions[0]], drafts: ['草稿'], answers: ['  '],
+    };
+    state.attempts.push(attempt);
+    state.dailyQuestions = [{date: attempt.dailyDate, attemptId: attempt.id, questionId: 'a'}];
+    study.settle(game, state);
+    attempt.answers = ['解答'];
+    attempt.stage = 'exam';
+    study.settle(game, state);
+    attempt.stage = 'done';
+    state.dailyQuestions[0].attemptId = 'other';
+    study.settle(game, state);
+    assert.equal(game.coins, 56);
+});

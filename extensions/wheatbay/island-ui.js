@@ -336,6 +336,8 @@ const walletView = (() => {
     const tabs = {seeds: '种植', build: '建造与移动', terrain: '地形', land: '岛屿与扩地', copies: '每日物品'};
     const options = {all: '全部', income: '收入', expense: '支出'};
     const glyphs = {
+        每日一题: 'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 15l3 3 5-5',
+        每日一题补做: 'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M12 12v4l3 1',
         订正: 'M4 18l1-4L17 2l4 4L9 18l-5 1zM14 5l4 4M4 22h16',
         播种: 'M12 21V10M12 15Q3 15 3 6Q12 6 12 15M12 10Q12 2 21 2Q21 10 12 10',
         建造: 'M2 11L12 3L22 11M5 10V21H19V10M10 21V14H14V21',
@@ -357,7 +359,7 @@ const walletView = (() => {
         const style = 'walletRow ' + (income ? 'credit' : 'debit');
         if (entry.link !== undefined) {
             return button('ledgerReview', row + '<i>›</i>', style,
-                `data-index="${entry.link}" data-at="${entry.at}" title="查看订正 · ${esc(title)}"`);
+                `data-index="${entry.link}" data-at="${entry.at}" title="查看作答 · ${esc(title)}"`);
         }
         return `<div class="${style}" title="${esc(title)}">${row}</div>`;
     }
@@ -398,7 +400,7 @@ const walletView = (() => {
             ${buttons(options, scope, 'ledgerScope')}
             <input id="walletSearch" type="search" aria-label="搜索金币明细" placeholder="搜索题目、物品、岛屿或日期" value="${esc(query)}"></div>
             <div id="walletRows"></div><div id="walletPages"></div>
-            <footer><details><summary>完成订正，每道原题 +${farm.correctionPay} 金币</summary>
+            <footer><details><summary>每日一题 +${farm.dailyPay} · 补做 +${farm.makeupPay} · 订正 +${farm.correctionPay} 金币</summary>
             已评分的正式作答，答对也能订正。写下订正并标记完成，同一原题的多个小问只计一次。
             满 30 天后参加新的限时考试，再次作答、评分和订正可再获得奖励。计算速练不计。</details>
             ${button('correct', earningLabel(), 'trayPay')}</footer>`);

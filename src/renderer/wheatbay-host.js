@@ -68,9 +68,14 @@
                 return {amount, at, label, island};
             }
             const attempt = attempts.get(entry.attemptId);
-            const part = attempt?.questions.find(item => item.id === entry.questionId);
-            const title = part?.title || titles.get(entry.key) || '已评分的作答';
+            const part = attempt?.questions.find(item => item.id === (entry.dailyPartId || entry.questionId));
             const link = part && attempt.stage === 'done' ? index : undefined;
+            if (entry.dailyDate) {
+                const kind = entry.makeup ? '每日一题补做' : '每日一题';
+                const title = part?.title || attempt?.title || entry.dailyDate;
+                return {amount, at, label: kind + ' · ' + title, link};
+            }
+            const title = part?.title || titles.get(entry.key) || '已评分的作答';
             return {amount, at, label: '订正 · ' + title, link};
         }).reverse().sort((a, b) => b.at - a.at);
     }
@@ -168,7 +173,7 @@
             }
             return document.getElementById('reviewRewards') && label.startsWith('已到账') ? '' : label;
         };
-        // 切题和展开详情不重算整份存档。只有已保存的评分变化才需要重新核算。
+        // 切题和展开详情不重算整份存档。每日一题交卷时即可结算。
         root.PaperdeskWheatbay.examRewards = attempt => {
             const state = getState();
             if (!enabled() || state.active || attempt.stage !== 'done' || attempt.training?.kind === 'calc') return;
@@ -176,14 +181,14 @@
             const grades = JSON.stringify(scores);
             if (lastReview?.attempt === attempt && lastReview.grades === grades) return lastReview.result;
             const saved = localStorage.getItem(saveKey);
-            if (!saved) return;
-            const game = JSON.parse(saved);
+            if (!saved && !attempt.dailyDate) return;
+            const game = saved ? JSON.parse(saved) : IslandFarm.create(Number(localStorage.getItem(enabledKey)));
             IslandFarm.migrate(game);
             // 旧版跨日试卷可能正在读取原定稿，先保留挑战，等物品归档后再结算。
             const loadingItem = IslandStudy.matchesChallenge(game, attempt) && !game.receipts?.[attempt.id] &&
                 !game.challenge.rule && !game.challenge.reward && !game.challenge.archive &&
                 game.offer?.date !== PaperdeskDaily.localDate(new Date(attempt.start));
-            if (!loadingItem && attempt.start >= game.since && scores.some(Number.isFinite)) {
+            if (!loadingItem && attempt.start >= game.since && (attempt.dailyDate || scores.some(Number.isFinite))) {
                 IslandStudy.settle(game, state);
                 if (JSON.stringify(game) !== saved) save(game);
             }
@@ -471,10 +476,10 @@
                 const entry = Number.isInteger(data.index) && game.ledger[data.index];
                 if (!entry || entry.at !== data.at || !entry.attemptId || entry.amount <= 0) return;
                 const attempt = state.attempts.find(item => item.id === entry.attemptId && item.stage === 'done');
-                const index = attempt?.questions.findIndex(part => part.id === entry.questionId);
-                if (!attempt || index < 0) return toast('找不到这次订正的作答');
+                const index = attempt?.questions.findIndex(part => part.id === (entry.dailyPartId || entry.questionId));
+                if (!attempt || index < 0) return toast('找不到这次作答');
                 if (data.draft) sessionStorage.setItem(draftKey, JSON.stringify(data.draft));
-                return review(attempt.id, index, 'correction');
+                return review(attempt.id, index, entry.dailyDate ? 'grading' : 'correction');
             }
             if (action === 'album') {
                 return showAlbum(game, data);

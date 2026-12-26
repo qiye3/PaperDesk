@@ -401,6 +401,29 @@
             game.level++;
         }
     }
+    function earnDaily(game, attempt, pending) {
+        const {dailyDate, start} = attempt;
+        const record = pending.get(dailyDate);
+        if (!record || record.attemptId !== attempt.id || start < game.since) return;
+
+        // 按北京开题日区分补做，跨夜提交仍按开题时的奖励结算。
+        const opened = localDay(start);
+        if (dailyDate > opened) return;
+        const part = attempt.questions.find((item, index) =>
+            (item.sourceQuestionId || item.id) === record.questionId &&
+            (attempt.answers[index]?.trim() || attempt.attachments?.[index]?.length));
+        if (!part) return;
+
+        const makeup = dailyDate < opened;
+        const amount = makeup ? farm.makeupPay : farm.dailyPay;
+        // 订正按 questionId 去重，每日奖励使用单独的作答定位字段。
+        game.ledger.push({
+            dailyDate, dailyPartId: part.id, attemptId: attempt.id, makeup, amount,
+            at: Date.parse(attempt.finishTime) || start,
+        });
+        game.coins += amount;
+        pending.delete(dailyDate);
+    }
     function settle(game, state) {
         prepareCorrections(game, state);
         const round = prepareRound(game, state);
@@ -410,7 +433,12 @@
         const attempts = state.attempts.filter(
             (attempt) => attempt.stage === 'done' && attempt.training?.kind !== 'calc',
         );
+        const pendingDaily = new Map((state.dailyQuestions || []).map(record => [record.date, record]));
+        for (const entry of game.ledger) {
+            if (entry.dailyDate) pendingDaily.delete(entry.dailyDate);
+        }
         for (const attempt of attempts.sort((a, b) => a.start - b.start)) {
+            if (attempt.dailyDate) earnDaily(game, attempt, pendingDaily);
             const groups = outcomes(state, attempt, library);
             const level = game.level;
             let xp = 0;
@@ -464,7 +492,9 @@
             [3, '路灯'], [farm.islandLevels[1], '风车湾开岛挑战'],
             [7, '鸡舍'], [farm.islandLevels[2], '潮汐岛开岛挑战'],
         ].filter(([rank]) => record?.from < rank && rank <= record.level).map(([, name]) => name);
-        return {xp, level: record?.level, unlocks, coins, receipt: game.receipts?.[attempt.id]};
+        const dailyReward = attempt.dailyDate && game.ledger.find(entry =>
+            entry.dailyDate === attempt.dailyDate && entry.attemptId === attempt.id);
+        return {xp, level: record?.level, unlocks, coins, dailyReward, receipt: game.receipts?.[attempt.id]};
     }
     const subjects = [
         null,

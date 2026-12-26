@@ -37,6 +37,11 @@ window.PaperdeskAttemptsUI = {
             if (level) progress.push('升至 Lv.' + level);
             if (rewards.unlocks?.length) progress.push('解锁' + rewards.unlocks.join('、'));
             if (progress.length) parts.push(link('level', progress.join(' · ')));
+            if (rewards.dailyReward) {
+                const {makeup, amount} = rewards.dailyReward;
+                const label = makeup ? '每日一题补做' : '每日一题';
+                parts.push(link('wallet', label + ' +' + amount + ' 金币'));
+            }
             if (coins) parts.push(link('wallet', '订正金币 +' + coins));
             if (receipt?.newItem) {
                 parts.unshift(`<span>已获得 <b>${esc(receipt.name)}</b></span>`);
