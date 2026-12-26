@@ -1,0 +1,441 @@
+@scope (#portrait, .profile-popup) {
+    .pr-lv {
+        display: grid;
+        grid-template-columns: 1.2fr 0.85fr 1.1fr 0.9fr 1fr;
+        align-items: center;
+        width: 100%;
+        text-align: right;
+        padding: 9px 14px;
+        font-size: 13px;
+        line-height: 18px;
+        color: var(--sub);
+    }
+    .pr-lv > *:first-child {
+        text-align: left;
+    }
+    .pr-lv b {
+        font-weight: 500;
+        color: var(--text);
+    }
+    .pr-lv strong {
+        color: var(--accent);
+    }
+    .pr-item {
+        border-top: 1px solid var(--line);
+    }
+    .pr-lv[aria-pressed='true'],
+    .pr-causes button[aria-pressed='true'] {
+        background: var(--accent-bg);
+        color: var(--accent);
+        border-radius: 6px;
+    }
+    .pr-lv[aria-pressed='true'] b {
+        color: var(--accent);
+        font-weight: 600;
+    }
+    .pr-lv:enabled:hover,
+    .pr-item:hover,
+    .pr-causes button:hover {
+        background: var(--side);
+    }
+    .pr-head,
+    .pr-note,
+    .pr-title span,
+    .pr-causes {
+        color: var(--sub);
+        font-size: 12px;
+    }
+    .pr-note {
+        text-align: center;
+        line-height: 18px;
+    }
+    .skill-radar {
+        max-width: 390px;
+    }
+    .skill-radar .picked text,
+    .skill-radar g:hover text {
+        fill: var(--accent);
+        font-weight: 700;
+    }
+    .skill-radar g,
+    .pr-plot g {
+        cursor: pointer;
+    }
+    .pr-title {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin: 20px 2px 12px;
+    }
+    .pr-title h3 {
+        font-size: 16px;
+        margin: 0;
+    }
+    .pr-title button,
+    #pr-levels .analysis-heading button,
+    #more {
+        font-size: 12px;
+        color: var(--accent);
+        margin-left: auto;
+    }
+    .pr-charts {
+        margin-top: 0;
+        grid-template-columns: minmax(0, 1.55fr) minmax(348px, 1fr);
+    }
+    .pr-plot {
+        width: 100%;
+        height: 183px;
+        display: block;
+        margin: 8px 0;
+        overflow: visible;
+    }
+    .pr-plot text {
+        font-size: 12px;
+        fill: var(--sub);
+    }
+    .pr-plot line {
+        stroke: var(--line);
+    }
+    .pr-plot path {
+        stroke: var(--accent);
+        stroke-width: 2;
+        fill: none;
+    }
+    .pr-plot circle {
+        fill: var(--accent);
+        stroke: var(--panel);
+        stroke-width: 2;
+    }
+    .pr-plot g:hover circle {
+        r: 7;
+    }
+    .pr-plot .pr-score {
+        fill: var(--accent);
+        font-weight: 600;
+    }
+    .pr-lv {
+        grid-template-columns: 42px 1fr 50px 42px 60px;
+        padding: 7px 6px;
+    }
+    .pr-lv i,
+    .pr-lv u {
+        height: 6px;
+        border-radius: 4px;
+        background: var(--side);
+        display: block;
+    }
+    .pr-lv u {
+        background: var(--accent);
+        opacity: 0.8;
+    }
+    .pr-lv.pr-head {
+        margin-top: 5px;
+    }
+    .pr-lv.pr-head span:nth-child(2) {
+        text-align: left;
+    }
+    #pr-levels .pr-note {
+        margin-top: 7px;
+    }
+    .pr-empty {
+        padding: 50px 6px;
+        text-align: center;
+        color: var(--muted);
+    }
+    .pr-causes,
+    .pr-controls {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+    .pr-causes {
+        margin: 14px 0;
+    }
+    .pr-causes button {
+        color: var(--sub);
+        padding: 6px 9px;
+        border-radius: 5px;
+        font-size: 12px;
+    }
+    .pr-controls input {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        color: var(--text);
+        padding: 7px;
+        border-radius: 6px;
+        width: 150px;
+    }
+    .pr-item {
+        display: grid;
+        align-items: center;
+        grid-template-columns: 60px minmax(0, 1fr) 48px 155px 68px;
+        width: 100%;
+        text-align: left;
+        padding: 13px 7px;
+        font-size: 13px;
+        color: var(--sub);
+    }
+    .pr-item b {
+        font-weight: 500;
+        color: var(--text);
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+        padding-right: 10px;
+    }
+    .pr-item strong {
+        text-align: right;
+        color: var(--accent);
+    }
+    #more {
+        display: block;
+        margin: 10px auto 0;
+    }
+    .skill-profile {
+        padding: 17px 23px 20px;
+        gap: 32px;
+    }
+    .skill-radar {
+        max-width: 382px;
+    }
+    .skill-radar .veil {
+        fill: var(--accent);
+        fill-opacity: 0.088;
+        stroke: none;
+    }
+    .skill-radar .now {
+        stroke: var(--accent);
+        stroke-width: 1.65;
+        opacity: 0.88;
+    }
+    .skill-radar .past {
+        stroke: var(--muted);
+        stroke-width: 1.4;
+        stroke-dasharray: 4 4;
+    }
+    .skill-radar .previous {
+        fill: var(--panel);
+        stroke: var(--muted);
+    }
+    .skill-radar [data-axis] {
+        cursor: pointer;
+    }
+    .skill-radar text.picked,
+    .skill-radar text:hover {
+        fill: var(--accent);
+        font-weight: 600;
+    }
+    .skill-radar .thin {
+        fill: var(--muted);
+    }
+    .linekey {
+        display: inline-block;
+        width: 20px;
+        border-top: 2px solid var(--accent);
+        vertical-align: middle;
+    }
+    .linekey.prev {
+        border-top: 1px dashed var(--muted);
+    }
+    .soft-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 0 0 4px;
+    }
+    .soft-top h3 {
+        font-size: 14px;
+        margin: 0;
+        font-weight: 600;
+    }
+    .soft-top button,
+    .pr-title #dots {
+        color: var(--sub);
+        font-size: 12px;
+        padding: 5px 7px;
+        border-radius: 5px;
+    }
+    .soft-top button:hover,
+    .soft-top button[aria-pressed='true'],
+    .pr-title #dots:hover {
+        color: var(--accent);
+        background: var(--side);
+    }
+    .lines .row {
+        display: grid;
+        grid-template-columns: 1fr 0.8fr 1.4fr 1fr 0.8fr 0.55fr;
+        width: 100%;
+        align-items: center;
+        text-align: right;
+        padding: 0 12px;
+        height: 38px;
+        color: var(--sub);
+        font-size: 13px;
+        gap: 10px;
+    }
+    .lines .row > *:first-child {
+        text-align: left;
+    }
+    .lines b,
+    .lines strong {
+        color: var(--text);
+        font-weight: 500;
+    }
+    .lines strong {
+        font-weight: 600;
+    }
+    .lines .caption {
+        color: var(--muted);
+        font-size: 12px;
+        height: 30px;
+    }
+    .lines .row + .row {
+        border-top: 1px solid var(--line);
+    }
+    .lines button.row:hover {
+        background: var(--side);
+    }
+    .lines button.row[aria-pressed='true'] {
+        background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+        border-radius: 5px;
+    }
+    .lines [aria-pressed='true'] b,
+    .lines [aria-pressed='true'] strong,
+    .lines .selected b {
+        color: var(--accent);
+        font-weight: 600;
+    }
+    .mini {
+        display: block;
+        width: 87px;
+        max-width: 100%;
+        height: 26px;
+        margin-left: auto;
+        stroke: var(--muted);
+        stroke-width: 1.35;
+        fill: none;
+    }
+    .mini circle {
+        fill: var(--muted);
+        stroke: none;
+    }
+    [aria-pressed='true'] .mini {
+        stroke: var(--accent);
+    }
+    [aria-pressed='true'] .mini circle {
+        fill: var(--accent);
+    }
+    .matrix .row {
+        grid-template-columns: 90px repeat(5, 1fr);
+        text-align: center;
+        gap: 6px;
+    }
+    .matrix .row + .row {
+        border: 0;
+    }
+    .matrix .row button {
+        padding: 0;
+        font-size: 13px;
+    }
+    .shade {
+        background: color-mix(in srgb, var(--accent) var(--tone), var(--panel));
+        border-radius: 5px;
+        height: 32px;
+        color: var(--sub);
+    }
+    .shade:hover,
+    .shade.mark {
+        outline: 1px solid var(--accent);
+        color: var(--accent);
+    }
+    .pr-title #dots {
+        margin-left: auto;
+        color: var(--accent);
+    }
+    .pr-title #how {
+        margin-left: 0;
+        color: var(--sub);
+    }
+    .pr-plot path {
+        stroke-width: 1.5;
+        opacity: 0.8;
+    }
+    .pr-lv u {
+        opacity: 0.62;
+    }
+    .dotlist {
+        margin-top: 20px;
+    }
+    .dg {
+        display: grid;
+        grid-template-columns: 50px 1fr 52px;
+        gap: 13px;
+        align-items: center;
+        padding: 15px 0;
+        border-top: 1px solid var(--line);
+        color: var(--sub);
+    }
+    .dg div {
+        display: flex;
+        gap: 5px;
+        flex-wrap: wrap;
+    }
+    .dg b {
+        text-align: right;
+        font-weight: 500;
+    }
+    .dot {
+        padding: 0;
+        background: var(--accent);
+        opacity: 0.65;
+        border-radius: 50%;
+        width: 10px;
+        height: 10px;
+    }
+    .dot:hover {
+        opacity: 1;
+        outline: 2px solid var(--line);
+    }
+    @container (max-width:970px) {
+        .skill-profile {
+            grid-template-columns: 1fr;
+        }
+        .lines {
+            overflow: auto;
+        }
+        .lines .row {
+            min-width: 510px;
+        }
+    }
+
+    .pr-history {
+        overflow-x: auto;
+    }
+    @container (max-width:860px) {
+        .pr-charts {
+            grid-template-columns: 1fr;
+        }
+        .pr-item {
+            grid-template-columns: 55px 1fr 40px 64px;
+        }
+        .pr-item span:nth-child(4) {
+            display: none;
+        }
+    }
+}
+.profile-popup {
+    line-height: 1.75;
+    overflow-wrap: anywhere;
+}
+.profile-popup h4 {
+    margin: 14px 0 4px;
+}
+.profile-popup p {
+    white-space: pre-wrap;
+    margin: 4px 0 16px;
+    color: var(--sub);
+}
+.pagehead:has(#profileRepeat) select {
+    max-width: 200px;
+}

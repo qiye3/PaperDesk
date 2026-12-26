@@ -1,8 +1,9 @@
 /* 历史筛选和推荐均在本机计算。只在点击开始时抽题。 */
-window.PaperdeskAnalyticsUI = function ({getState, esc, opts, btn, render, header, start, beginExam, review}) {
+window.PaperdeskAnalyticsUI = function ({openModal, mdHTML, getState, esc, opts, btn, render, header, start, beginExam, review}) {
     const skills = PaperdeskMasteryUI({esc, beginExam, start, review});
     let tab = 'overview';
     const model = PaperdeskAnalytics;
+    const profileOptions = {active:'A03', repeat:'first', matrix:false, period:false};
     let days = 30;
     let folder = '';
     let metric = 'score';
@@ -123,10 +124,17 @@ window.PaperdeskAnalyticsUI = function ({getState, esc, opts, btn, render, heade
         if (!paths.has(folder)) {
             folder = '';
         }
+        const repeat = tab === 'profile'
+            ? `<select id="profileRepeat" class="select" aria-label="重复作答">${opts([['first', '首次作答'], ['all', '含重复作答'], ['again', '仅重复作答']], profileOptions.repeat)}</select>`
+            : '';
         const filters = `<select id="analysisDays" class="select" aria-label="时间范围">${opts([[7, '最近 7 天'], [30, '最近 30 天'], [0, '全部时间']], days)}</select>
-            <select id="analysisFolder" class="select" aria-label="知识目录">${opts([['', '全部目录'], ...[...paths].sort().map(p => [p, p])], folder)}</select>`;
-        const tabs = `<div class="analysis-tabs" aria-label="分析视图">${[['overview','训练概览'],['knowledge','知识掌握'],['profile','能力画像']]
+            ${repeat}<select id="analysisFolder" class="select" aria-label="知识目录">${opts([['', '全部目录'], ...[...paths].sort().map(p => [p, p])], folder)}</select>`;
+        const tabs = `<div class="analysis-tabs" aria-label="分析视图">${[['overview','训练概览'],['knowledge','知识掌握'],['profile','能力画像'],['behavior','考试行为']]
             .map(([key, label]) => `<button data-analysis-tab="${key}" aria-pressed="${tab === key}">${label}</button>`).join('')}</div>`;
+        if (tab === 'profile') {
+            return header('训练分析', '能力画像', filters)
+                + `<div class="contentpage analysis-page">${tabs}<div id="portrait"></div></div>`;
+        }
         if (tab !== 'overview') {
             const rows = PaperdeskMastery.records(state, days, folder);
             const body = tab === 'knowledge' ? skills.knowledge(state, rows, folder) : skills.profile(rows);
@@ -187,6 +195,7 @@ window.PaperdeskAnalyticsUI = function ({getState, esc, opts, btn, render, heade
                 render();
             };
         });
+        if (tab === 'profile') PaperdeskAbilityProfile({state: getState(), openModal, mdHTML, esc, profileOptions});
         if (tab === 'knowledge') skills.bind(render);
         const plot = document.querySelector('.plot-scroll');
         if (plot) {

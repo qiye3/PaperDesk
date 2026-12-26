@@ -2563,7 +2563,7 @@ PaperdeskWheatbay.connect({
     },
 });
 
-const analyticsView = PaperdeskAnalyticsUI({
+const analyticsView = PaperdeskAnalyticsUI({openModal, mdHTML,
     getState: () => db, esc, opts, btn, render, header, start: trainingView.start, beginExam,
     review: (id, index) => {
         reviewView.prepare(id, index, 'grading');
