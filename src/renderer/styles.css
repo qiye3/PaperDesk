@@ -82,7 +82,6 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
     background: var(--panel);
 }
 .review-question-chip small {font-size: 10px; color: var(--muted)}
-.review-question-chip.active {border-color: var(--accent); background: var(--accent-bg); outline: 2px solid var(--accent); outline-offset: 1px}
 .review-outcomes {display: flex; gap: 6px; margin-bottom: 18px}
 .review-outcome {display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 32px; border: 1px solid var(--line); border-radius: 6px; color: var(--result-color); background: var(--panel)}
 .review-outcome[aria-pressed="true"] {border-color: var(--result-color); background: color-mix(in srgb, var(--result-color) 14%, var(--panel)); font-weight: 600}
@@ -91,6 +90,7 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
 .review-outcome.incorrect, .review-question-chip.incorrect, .review-outcome-count.incorrect {--result-color: var(--red)}
 .review-question-chip:is(.correct, .partial, .incorrect) {border-color: color-mix(in srgb, var(--result-color) 35%, var(--line)); background: color-mix(in srgb, var(--result-color) 6%, var(--panel))}
 .review-question-chip:is(.correct, .partial, .incorrect) small {color: var(--result-color)}
+.review-question-chip.active {border-color: var(--accent); background: var(--accent-bg)}
 .review-outcome-counts {display: flex; align-items: center; gap: 8px; flex-wrap: wrap}
 .review-outcome-count {display: inline-flex; align-items: center; gap: 3px; color: var(--result-color); font-size: 11px; white-space: nowrap}
 .review-question-chip small {display: inline-flex; align-items: center; gap: 4px}
@@ -2332,7 +2332,15 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
 .review-tools {margin-left: auto; display: flex; gap: 8px; align-items: center}
 .review-tools .analysis-tabs button {font-size: 12px; padding: 3px 8px}
 .review-question-nav[data-layout="hidden"] {display: none}
-.review-question-nav[data-layout="line"] {flex-wrap: nowrap; padding-block: 6px}
+.review-question-nav[data-layout="line"] {flex-wrap: nowrap; padding-block: 3px 2px}
+/* 滑块只显示中间的 3px，上下留出可拖动的透明边缘。 */
+.review-question-nav[data-layout="line"]::-webkit-scrollbar {height: 7px}
+.review-question-nav[data-layout="line"]::-webkit-scrollbar-thumb {
+    border-block: 2px solid transparent;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--muted) 45%, transparent) padding-box;
+}
+.review-question-nav[data-layout="line"]::-webkit-scrollbar-thumb:hover {background-color: var(--muted)}
 .review-question-nav[data-layout="line"] .review-question-chip {flex: none; white-space: nowrap; padding: 4px 8px; gap: 5px; scroll-margin-inline: 12px}
 .review-question-nav[data-layout="expanded"] {max-height: min(32vh, 320px)}
 #reviewRewards:empty {display: none}
