@@ -14,7 +14,7 @@ function portView(op) {
     Object.assign(cameraState, options[op], {touring: false});
 }
 
-// 预览在子页面中完成。点击保存才向宿主发送完整方案，不进入农场交易或考试结算。
+// 试摆仅改变草稿。宿主根据最近一次成交的布局和库存重新报价并一次落盘。
 const portStudio = (() => {
     const pane = document.getElementById('portStudio');
     const {catalog, limit} = PortLayout;
@@ -36,6 +36,15 @@ const portStudio = (() => {
     let confirmation = '';
     let original;
     let originalView;
+    let bill;
+    function stock(kind) {
+        return bill.stored.filter(piece => piece.kind === kind);
+    }
+    function startAdding(kind) {
+        adding = kind;
+        choice = -1;
+        template = stock(kind)[0] || {kind, turn: 0, size: 1};
+    }
     const active = () => draft !== null;
     const selectedPiece = () => draft.pieces[choice];
     const layout = (island, index = game.current) =>
@@ -53,9 +62,11 @@ const portStudio = (() => {
         photo(false);
     }
     function start(kind) {
+        element('notice').hidden = true;
         originalView = {...cameraState, touring: false};
         if (tab === '已放') tab = '民居街市';
         original = layout(here());
+        bill = PortLayout.quote(original, original);
         draft = structuredClone(original);
         past = [];
         future = [];
@@ -63,8 +74,7 @@ const portStudio = (() => {
         choice = -1;
         screen = 'decor';
         if (kind && Object.hasOwn(catalog, kind)) {
-            adding = kind;
-            template = {kind, turn: 0, size: 1};
+            startAdding(kind);
             tab = items.directory.entries['port.' + kind].chapter;
         }
         pane.hidden = false;
@@ -98,10 +108,13 @@ const portStudio = (() => {
             return;
         }
         game.portLayouts ??= [];
-        game.portLayouts[game.current] = draft;
+        game.portLayouts[game.current] = data.layout;
+        here().scenery = data.layout;
+        game.coins = data.coins;
+        game.ledgerSize = data.ledgerSize;
         if (pending) return toOperation(pending);
         done(false);
-        notify('景观布局已保存');
+        notify(data.cost ? '景观已保存　−' + data.cost + ' 金币' : '景观已保存');
     }
     function photo(on) {
         photograph = on;
@@ -184,7 +197,9 @@ const portStudio = (() => {
             return;
         }
         const align = value => (snap ? Math.floor(value) + 0.5 : Math.round(value * 10) / 10);
-        return {...base, x: align(x), z: align(z)};
+        const origin = [...original.pieces, ...(original.stored || [])].find(piece =>
+            piece.kind === base.kind && Math.hypot(piece.x - x, piece.z - z) < 0.1);
+        return {...base, x: origin?.x ?? align(x), z: origin?.z ?? align(z)};
     }
     function conflict(piece) {
         if (
@@ -195,7 +210,7 @@ const portStudio = (() => {
                     Math.hypot(other.x - piece.x, other.z - piece.z) < 0.09,
             )
         ) {
-            return '这里已经有相同的布景';
+            return '这里已经有同款景观';
         }
         return portConflict(here(), piece, game.current, draft);
     }
@@ -276,21 +291,23 @@ const portStudio = (() => {
         ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -planeY), point);
         return point;
     }
+    function priceHint(kind) {
+        const {move, price} = catalog[kind];
+        const count = stock(kind).length;
+        return count ? '库存 ' + count + ' · 移位 ' + move + ' 金币' : '添购 ' + price + ' 金币';
+    }
     function selection() {
         const entry = selectedPiece();
         if (!entry) {
-            const instructions = adding
-                ? repeat
-                    ? '连续安放 · R 旋转 · Esc 结束'
-                    : '点击安放 · R 旋转'
-                : '点选物件，再点地面移动';
+            const instructions = adding ? priceHint(adding) : '点选物件，再点地面移动';
+            const restore = adding && stock(adding).length ? control('restore', '放回原位') : '';
             return (
                 '<div class="portHint"><b>' +
                 (adding ? catalog[adding].name : '自由布景') +
                 '</b><small>' +
                 instructions +
                 '</small>' +
-                (adding ? control('deselect', '取消') : '') +
+                (adding ? '<div class="portPick">' + restore + control('deselect', '取消') + '</div>' : '') +
                 '</div>'
             );
         }
@@ -309,7 +326,9 @@ const portStudio = (() => {
         ].includes(entry.kind)
             ? control('paint', '换色')
             : '';
-        const position = reason || '点地面移动 · ' + entry.turn * 15 + '° · ' + Math.round(entry.size * 100) + '%';
+        const {price, move} = catalog[entry.kind];
+        const charge = bill.purchases.has(entry) ? '添购 ' + price : '移位 ' + move;
+        const position = reason || charge + ' 金币 · ' + entry.turn * 15 + '° · ' + Math.round(entry.size * 100) + '%';
         return `<div class="portHint"><b>${catalog[entry.kind].name}</b><small>${position}</small>
             ${control('deselect', '完成')}</div>
             <div class="adjust">${control('left', '左转')}${control('right', '右转')}
@@ -361,14 +380,16 @@ const portStudio = (() => {
             if (tab === '已放') {
                 for (const place of local) {
                     const label = esc(row.name);
-                    const detail = place.hidden ? '暂时隐藏' : '自由摆放';
+                    const {price, move} = catalog[row.kind];
+                    const cost = bill.purchases.has(place.piece) ? '添购 ' + price : '移位 ' + move;
+                    const detail = place.hidden ? '暂时隐藏' : cost + ' 金币';
                     const html = islandIllustration(row, place.piece.paint) + '<b>' +
                         label + '</b><small>' + detail + '</small>';
                     content += control('locate', html, 'data-id="' + place.number + '"',
                         choice === place.number ? 'chosen' : '');
                 }
             } else {
-                const html = islandIllustration(row) + '<b>' + row.name + '</b><small>' + islandCost(row) + '</small>';
+                const html = islandIllustration(row) + '<b>' + row.name + '</b><small>' + priceHint(row.kind) + '</small>';
                 content += control('add', html, 'data-kind="' + row.kind + '"', adding === row.kind ? 'chosen' : '');
             }
         }
@@ -386,9 +407,23 @@ const portStudio = (() => {
         if (row.origin !== 'port') return false;
         const local = row.places.some(place => place.island === game.current);
         const district = districtOf(row.kind);
-        return local || district === null || district === game.current;
+        return local || stock(row.kind).length || district === null || district === game.current;
+    }
+    function summary() {
+        const costs = [];
+        if (bill.bought) {
+            costs.push('添购 ' + bill.bought + ' 件　' + bill.buyCost + ' 金币');
+        }
+        if (bill.moved) {
+            costs.push('移位 ' + bill.moved + ' 件　' + bill.moveCost + ' 金币');
+        }
+        if (!costs.length) {
+            return '';
+        }
+        return '<div class="portBill">' + costs.join(' · ') + '</div>';
     }
     function showDesk() {
+        bill = PortLayout.quote(original, draft);
         const scroll = pane.querySelector('.portCatalog')?.scrollTop || 0;
         records = islandContents(game, layout);
         const [shore, lane, groves, flowers, gulls] = [
@@ -421,33 +456,36 @@ const portStudio = (() => {
             control('environment', '环境', '', environment ? 'chosen' : '') +
             '</div>';
         const prompt = {
-            clear: '清空免费景观？',
-            reset: '重置免费景观？',
+            clear: '全部收回仓库？',
+            reset: '预览初始布局？',
             cancel: '放弃景观修改？',
             route: '保存景观并继续？',
         };
+        const shortage = bill.total - game.coins;
+        let pay = bill.total ? '支付 ' + bill.total + ' 金币' : '保存';
+        if (shortage > 0) {
+            pay = '差 ' + shortage + ' 金币';
+        }
         const bottom = confirmation
             ? '<b>' +
               prompt[confirmation] +
               '</b>' +
               control('back', '返回') +
-              control('confirm', confirmation === 'route' ? '保存并继续' : '确定', '', 'primary')
+              control('confirm', confirmation === 'route' ? pay : '确定',
+                  confirmation === 'route' && shortage > 0 ? 'disabled' : '', 'primary')
             : control('cancel', '退出') +
-              control('clear', '清空') +
+              control('clear', '全收') +
               control('reset', '默认') +
-              control('save', waiting ? '保存中' : '保存', '', 'primary');
+              control('save', waiting ? '保存中' : pay, waiting || shortage > 0 ? 'disabled' : '', 'primary');
         const edits =
             '<div class="portMoves">' +
             control('undo', '撤销', past.length ? '' : 'disabled') +
             control('redo', '重做', future.length ? '' : 'disabled') +
-            '<small>免费景观 ' +
-            draft.pieces.length +
-            ' / ' +
-            limit +
-            '</small></div>';
+            '<small>' + draft.pieces.length + ' / ' + limit + '</small>' +
+            money(game.coins) + '</div>';
         const tools = adding || selectedPiece() ? selection() + modes : '';
         const options = environment ? '<div class="portSwitch">' + toggles + '</div>' : '';
-        pane.innerHTML = title + options + tools + palette() + edits + '<div class="portBottom">' + bottom + '</div>';
+        pane.innerHTML = title + options + tools + palette() + edits + summary() + '<div class="portBottom">' + bottom + '</div>';
         if (scroll) pane.querySelector('.portCatalog').scrollTop = scroll;
         pane.classList.toggle('targeting', Boolean(adding || selectedPiece()));
     }
@@ -460,7 +498,7 @@ const portStudio = (() => {
     function commit() {
         waiting = true;
         saveTimer = setTimeout(() => saved({error: '保存未确认，修改仍在，请重试'}), 4000);
-        send('savePort', {layout: draft, island: game.current});
+        send('savePort', {layout: draft, island: game.current, revision: original.revision || 0, cost: bill.total});
     }
     function command(target) {
         const {op, kind, id, field} = target.dataset;
@@ -491,10 +529,19 @@ const portStudio = (() => {
                 choice = -1;
                 break;
             case 'add':
-                template = {kind, turn: 0, size: 1};
-                choice = -1;
-                adding = kind;
+                startAdding(kind);
                 break;
+            case 'restore': {
+                const piece = stock(adding).find(candidate => !conflict(candidate));
+                if (!piece || draft.pieces.length >= limit) {
+                    notify('原位不可用，请另选位置');
+                    break;
+                }
+                startChange();
+                draft.pieces.push({...piece});
+                adding = '';
+                return choose(draft.pieces.length - 1, true);
+            }
             case 'locate':
                 return choose(Number(id), true);
             case 'pick':
@@ -552,15 +599,7 @@ const portStudio = (() => {
                 draft =
                     confirmation === 'reset'
                         ? islandLayout(game.current, here())
-                        : {
-                              format: 1,
-                              pieces: [],
-                              shore: false,
-                              lane: false,
-                              groves: false,
-                              flowers: false,
-                              gulls: false,
-                          };
+                        : {...draft, pieces: []};
                 choice = -1;
                 adding = confirmation = '';
                 break;
@@ -644,6 +683,7 @@ const portStudio = (() => {
         }
         if (!waiting && !confirmation && event.code === 'KeyR' && (adding || selectedPiece())) {
             if (adding) {
+                template = {...template};
                 template.turn = (template.turn + 1) % 24;
             } else {
                 adjust('port-left');

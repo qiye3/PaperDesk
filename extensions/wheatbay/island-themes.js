@@ -7,7 +7,6 @@ function islandTheme(index) {
             water: reefWater,
             light: reefLight,
             sand: '#fae3ae',
-            defaults: reefDefaults,
             landscape: reefLandscape,
             home: reefHome,
             views: ['沉船', '海门'],
@@ -21,7 +20,6 @@ function islandTheme(index) {
             water: windWater,
             light: windLight,
             sand: '#d7b16e',
-            defaults: windDefaults,
             landscape: windLandscape,
             home: windHome,
             views: ['田庄', '风车堤'],
@@ -35,7 +33,6 @@ function islandTheme(index) {
             water: tideWater,
             light: tideLight,
             sand: '#ffdbad',
-            defaults: tideDefaults,
             landscape: tideLandscape,
             home: tideHome,
             views: ['螺屋', '观潮台'],
@@ -55,19 +52,7 @@ function islandTheme(index) {
 }
 
 function islandLayout(index, island) {
-    if (!index) return defaultPort(island);
-    const pieces = islandTheme(index).defaults(island);
-    return {
-        format: 1,
-        river: index !== 3,
-        lake: index !== 3,
-        pieces,
-        shore: true,
-        lane: true,
-        groves: true,
-        flowers: true,
-        gulls: true,
-    };
+    return PortLayout.initial(index, island);
 }
 
 function drawDistricts(scene, state, island) {

@@ -5,7 +5,11 @@
     const foldedKey = 'paperdesk.wheatbay.foldedDay';
     const portKey = 'paperdesk.wheatbay.port.v1';
     const layoutKey = island => island === 0 ? portKey : portKey + '.' + island;
-    function readPort(island) {
+    function readPort(island, land) {
+        // 首次结算前仍读取旧版单独保存的景观，包括主动清空的岛。
+        if (land.scenery) {
+            return land.scenery;
+        }
         const saved = localStorage.getItem(layoutKey(island));
         if (!saved) {
             return null;
@@ -157,7 +161,7 @@
                             folded: localStorage.getItem(foldedKey) === PaperdeskDaily.localDate(),
                             generating: !offer?.name,
                             gap: '',
-                            portLayouts: islands.map((_, index) => readPort(index)),
+                            portLayouts: islands.map((land, index) => readPort(index, land)),
                         },
                         '*',
                     );
@@ -242,6 +246,7 @@
             stock: game.stock,
             picnic: game.picnic,
             collection: game.collection,
+            freeSeeds: game.freeSeeds,
             lastResult: game.lastResult,
             offer,
             challenge: challenge && {
@@ -314,8 +319,8 @@
                 return {price: IslandFarm.parcelQuote(game, draft.parcel, draft.supplyLand).price, label: '扩地'};
             }
             if (draft.indices?.length && IslandFarm.seedPrices[draft.type]) {
-                const price = IslandFarm.seedPrice(draft.type, draft.reward);
-                return {price: draft.indices.length * price, label: '播种'};
+                const price = IslandFarm.sowCost(game, draft.type, draft.reward, draft.indices.length);
+                return {price, label: '播种'};
             }
             if (draft.type && !draft.reward && !draft.id && IslandFarm.costs[draft.type]) {
                 return {price: IslandFarm.costs[draft.type], label: '建' + IslandItems.objects[draft.type][0]};
@@ -457,7 +462,7 @@
             frame.contentWindow.postMessage(
                 {
                     ...presentation(game, getState()),
-                    portLayouts: game.islands.map((_, index) => readPort(index)),
+                    portLayouts: game.islands.map((land, index) => readPort(index, land)),
                     message,
                     ...details,
                     generating,
@@ -620,20 +625,23 @@
         function dispatch(data, state) {
             if (data.action === 'savePort') {
                 const frame = document.getElementById('wheatbay');
-                const reply = {wheatbay:'portSaved'};
-                const savedGame = JSON.parse(localStorage.getItem(saveKey));
-                const island = data.island ?? 0;
-                if (!Number.isInteger(island) || !savedGame?.islands[island] || savedGame.current !== island ||
-                    !root.PortLayout.valid(data.layout)) {
-                    reply.error = '景观未保存，请重新进入当前岛屿';
-                } else {
-                    try {
-                        localStorage.setItem(layoutKey(island), JSON.stringify(data.layout));
-                    } catch (error) {
-                        reply.error = '布景未保存，' + error.message;
+                const game = JSON.parse(localStorage.getItem(saveKey));
+                const {island, layout} = data;
+                let result = {error: '景观未保存，请重新进入当前岛屿'};
+                if (Number.isInteger(island) && island === game?.current &&
+                    game.islands[island] && root.PortLayout.valid(layout)) {
+                    const land = game.islands[island];
+                    const original = readPort(island, land) || root.PortLayout.initial(island, land);
+                    result = root.PortLayout.settle(game, original, data, Date.now());
+                    if (!result.error) {
+                        try {
+                            save(game);
+                        } catch (error) {
+                            result = {error: '景观未保存，' + error.message};
+                        }
                     }
                 }
-                frame.contentWindow.postMessage(reply, '*');
+                frame.contentWindow.postMessage({wheatbay: 'portSaved', ...result}, '*');
                 return;
             }
             if (data.action === 'rememberWork') {
@@ -827,6 +835,11 @@
                 return;
             }
             const before = game.coins;
+            const land = game.islands[game.current];
+            if (action === 'move' && land.cells[data.from]?.type === 'house' && !readPort(game.current, land)) {
+                // 搬家前固定原生景观，避免屋旁花木自动跟着搬迁。
+                land.scenery = root.PortLayout.initial(game.current, land);
+            }
             const message = IslandFarm.act(game, data, now);
             if (!message) {
                 if (['sow', 'buildLine', 'terrain', 'place', 'restore', 'move', 'unlock'].includes(action) ||
@@ -846,7 +859,10 @@
             let feedback = message;
             if (!message && (action === 'light' || action === 'takeLight' || action === 'copy' && data.place)) {
                 const count = IslandFarm.current(game).lights.filter(date => date === data.reward).length;
-                feedback = (action === 'takeLight' ? '已收回一盏' : '已放到海上') + ' · 本岛同款 ' + count + ' 盏';
+                feedback = (action === 'takeLight' ? '已收回一件' : '已放到海上') + ' · 本岛同款 ' + count + ' 件';
+                if (game.coins < before) {
+                    feedback += '　−' + (before - game.coins) + ' 金币';
+                }
             }
             if (!feedback && game.coins < before && action !== 'copy') {
                 feedback = game.ledger.at(-1).label + '　−' + (before - game.coins) + ' 金币';

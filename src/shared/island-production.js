@@ -89,5 +89,5 @@
         cell.batch = {type: order.type, count: order.count};
         if (cell.upgraded) cell.units = order.units;
     }
-    return {afford, missing, spend, multiply, recipes, capacity, batch, quote, upgradeRule, upgrade, run};
+    return {afford, missing, spend, multiply, station, recipes, capacity, batch, quote, upgradeRule, upgrade, run};
 });

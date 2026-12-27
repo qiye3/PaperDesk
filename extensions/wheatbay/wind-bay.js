@@ -106,21 +106,7 @@ function windWater(water, night, sunset) {
         }`;
 }
 
-function windDefaults(island) {
-    const [homeX, homeZ] = portHome(island);
-    const pieces = [];
-    function put(kind, x, z, size, turn = 0) {
-        pieces.push({kind, x, z, size, turn, paint: 0});
-    }
-    // 西北侧只保留一座迎风塔，谷仓与草垛在西南角围合出前院。
-    put('windAlpine', 0, -17.6, 1);
-    put('windMill', -13.495, -8.029, 1.6, 1);
-    put('windLift', valleyRiver(2.8, 1), 2.8, 1.31, 0);
-    put('windBarn', -11.24, 12.91, 1.6, 2);
-    put('windHay', -14.14, 13.64, 1.26, 2);
-    put('bench', homeX + 1.247, homeZ + 2.629, 1.048, 0);
-    return pieces;
-}
+
 
 function windFree(island, east, south, unclaimed = false) {
     if (Math.max(Math.abs(east), Math.abs(south)) >= IslandFarm.side / 2) {

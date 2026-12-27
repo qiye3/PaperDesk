@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
 const farm = require('../src/shared/island-farm.js');
 const items = require('../src/shared/island-items.js');
 const production = require('../src/shared/island-production.js');
@@ -14,6 +16,19 @@ function fixture(type) {
     if (type) farm.current(game).cells[558] = {type};
     return game;
 }
+
+test('同产物的动物入口按品种定位，只有另一品种时不误跳', () => {
+    const game = fixture('mallard');
+    farm.current(game).cells[559] = {type: 'quail'};
+    const context = {game, farm, items, IslandProduction: production, document: {getElementById: () => ({})}};
+    const path = require.resolve('../extensions/wheatbay/projects.js');
+    vm.runInNewContext(fs.readFileSync(path, 'utf8'), context);
+    assert.equal(context.sourceCells('egg', 'mallard')[0].index, 558);
+    assert.equal(context.sourceCells('egg', 'quail')[0].index, 559);
+    delete farm.current(game).cells[559];
+    assert.equal(context.sourceCells('egg', 'quail').length, 0);
+    assert.equal(context.sourceCells('egg').length, 1);
+});
 
 test('风车湾开通后可加烤盘，双份同批出炉，升级和开工都不能重复扣', () => {
     const game = fixture();

@@ -129,9 +129,7 @@ function drawNature(scene, island) {
 
 // 沿中心线连续取样，正值在水内，负值为离岸距离。与原存档水格使用相同水位。
 function valleyRiver(z, region) {
-    if(region===1) return 7.25+2.41*Math.sin(z*.324+.35)+1.06*Math.sin(z*.59);
-    if(region===2) return -7.64+2.71*Math.sin(z*.296);
-    return 9.23+1.71*Math.sin(.44*z+.41)+Math.max(0,-z-4)*1.09;
+    return PortLayout.river(z, region);
 }
 function valleyDepth(x,z,region,layout) {
     if(!layout||region>2)return -20;

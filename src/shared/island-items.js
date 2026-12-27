@@ -474,13 +474,21 @@
     for (const [kind, info] of Object.entries(objects)) {
         if (!info[4]) continue;
         for (const [type, count] of Object.entries(buildingMaterials(kind))) {
-            relate('stock.' + type, 'base.' + kind, '建造', '建材 ×' + count);
+            if (animals[kind]) {
+                relate('stock.' + type, 'base.' + kind, '购入或喂养', '购入 ×' + count);
+            } else {
+                relate('stock.' + type, 'base.' + kind, '建造', '建材 ×' + count);
+            }
         }
     }
     for (const [kind, recipes] of Object.entries(processes)) {
         const id = kind === 'hen' ? 'daily.hen' : 'base.' + (kind === 'oven' ? 'house' : kind);
         for (const [output, recipe] of Object.entries(recipes)) {
             for (const [material, count] of Object.entries(recipe.cost)) {
+                // 动物已与饲料关联。禽蛋通过动物产出，不能把稻谷直接加工成蛋。
+                if (animals[kind]) {
+                    continue;
+                }
                 relate('stock.' + material, id, kind === 'oven' ? '烘焙' : '供给', '消耗 ×' + count);
                 relate('stock.' + material, 'stock.' + output, '加工', '原料 ×' + count);
             }

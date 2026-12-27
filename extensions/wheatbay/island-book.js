@@ -40,6 +40,9 @@ function islandContents(state, getLayout) {
             records.get('terrain.' + type)?.places.push({island, index: Number(index)});
         }
         const layout = getLayout(land, island);
+        for (const piece of layout.stored || []) {
+            records.get('port.' + piece.kind).stored.push({island, piece});
+        }
         for (const [number, piece] of layout.pieces.entries()) {
             const hidden = portConflict(land, piece, island,layout);
             records.get('port.' + piece.kind).places.push({island, number, piece, hidden});
@@ -61,8 +64,7 @@ function recipeLock(type) {
 function islandCost(entry) {
     const {origin, kind, stock, stored, item} = entry;
     if (origin === 'port') {
-        if (districtOf(kind) === 3)
-            return PortLayout.catalog[kind].zone === 'ridge' ? '海床外围 · 免费' : '海床 · 免费';
+        const {price, zone} = PortLayout.catalog[kind];
         const zones = {
             land: game.current === 3 ? '海床' : '陆地',
             ridge: '外围',
@@ -70,7 +72,8 @@ function islandCost(entry) {
             bridge: '河塘',
             sea: '近海',
         };
-        return zones[PortLayout.catalog[kind].zone] + ' · 免费';
+        const count = stored.filter(record => record.island === game.current).length;
+        return count ? '本岛库存 ' + count : zones[zone] + ' · ' + price + ' 金币';
     }
     if (origin === 'terrain')
         return kind === 'grass' ? '收回地形' : '库存 ' + stock + ' · ' + items.terrain[kind][3] + ' 金币';
@@ -79,7 +82,7 @@ function islandCost(entry) {
     if (origin === 'crop') return items.duration(items.minutes[kind]) + ' · ' + farm.seedPrices[kind] + ' 金币';
     if (origin === 'daily') {
         if (!item) return '每日收藏 · 未获得';
-        if (items.isSeed(kind)) return '可播种 · ' + farm.seedPrice(items.placement[kind], true) + ' 金币';
+        if (items.isSeed(kind)) return farm.seedLabel(game, items.placement[kind], item.date);
         if (stock + stored.length) return (items.onSea(kind) ? '海上' : '收藏') + ' · 库存 ' + (stock + stored.length);
         return '已收藏 · 在岛上';
     }
@@ -159,7 +162,10 @@ const islandBook = (() => {
             if (island !== null && island !== game.current) {
                 return jump('bookGate', '查看' + farm.names[island], 'data-index="' + island + '"');
             }
-            return jump('bookPort', '布置景观');
+            const {price, move} = PortLayout.catalog[kind];
+            const available = stored.some(record => record.island === game.current);
+            const label = available ? '用库存 · 移位 ' + move + ' 金币' : '添购 ' + price + ' 金币';
+            return jump('bookPort', label);
         }
         if (origin === 'stock') {
             const source = jump('source', materialAction(kind));
@@ -184,6 +190,26 @@ const islandBook = (() => {
         if (placed) return jump('locate', '在岛上查看', 'data-index="' + placed.index + '"');
         return '';
     }
+    function connections(entry) {
+        const groups = new Map();
+        for (const {id, label} of entry.links) {
+            let title = '相关条目';
+            if (entry.origin === 'stock') {
+                title = label === '来源' || label.startsWith('原料') ? '从哪里获得' : '可以用来做什么';
+            }
+            if (!groups.has(title)) {
+                groups.set(title, new Set());
+            }
+            for (const match of records.values()) {
+                if (match.id === id) {
+                    const caption = label === '来源' ? '' : '<small>' + label + '</small>';
+                    groups.get(title).add(link(match, caption + esc(match.name) + '　›'));
+                }
+            }
+        }
+        return [...groups].map(([title, links]) =>
+            '<h4>' + title + '</h4><div class="bookLinks">' + [...links].join('') + '</div>').join('');
+    }
     function details(entry) {
         const text = entry.item ? items.describe(entry.item) : entry;
         const locations = game.islands
@@ -202,14 +228,7 @@ const islandBook = (() => {
                 statuses.push('小禾 ×1');
             }
         }
-        const links = [...entry.links].sort((a, b) => Number(b.label === '来源') - Number(a.label === '来源'));
-        const connections = links.map(({id, label}) => {
-            const matches = [...records.values()].filter(row => row.id === id);
-            return matches.map(match => link(match, '<small>' + label + '</small>' + esc(match.name) + '　›')).join('');
-        });
-        const info = connections.length
-            ? '<h4>相关条目</h4><div class="bookLinks">' + connections.join('') + '</div>'
-            : '';
+        const info = connections(entry);
         return (
             '<small>' +
             section(entry) +

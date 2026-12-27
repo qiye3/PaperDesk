@@ -40,30 +40,80 @@ const supplies = (() => {
         }
         return rows;
     }
+    function section(title, rows) {
+        if (!rows.length) {
+            return '';
+        }
+        return '<section class="supplySection"><h3>' + title + '</h3>' + rows.join('') + '</section>';
+    }
+    function yieldLabel(output, recipe) {
+        const amount = output === 'egg' ? recipe.count + ' 枚禽蛋' : items.stock[output] + ' ×' + recipe.count;
+        return items.duration(recipe.minutes) + '后收 ' + amount;
+    }
     function uses(type) {
-        if (items.terrain[type]) return [action('去铺设', '优先使用库存，确认时补差价', 'terrainOpen', type)];
-        const rows = mealActions(type);
+        if (items.terrain[type]) {
+            return action('去铺设', '优先使用库存，确认时补差价', 'terrainOpen', type);
+        }
+        const feeding = [];
+        const production = [];
+        const purchases = [];
+        const buildings = [];
         for (const [kind, recipes] of Object.entries(items.processes)) {
-            if (kind === 'hen') continue;
             const oven = kind === 'oven';
-            if (oven ? game.level < IslandPicnic.oven.level : farm.lock(game, kind)) continue;
+            if (kind === 'hen' || (oven ? game.level < IslandPicnic.oven.level : farm.lock(game, kind))) {
+                continue;
+            }
             for (const [output, recipe] of Object.entries(recipes)) {
-                if (!recipe.cost[type] || recipe.level > game.level || recipe.island >= game.islands.length) continue;
-                const station = materialAction(output);
-                const detail = picnicCost(recipe.cost) + ' · ' + items.duration(recipe.minutes);
-                rows.push(action(station + ' · ' + items.stock[output] + ' ×' + recipe.count, detail, 'source', output));
+                if (!recipe.cost[type] || recipe.level > game.level || recipe.island >= game.islands.length) {
+                    continue;
+                }
+                // 同一产物可能有多种来源，跳转必须锁定玩家点选的品种。
+                const station = 'data-station="' + kind + '"';
+                const detail = picnicCost(recipe.cost) + ' · ' + yieldLabel(output, recipe);
+                if (items.animals[kind]) {
+                    const row = feedAction(kind, output, detail, station);
+                    if (row) {
+                        feeding.push(row);
+                    }
+                } else {
+                    const name = oven ? '烤炉' : items.objects[kind][0];
+                    production.push(action(name + ' · ' + items.stock[output], detail, 'source', output, station));
+                }
             }
         }
         for (const [kind, price] of Object.entries(farm.costs)) {
             const cost = items.buildingMaterials(kind);
-            if (!cost[type] || farm.lock(game, kind)) continue;
-            const note = picnicCost(cost) + (price ? ' · ' + price + ' 金币' : ' / 格');
-            rows.push(action('建造' + items.objects[kind][0], note, 'plan', kind));
+            if (!cost[type] || farm.lock(game, kind)) {
+                continue;
+            }
+            const note = picnicCost(cost) + (price ? ' + ' + price + ' 金币' : ' / 格');
+            const name = items.objects[kind][0];
+            if (items.animals[kind]) {
+                const [output, recipe] = Object.entries(items.processes[kind])[0];
+                const owned = sourceCells(output, kind).length || game.storage.some(row => row.object.type === kind);
+                const yieldText = owned ? '' : ' · 喂食后 ' + yieldLabel(output, recipe);
+                purchases.push(action('购入' + name, note + yieldText, 'plan', kind));
+            } else {
+                buildings.push(action('建造' + name, note, 'plan', kind));
+            }
         }
         if (type === 'plank' || type === 'brick') {
-            rows.push(action('自备建材扩地', '本岛首块之后，备齐木板和砖可付三分之一地价', 'supplyExpand', type));
+            buildings.push(action('自备建材扩地', '备齐木板和砖可付三分之一地价', 'supplyExpand', type));
         }
-        return rows;
+        return section('喂养已有动物', feeding) + section('购入新动物', purchases) +
+            section('加工', production) + section('和小禾野餐', mealActions(type)) + section('建设', buildings);
+    }
+    function feedAction(kind, output, detail, station) {
+        const name = items.objects[kind][0];
+        const [cell] = sourceCells(output, kind);
+        if (!cell) {
+            if (!game.storage.some(row => row.object.type === kind)) {
+                return '';
+            }
+            return action('先安放' + name, detail, 'source', output, station);
+        }
+        const status = ['可收取', '去喂养', '生产中'];
+        return action(name + ' · ' + status[cell.priority], detail, 'source', output, station);
     }
     function details(type) {
         const tile = items.terrain[type];
@@ -74,7 +124,7 @@ const supplies = (() => {
         const more = button('supplyFocus', '查看图鉴', 'trayLink', 'data-book="' + text.id + '"');
         return '<div class="supplyHead">' + picture(type) + '<div><h2>' + nameOf(type) + '</h2>' +
             '<small>库存 ' + amount + '</small></div></div><div class="supplyLinks">' + source + more + '</div>' +
-            (list.length ? list.join('') : '<p>' + esc(text.what) + '<br>' + esc(text.use) + '</p>');
+            (list.length ? list : '<p>' + esc(text.what) + '<br>' + esc(text.use) + '</p>');
     }
     function select(type) {
         current = type;
@@ -110,6 +160,32 @@ const supplies = (() => {
         root.querySelector('.supplyShelf').scrollTop = top;
         if (focus) root.querySelector('[aria-pressed=true]').scrollIntoView({block: 'nearest'});
     }
+    function scenery() {
+        const sections = [];
+        for (const [island, land] of game.islands.entries()) {
+            const counts = new Map();
+            for (const piece of portStudio.layout(land, island).stored || []) {
+                counts.set(piece.kind, (counts.get(piece.kind) || 0) + 1);
+            }
+            if (!counts.size) {
+                continue;
+            }
+            const cards = [];
+            for (const [kind, count] of counts) {
+                const {name, move} = PortLayout.catalog[kind];
+                const key = 'port.' + kind;
+                const image = islandIllustration({...items.directory.entries[key], key});
+                const title = image + '<b>' + name + ' ×' + count + '</b>';
+                const fee = '<small>原位免费 · 移位 ' + move + ' 金币</small>';
+                const attrs = 'data-type="' + kind + '" data-index="' + island + '"';
+                cards.push(button('supplyScenery', title + fee, '', attrs));
+            }
+            sections.push('<h3>' + farm.names[island] + '</h3><div>' + cards.join('') + '</div>');
+        }
+        const empty = '<div class="supplyEmpty"><h2>还没有收回的景观</h2>' +
+            button('supplyScenery', '布置景观', 'trayPay', 'data-index="' + game.current + '"') + '</div>';
+        root.innerHTML = sections.length ? '<div class="sceneryShelf">' + sections.join('') + '</div>' : empty;
+    }
     function handle(target) {
         const {op, type, book, stock} = target.dataset;
         if (op === 'supplyFocus') {
@@ -119,6 +195,12 @@ const supplies = (() => {
             return;
         }
         document.getElementById('album').close();
+        if (op === 'supplyScenery') {
+            return projects.travel(Number(target.dataset.index), () => {
+                folded = true;
+                portStudio.start(type);
+            });
+        }
         if (op === 'supplyPlant') return islandCatalog.open('sow', 'open');
         if (op === 'supplyMeal') {
             return projects.travel(0, () => {
@@ -133,5 +215,5 @@ const supplies = (() => {
             render();
         }
     }
-    return {show, handle};
+    return {show, handle, scenery};
 })();

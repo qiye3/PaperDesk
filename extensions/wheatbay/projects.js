@@ -261,11 +261,14 @@ function materialSource(type) {
     return {kind: stored?.object.type || kinds.find(kind => !farm.lock(game, kind)) || kinds[0]};
 }
 
-function sourceCells(type) {
+function sourceCells(type, station) {
     const candidates = [];
     const now = Date.now();
     for (const [island, land] of game.islands.entries()) {
         for (const [key, cell] of Object.entries(land.cells)) {
+            if (station && (cell.crop || IslandProduction.station(cell) !== station)) {
+                continue;
+            }
             if (cell.crop) {
                 if (type !== cell.type) continue;
             } else {
@@ -312,8 +315,8 @@ function startPlacement(type, target = 0, reward = '', view = null) {
     render();
 }
 
-function findMaterial(type, count = 1) {
-    const source = materialSource(type);
+function findMaterial(type, count = 1, station) {
+    const source = station ? {kind: station} : materialSource(type);
     if (!source) return;
     projects.rememberSource();
     for (const id of ['album', 'workshop', 'projectDialog', 'picnic']) element(id).close();
@@ -321,7 +324,7 @@ function findMaterial(type, count = 1) {
     if (source.kind === 'oven') {
         return projects.travel(0, () => openPicnic('oven'));
     }
-    const [cell] = sourceCells(type);
+    const [cell] = sourceCells(type, station);
     if (cell && (cell.priority === 0 || !source.crop)) {
         return projects.travel(cell.island, () => {
             selected = cell.index;

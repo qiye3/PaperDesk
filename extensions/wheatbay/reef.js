@@ -197,39 +197,7 @@ function reefSunbeams(scene) {
     world.add(mesh);
 }
 
-function reefDefaults(island) {
-    const pieces = [];
-    function put(kind, x, z, size = 1, turn = 0, paint = 0) {
-        pieces.push({kind, x, z, turn: ((turn % 24) + 24) % 24, size, paint});
-    }
-    put('reefWreck', -15.64, -17.64, 1.594, 1);
-    put('reefGate', 13.54, -17.68, 1.56, -1);
-    put('reefPillar', 18.49, -16.44, 0.871, 1);
-    put('reefStar', -12.37, -14.28, 1.34, 2);
-    put('tideShell', 10.42, -15.01, 1.31);
-    // 只在两侧留四处珊瑚花丛。每株都可以独立收起或换位置。
-    for (const [east, south, turn] of [
-        [-15.01, 9.02, 1],
-        [14.93, 9.37, -1],
-        [-9.96, -17.67, 0],
-        [8.78, -17.35, -2],
-    ]) {
-        const size = Math.abs(east) > 13 ? 1.52 : 1.073;
-        const direction = Math.sign(east);
-        put('reefFan', east, south, size, turn);
-        if (south > 0) {
-            put('reefFan', east - 2.05 * direction, south + 1.06, 1.15, turn * 2, 4);
-            put('reefShelf', east + 1.79 * direction, south + 1.38, 1.21, turn);
-        }
-        put('reefFlower', east - 0.88 * direction * size, south + 0.46 * size, size * 0.88, turn);
-        put('reefTube', east + 0.81 * direction * size, south + 0.43 * size, size * 0.86, turn);
-    }
-    const [x, z] = portHome(island);
-    put('reefFlower', x - 1.81, z - 0.27, 0.931);
-    put('reefShelf', x + 1.43, z - 0.99, 0.81);
-    put('reefStar', x - 1.06, z + 0.872, 0.894, 2);
-    return pieces;
-}
+
 
 // 沙台断面以几组海蚀卵石收尾，各留出一段无遮拦的沙地。
 function reefCanyon(scene) {

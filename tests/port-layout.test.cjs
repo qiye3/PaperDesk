@@ -76,7 +76,7 @@ test('自定义空岛不会回填默认港街。无效种类、朝向、坐标�
     assert.equal(port.valid({...base, pieces: Array(port.limit + 1).fill(piece)}), false);
 });
 
-test('宿主保存布景不改农场键，校验失败和存储失败时保留上一版', () => {
+test('宿主继承旧版自定义布局，校验失败和存储失败时保留上一版', () => {
     const saveKey = 'paperdesk.wheatbay.islands.v2';
     const layoutKey = 'paperdesk.wheatbay.port.v1';
     const original = JSON.stringify(farm.create(Date.now()));
@@ -106,34 +106,68 @@ test('宿主保存布景不改农场键，校验失败和存储失败时保留�
     host.window = host;
     vm.runInContext(fs.readFileSync(require.resolve('../src/renderer/wheatbay-host.js'), 'utf8'), host);
     host.PaperdeskWheatbay.connect({getState: () => ({}), busy: () => false, toast: assert.fail});
-    const request = (layout, island) =>
-        receive({source: frame.contentWindow, data: {wheatbay: 'request', action: 'savePort', layout, island}});
-    const plan = loadLayout().defaultPort(farm.newIsland());
-    request(plan);
-    assert.equal(replies.at(-1).wheatbay, 'portSaved');
-    assert.equal(replies.at(-1).error, undefined);
-    request({...plan, format: 13});
-    assert.ok(replies.at(-1).error);
+    const request = (layout, island = 0, revision = 0, cost = 0) => {
+        receive({source: frame.contentWindow, data: {
+            wheatbay: 'request', action: 'savePort', layout, island, cost, revision,
+        }});
+        return replies.at(-1);
+    };
+    const plan = port.initial(0, farm.newIsland());
+    const old = {...plan, pieces: plan.pieces.slice(1)};
+    values.set(layoutKey, JSON.stringify(old));
+    assert.ok(request(plan).error);
+    assert.ok(request({...old, format: 13}).error);
+    assert.equal(request(old).error, undefined);
+    const first = values.get(saveKey);
+    const saved = JSON.parse(first);
+    assert.deepEqual(saved.islands[0].scenery.pieces, old.pieces);
+    assert.equal(saved.coins, 0);
+    assert.equal(request(old).error.includes('已变化'), true);
     fail = true;
-    request({...plan, pieces: []});
-    assert.match(replies.at(-1).error, /空间不足/);
-    assert.equal(values.get(layoutKey), JSON.stringify(plan));
-    assert.equal(values.get(saveKey), original);
+    assert.match(request({...old, pieces: []}, 0, 1).error, /空间不足/);
+    assert.equal(values.get(layoutKey), JSON.stringify(old));
+    assert.equal(values.get(saveKey), first);
     fail = false;
-    const next = JSON.parse(original);
-    for (let index = 1; index < farm.names.length; index++) {
-        const island = farm.newIsland();
-        const draft = loadLayout().islandLayout(index, island);
-        request(draft, index);
-        assert.ok(replies.at(-1).error);
-        next.islands.push(island);
-        next.current = index;
-        values.set(saveKey, JSON.stringify(next));
-        request(draft, index);
-        assert.equal(replies.at(-1).error, undefined);
-        assert.equal(values.get(layoutKey + '.' + index), JSON.stringify(draft));
-        assert.equal(values.get(layoutKey), JSON.stringify(plan));
-        assert.equal(values.get(saveKey), JSON.stringify(next));
+    saved.coins = 200;
+    values.set(saveKey, JSON.stringify(saved));
+    assert.ok(request(plan, 1).error);
+    const added = request(plan, 0, 1, port.catalog.peak.price);
+    assert.equal(added.error, undefined);
+    const game = JSON.parse(values.get(saveKey));
+    assert.equal(game.coins, 200 - port.catalog.peak.price);
+    assert.equal(game.ledger.at(-1).amount, -port.catalog.peak.price);
+    assert.equal(game.islands[0].scenery.revision, 2);
+    assert.equal(request(plan, 0, 1, port.catalog.peak.price).error.includes('已变化'), true);
+    assert.equal(JSON.parse(values.get(saveKey)).coins, game.coins);
+});
+
+test('四岛原位免单，复制与移动分项结算，收回后恢复默认不增发', () => {
+    for (const item of Object.values(port.catalog)) {
+        assert.ok(item.price > item.move && item.move > 0);
+    }
+    const game = farm.create(Date.now());
+    game.coins = 500;
+    game.islands.push(farm.newIsland(), farm.newIsland(), farm.newIsland());
+    for (const [index, land] of game.islands.entries()) {
+        game.current = index;
+        const initial = port.initial(index, land);
+        assert.equal(port.quote(initial, initial).total, 0);
+        const [piece, ...rest] = initial.pieces;
+        const {move, price} = port.catalog[piece.kind];
+        const layout = {...initial, pieces: [...rest, {...piece, x: piece.x + 1}, {...piece, x: piece.x + 2}]};
+        const before = game.coins;
+        const request = {layout, cost: price + move, revision: 0};
+        assert.ok(port.settle(game, initial, {...request, cost: 0}, 1).error);
+        assert.equal(game.coins, before);
+        const paid = port.settle(game, initial, request, 1);
+        assert.equal(paid.coins, before - price - move);
+        assert.deepEqual(game.ledger.slice(-2).map(row => row.amount), [-price, -move]);
+        const cleared = port.settle(game, paid.layout, {layout: {...initial, pieces: []}, revision: 1, cost: 0}, 2);
+        assert.equal(cleared.layout.stored.length, initial.pieces.length + 1);
+        assert.equal(port.quote(cleared.layout, paid.layout).total, 0);
+        const reset = port.quote(cleared.layout, initial);
+        assert.equal(reset.total, move);
+        assert.equal(reset.stored.length, 1);
     }
 });
 
@@ -197,6 +231,7 @@ test('所有物品唯一归档，生产材料与效果指向有效的关联条�
             }
         }
     }
+    assert.deepEqual(entries['stock.rice'].links.map(link => link.id), ['crop.rice', 'base.mallard', 'base.quail']);
     assert.ok(entries['stock.egg'].links.some(link => link.id === 'daily.hen'));
     assert.ok(entries['stock.egg'].links.some(link => link.id === 'base.coop'));
 });

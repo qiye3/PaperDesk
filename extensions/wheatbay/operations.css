@@ -149,6 +149,12 @@ svg.stockSprite.meadow {background-image:url("meadow_icons.png")}
     overflow:auto;
     overscroll-behavior:contain;
 }
+.sceneryShelf {grid-column:1/-1; overflow:auto}
+.sceneryShelf h3 {margin:0 0 9px; font-size:15px; color:#597263}
+.sceneryShelf > div {display:grid; grid-template-columns:repeat(auto-fill,minmax(155px,1fr)); gap:10px; margin-bottom:18px}
+.sceneryShelf button {display:grid; justify-items:center; gap:5px; padding:12px; background:#f4efdf; border-radius:14px}
+.sceneryShelf img {height:68px; max-width:100%}
+.sceneryShelf small {color:#526951; font-size:12px}
 .supplyShelf {padding:0 4px 10px}
 .supplyShelf h3 {margin:0 0 9px; font-size:15px; color:#597263}
 .supplyRows + h3 {margin-top:18px}
@@ -177,6 +183,9 @@ svg.stockSprite.meadow {background-image:url("meadow_icons.png")}
 .supplyLinks {display:flex; gap:6px; flex-wrap:wrap; margin:12px 0 16px}
 .supplyLinks button {background:#e5e9d7; color:#2a543f; padding:7px 10px; font-size:13px}
 #albumMaterials article p {font-size:14px; line-height:1.7; margin:12px 0}
+.supplySection h3 {margin:16px 0 0; font-size:13px; color:#557363}
+.supplySection .supplyUse span {min-width:0; white-space:normal; line-height:1.55}
+.supplySection .supplyUse small {margin-top:3px}
 .supplyUse {
     width:100%; margin-top:8px; border-radius:12px; background:#fffdf5;
     text-align:left; justify-content:space-between; gap:7px; padding:10px 13px;
@@ -191,6 +200,15 @@ svg.stockSprite.meadow {background-image:url("meadow_icons.png")}
     .supplyRows {grid-template-columns:repeat(3,minmax(0,1fr))}
     #albumMaterials article {padding:15px}
 }
+@media (min-width:661px) and (max-height:700px) {
+    #albumMaterials article {padding:12px 14px}
+    #albumMaterials .supplyHead svg {width:46px; height:46px}
+    .supplyHead h2 {font-size:19px}
+    .supplyLinks {margin:8px 0 10px}
+    .supplySection h3 {margin-top:10px}
+    .supplySection .supplyUse {padding:6px 11px; margin-top:5px}
+    .supplySection .supplyUse small {margin:0}
+}
 @media (max-width:660px) {
     #albumMaterials {grid-template-columns:1fr; overflow:auto}
     #albumMaterials .supplyShelf, #albumMaterials article {overflow:visible}
@@ -201,6 +219,9 @@ svg.stockSprite.meadow {background-image:url("meadow_icons.png")}
 #islandBook .bookAction button {width:100%; font-size:14px; padding:9px}
 @media (min-width:661px) and (max-height:700px) {
     .bookArt {height:125px; margin:9px 0}
+    #islandBook article:has(.stockSprite) .bookArt {height:72px; margin:6px 0}
+    #islandBook article h4 {margin:9px 0 4px}
+    #islandBook .bookLinks button {padding:6px; gap:4px}
     #islandBook article {padding:13px}
     #islandBook article h2 {font-size:20px}
     #islandBook article p {margin:6px 0; line-height:1.6}

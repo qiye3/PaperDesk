@@ -56,6 +56,17 @@
         game.coins -= price;
         item.stock = 1;
     }
+    function seaMoveCost(game, item) {
+        const origins = item.seaOrigins || [];
+        if (origins.includes(game.current) || origins.length < inStock(item)) {
+            return 0;
+        }
+        return moveCost(item.kind);
+    }
+    function seaLabel(game, item) {
+        const price = seaMoveCost(game, item);
+        return price ? '跨岛安放 · ' + price + ' 金币' : '放到海上';
+    }
     function seaLight(game, item, takeBack) {
         if (!items.onSea(item?.kind)) {
             return '未获得这件水上物品';
@@ -68,10 +79,21 @@
                 return '这座岛没有这件水上物品';
             }
             lights.splice(index, 1);
+            item.seaOrigins ??= [];
+            item.seaOrigins.push(game.current);
             item.stock = inStock(item) + 1;
         } else {
             if (!inStock(item)) {
                 return '仓库里没有这款水上物品';
+            }
+            const cost = seaMoveCost(game, item);
+            if (game.coins < cost) {
+                return '跨岛安放需要 ' + cost + ' 金币';
+            }
+            game.coins -= cost;
+            const origin = item.seaOrigins?.indexOf(game.current);
+            if (origin >= 0 || cost) {
+                item.seaOrigins.splice(origin, 1);
             }
             lights.push(item.date);
             island.lights = lights;
@@ -138,6 +160,23 @@
             return type === 'carrot' ? seedPrices.root : seedPrices.seed;
         }
         return seedPrices[type];
+    }
+    function grantItem(game, item) {
+        game.collection.push({...item});
+        if (items.isSeed(item.kind)) {
+            game.freeSeeds ??= [];
+            game.freeSeeds.push(item.date);
+        }
+    }
+    function sowCost(game, type, reward, count) {
+        const gift = reward && game.freeSeeds?.includes(reward);
+        const paid = gift ? Math.max(0, count - 1) : count;
+        return paid * seedPrice(type, reward);
+    }
+    function seedLabel(game, type, reward) {
+        const unit = seedPrice(type, reward);
+        const gift = reward && game.freeSeeds?.includes(reward);
+        return (gift ? '首格免费 · 其余每格 ' : '每格 ') + unit + ' 金币';
     }
     function moveCost(type) {
         if (type === 'path' || type === 'fence') {
@@ -466,11 +505,15 @@
         if (Object.hasOwn(items.crops, type)) {
             const blocked = lock(game, type);
             if (blocked) return blocked.label;
-            const price = seedPrice(type, item);
+            const price = sowCost(game, type, reward, 1);
             if (game.coins < price) {
                 return '金币不足';
             }
             game.coins -= price;
+            // 在批量播种副本上替换数组，任何一格失败都保留首格赠送资格。
+            if (reward && !price) {
+                game.freeSeeds = game.freeSeeds.filter(date => date !== reward);
+            }
             const duration = growingMinutes(cells, index, item ? 'seed' : type) * 60000;
             // 播种时固定增产量，移动和收回设施不追溯修改已经种下的作物。
             cells[index] = {
@@ -649,6 +692,9 @@
         }
         plot.cells = current(draft).cells;
         if (building) game.stock = draft.stock;
+        if (reward && draft.freeSeeds) {
+            game.freeSeeds = draft.freeSeeds;
+        }
         game.coins = draft.coins;
     }
     function spendLabel(game, request) {
@@ -656,7 +702,9 @@
         const name = game.collection.find(item => item.date === reward)?.name;
         switch (action) {
             case 'picnic':
-                return '建造 · 小屋烤炉';
+                return request.task === 'install' ? '建造 · 小屋烤炉' : '搬迁 · 野餐布';
+            case 'light':
+                return '跨岛安放 · ' + name;
             case 'copy':
                 return '添购 · ' + name;
             case 'buy':
@@ -809,7 +857,7 @@
         promotionDue,
         promotionScore,
         seedPrices,
-        seedPrice,
+        seedPrice, seedLabel, sowCost, grantItem, seaLabel,
         costs,
         lock,
         buildingQuote,

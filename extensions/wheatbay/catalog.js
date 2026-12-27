@@ -38,13 +38,13 @@ const islandCatalog = (() => {
         const lock = farm.lock(game, type);
         const variety = items.seasonalCrops[scene?.season];
         const name = item?.name || (variety?.type === type ? variety.name : items.crops[type][0]);
-        const price = farm.seedPrice(type, item);
+        const price = farm.seedLabel(game, type, item?.date);
         const count = item ? 2 : items.yields[type] || 1;
         const duration = items.duration(items.minutes[item ? 'seed' : type]);
         const detail = lock?.label || items.stock[type] + ' ×' + count + ' · 库存 ' + game.stock[type];
         const image = item ? illustration(item.kind, 'daily', item) : '<span class="catalogImage">' + cropIcon(type) + '</span>';
         const attr = 'data-type="' + type + '"' + (item ? ' data-reward="' + esc(item.date) + '"' : '');
-        return card(name, image, duration + ' · 每格 ' + price + ' 金币', detail, lock ? 'catalogGate' : 'plan', attr);
+        return card(name, image, duration + ' · ' + price, detail, lock ? 'catalogGate' : 'plan', attr);
     }
     function build(type) {
         const {cost, lock, price, missing} = farm.buildingQuote(game, type);
@@ -88,8 +88,8 @@ const islandCatalog = (() => {
     }
     function buildingRows() {
         const rows = [];
-        add(rows, 'open', '岛屿布置', '免费景观', () =>
-            card('免费景观', illustration('cottage', 'port'), '房屋、花木、岸景', '自由布置', 'catalogScenery'));
+        add(rows, 'open', '岛屿布置', '岛屿景观', () =>
+            card('岛屿景观', illustration('cottage', 'port'), '房屋、花木、岸景', '预览与布置', 'catalogScenery'));
         add(rows, 'open', '岛屿布置', '地形 水 花地 松林 草地', () =>
             card('地形', '<span class="catalogImage"><i class="sample water"></i></span>',
                 '水面、树林、花地', '试铺后结算', 'terrainOpen'));
@@ -147,7 +147,7 @@ const islandCatalog = (() => {
                 '" data-id="' + esc(stored[0]?.id || '') + '"';
             add(rows, 'owned', '每日收藏', item.name + item.date,
                 () => card(item.name, illustration(item.kind, 'daily', item), '库存 ' + (fresh + stored.length),
-                    items.onSea(item.kind) ? '放到海上' : detail, op, attr));
+                    items.onSea(item.kind) ? farm.seaLabel(game, item) : detail, op, attr));
         }
         return rows;
     }

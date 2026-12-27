@@ -1,6 +1,22 @@
-// 布景不占用经营格，不具备生产或库存功能。只持久化按件编辑的空间数据。
+// 景观不占用经营格，每座岛分别记录已放物件和收回前的原位。
 (function (root) {
     const items = typeof module === 'object' ? require('./island-items.js') : root.IslandItems;
+    const defaults = typeof module === 'object' ? require('./port-defaults.js') : root.PortDefaults;
+    // 小径可以连续铺设，树木、民居和地标按件定价。迁移一件低于重新添购一件。
+    const prices = {
+        cobble: 2, planks: 2, stones: 2, picket: 3, wall: 4, hedge: 4, rope: 3, barrel: 4,
+        shrub: 4, flowerbed: 6, rockery: 4, pot: 4, basket: 4, crates: 6, waypost: 5,
+        boxmail: 6, chair: 6, bench: 8, trellis: 10, bunting: 8, well: 14, cart: 10,
+        drying: 8, streetlight: 10, pergola: 18, sunshade: 12, kitty: 16, crane: 18,
+        cedar: 10, oak: 12, orchard: 14, magnolia: 20, birch: 10, terrace: 24, peak: 80,
+        bridge: 32, pier: 40, ferry: 48, sail: 24, dinghy: 14, buoy: 6, reef: 5,
+        headland: 88, windhouse: 64, post: 72, bakery: 36, shop: 36, inn: 44, cottage: 28,
+        stall: 14, fish: 14, windAlpine: 96, windMill: 56, windBarn: 36, windHay: 6,
+        windTulips: 8, windPoplar: 12, windLift: 44, tideMoon: 88, tideHut: 44,
+        tideShell: 8, tideVine: 16, tideBasalt: 18, tidePool: 28, tideBridge: 36,
+        reefWreck: 96, reefGate: 88, reefPillar: 16, reefFan: 10, reefTube: 8,
+        reefShelf: 8, reefFlower: 8, reefStar: 6,
+    };
     const dimensions = {
         headland: [1, 1.64],
         windhouse: [1, 1.56],
@@ -79,7 +95,9 @@
     const catalog = {};
     for (const [kind, [scale, radius, zone = 'land']] of Object.entries(dimensions)) {
         const {name} = items.directory.entries['port.' + kind];
-        catalog[kind] = {name, scale, radius, zone};
+        const price = prices[kind];
+        const move = Math.ceil(price / 5);
+        catalog[kind] = {name, scale, radius, zone, price, move};
     }
     const limit = 240;
     function validPiece(piece) {
@@ -111,7 +129,72 @@
             ['lane', 'groves', 'flowers', 'gulls', 'shore'].every(key => typeof layout[key] === 'boolean')
         );
     }
-    const api = {catalog, limit, valid};
+    function sameSpot(first, second) {
+        return first.kind === second.kind && first.x === second.x && first.z === second.z;
+    }
+
+    // 先保留所有原位物件，再用剩下的同款补位。复制、清空、撤销和恢复默认都走同一笔差额。
+    function quote(original, draft) {
+        const available = [...original.pieces, ...(original.stored || [])];
+        const changes = [];
+        const purchases = new Set();
+        for (const piece of draft.pieces) {
+            const index = available.findIndex(previous => sameSpot(previous, piece));
+            if (index >= 0) {
+                available.splice(index, 1);
+            } else {
+                changes.push(piece);
+            }
+        }
+        let moved = 0;
+        let bought = 0;
+        let moveCost = 0;
+        let buyCost = 0;
+        for (const piece of changes) {
+            const {kind} = piece;
+            const index = available.findIndex(previous => previous.kind === kind);
+            if (index >= 0) {
+                available.splice(index, 1);
+                moved++;
+                moveCost += catalog[kind].move;
+            } else {
+                purchases.add(piece);
+                bought++;
+                buyCost += catalog[kind].price;
+            }
+        }
+        return {stored: available, purchases, moved, bought, moveCost, buyCost, total: moveCost + buyCost};
+    }
+
+    function settle(game, original, request, now) {
+        const {layout, revision, cost} = request;
+        if (!valid(layout) || revision !== (original.revision || 0)) {
+            return {error: '景观已变化，请重新打开布置界面'};
+        }
+        const bill = quote(original, layout);
+        if (cost !== bill.total) {
+            return {error: '费用已变化，请重新确认'};
+        }
+        if (bill.total > game.coins) {
+            return {error: '还差 ' + (bill.total - game.coins) + ' 枚金币'};
+        }
+        // 仓库、余额和账本与岛景同一次写入。只使用宿主算出的库存和价格。
+        const saved = {format: 1, revision: revision + 1, stored: bill.stored};
+        for (const key of ['river', 'lake', 'lane', 'groves', 'flowers', 'gulls', 'shore']) {
+            saved[key] = layout[key];
+        }
+        saved.pieces = layout.pieces.map(({kind, x, z, turn, size, paint}) => ({kind, x, z, turn, size, paint}));
+        game.islands[game.current].scenery = saved;
+        game.coins -= bill.total;
+        const charges = [['添购景观', bill.bought, bill.buyCost], ['移动景观', bill.moved, bill.moveCost]];
+        for (const [label, count, price] of charges) {
+            if (price) {
+                game.ledger.push({at: now, amount: -price, label: label + ' ×' + count, island: game.current});
+            }
+        }
+        return {layout: saved, coins: game.coins, ledgerSize: game.ledger.length, cost: bill.total};
+    }
+    const api = {...defaults, catalog, limit, valid, quote, settle};
     if (typeof module === 'object') {
         module.exports = api;
     } else {

@@ -189,7 +189,7 @@ function confirmPicnic(task, type, reward, count) {
             return submitPicnic({task, type, units: workshop.ovenUnits()});
         case 'store':
             question = '收起野餐布？';
-            price = current ? current.name + '会一起回到仓库' : '之后可以免费铺回岛上';
+            price = current ? current.name + '会一起回到仓库' : '原位放回免费，换位置需 4 金币';
             break;
         default:
             return submitPicnic({task, type, reward});
@@ -222,7 +222,8 @@ function picnicTray() {
     const {task, reward, type} = picnicChoice;
     const current = picnicGift();
     let label = '放在这里';
-    let detail = '移动免费';
+    const fee = IslandPicnic.moveCost(game.picnic, selected);
+    let detail = fee ? '野餐布' : '原位铺设';
     if (task === 'give') {
         const gift = game.collection.find(item => item.date === reward);
         label = '送给小禾';
@@ -231,8 +232,11 @@ function picnicTray() {
         label = '一起野餐';
         detail = '消耗 ' + picnicCost(IslandPicnic.meals[type].cost);
     }
+    if (fee) {
+        label += ' · 移位 ' + fee + ' 金币';
+    }
     return '<b>' + esc(detail) + '</b>' + button('picnicCancel', '取消', 'trayLink') +
-        button('picnicSubmit', label, 'trayPay', picnicPending ? 'disabled' : '');
+        button('picnicSubmit', label, 'trayPay', picnicPending || fee > game.coins ? 'disabled' : '');
 }
 function submitPicnic(data) {
     if (picnicPending) {

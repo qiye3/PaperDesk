@@ -154,6 +154,46 @@ test('旧版主问题 25 分的已交试卷，补回开考日定稿且保持原�
     assert.equal(game.coins, 6);
 });
 
+test('限定种子首格免费，失败回滚，批量只免一次且重启后不补发', () => {
+    const {state, game} = ready();
+    const item = {...game.offer, kind: 'seed', name: '紫芒穗麦'};
+    game.challenge.reward = item;
+    submit(state, game, 10);
+    const land = farm.current(game);
+    const indices = farm.positions.filter(index => farm.available(game, index) &&
+        !land.cells[index] && !land.ground[index]).slice(0, 4);
+    const order = {action: 'sow', type: 'wheat', reward: item.date, island: 0, indices: indices.slice(0, 3)};
+    game.coins = 7;
+    const before = structuredClone(game);
+    assert.ok(farm.act(game, order, now));
+    assert.deepEqual(game, before);
+    game.coins = 8;
+    assert.equal(farm.act(game, order, now), undefined);
+    assert.equal(game.coins, 0);
+    const restored = JSON.parse(JSON.stringify(game));
+    study.refresh(restored, state, now);
+    assert.equal(farm.sowCost(restored, 'wheat', item.date, 1), 4);
+    assert.ok(farm.act(restored, {...order, indices: [indices[3]]}, now));
+});
+
+test('海灯首件免费，本岛收放免费，跨岛搬迁只扣一次', () => {
+    const {game} = ready();
+    game.collection.push({...lamp});
+    game.islands.push(farm.newIsland());
+    const act = action => farm.act(game, {action, reward: lamp.date}, now);
+    game.coins = 0;
+    assert.equal(act('light'), undefined);
+    assert.equal(act('takeLight'), undefined);
+    assert.equal(act('light'), undefined);
+    assert.equal(act('takeLight'), undefined);
+    game.current = 1;
+    assert.ok(act('light'));
+    game.coins = 4;
+    assert.equal(act('light'), undefined);
+    assert.equal(game.coins, 0);
+    assert.equal(game.ledger.at(-1).amount, -4);
+});
+
 test('海灯可同时摆放、按件收回。旧版的海灯迁移后不额外赠送', () => {
     const {game} = ready();
     game.collection.push({...lamp});
@@ -734,8 +774,9 @@ test('轻点小禾直接说话，连续轻点更新气泡，不打开送礼弹�
     const bubble = {hidden: true, style: {}};
     const context = {
         THREE, document: {getElementById: () => bubble}, screen: 'home', game: {},
+        reducedMotion: {matches: false},
         farmForeground: true, sceneCovered: false, innerHeight: 610, innerWidth: 900,
-        islandSeconds: 0, PaperdeskTime: {parts: () => ({hour: 12})},
+        islandSeconds: 0, climateTime: time => time, islandTimeAt: () => ({hour: 12}),
         clearTimeout() {}, setTimeout() {}, openPicnic() { assert.fail('点小禾不应打开弹窗'); },
     };
     vm.runInNewContext(fs.readFileSync(require.resolve('../extensions/wheatbay/island-resident.js'), 'utf8'), context);

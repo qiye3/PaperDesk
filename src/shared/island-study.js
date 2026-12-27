@@ -276,7 +276,7 @@
         const owned = game.collection.some(entry => entry.date === date);
         const newItem = !missing.length && !owned;
         if (newItem) {
-            game.collection.push({...item});
+            farm.grantItem(game, item);
         }
         // 每次开考独立留存资格条件。下一场可以先开，上一场仍能按原条件结算。
         game.receipts ??= {};

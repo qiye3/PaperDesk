@@ -107,14 +107,7 @@ function tideWater(water, night, sunset) {
         }`;
 }
 
-function tideDefaults() {
-    return [
-        {kind: 'tideBridge', x: valleyRiver(4.6, 2), z: 4.6, turn: 0, size: 1.4, paint: 0},
-        {kind: 'tideMoon', x: -13.88, z: -19.13, turn: 1, size: 1.58, paint: 0},
-        {kind: 'tideHut', x: 15.89, z: 20.07, turn: 22, size: 1.6, paint: 0},
-        {kind: 'tideShell', x: -17.75, z: -5.37, turn: 2, size: 1.59, paint: 0},
-    ];
-}
+
 function tideOccupied(pieces, x, z, margin) {
     return pieces.some(piece => {
         const radius = PortLayout.catalog[piece.kind].radius;

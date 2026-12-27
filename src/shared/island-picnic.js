@@ -114,10 +114,15 @@
         }
         picnic.gift = date;
     }
+    function moveCost(picnic, index) {
+        const origin = picnic.spot ?? picnic.lastSpot;
+        return Number.isInteger(origin) && origin !== index ? 4 : 0;
+    }
     function setSpot(game, farm, index) {
         const {cells} = farm.current(game);
         const picnic = game.picnic;
         if (picnic.spot !== null) {
+            picnic.lastSpot = picnic.spot;
             delete cells[picnic.spot];
         }
         picnic.spot = index;
@@ -154,6 +159,10 @@
         if (!paths(game, farm).includes(index)) {
             return '小禾走不到这里，换一块相通的草地吧';
         }
+        const fee = moveCost(picnic, index);
+        if (game.coins < fee) {
+            return '野餐布移位需要 ' + fee + ' 金币';
+        }
         if (task === 'meal' && Object.hasOwn(meals, type)) {
             const meal = meals[type];
             if (meal.level > game.level || meal.island >= game.islands.length) return '尚未解锁这份野餐';
@@ -177,6 +186,7 @@
             picnic.styles.push('carrot');
             picnic.style = 'carrot';
         }
+        game.coins -= fee;
         setSpot(game, farm, index);
         if (task !== 'move') {
             picnic.serving = task === 'give' ? 'gift' : type;
@@ -193,5 +203,5 @@
         }
         return error;
     }
-    return {act, initial, paths, meals, recipes, oven, afford, giftCount};
+    return {act, initial, moveCost, paths, meals, recipes, oven, afford, giftCount};
 });

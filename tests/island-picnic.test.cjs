@@ -36,6 +36,10 @@ test('旧档首次送餐验证路径，连点、断路、无库存、切岛都�
     assert.equal(act(game, 'move', {index: second}), undefined);
     assert.equal(farm.current(game).cells[index], undefined);
     assert.equal(game.stock.carrot, 2);
+    assert.equal(game.coins, 16);
+    assert.equal(act(game, 'store'), undefined);
+    assert.equal(act(game, 'move', {index: second}), undefined);
+    assert.equal(game.coins, 16);
     assert.equal(act(game, 'store'), undefined);
     const home = farm.current(game);
     for (const tile of [495, 497, 464, 528]) {

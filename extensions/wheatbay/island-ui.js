@@ -319,10 +319,10 @@ function ownedAction(item) {
     const reward = 'data-reward="' + esc(item.date) + '"';
     const type = items.placement[item.kind];
     if (items.isSeed(item.kind)) {
-        return button('plan', '选地播种 · 每格 ' + farm.seedPrice(type, true) + ' 金币', 'primary', reward + ' data-type="' + type + '"');
+        return button('plan', '选地播种 · ' + farm.seedLabel(game, type, item.date), 'primary', reward + ' data-type="' + type + '"');
     }
     if (items.onSea(item.kind) && farm.inStock(item)) {
-        return button('light', '放到海上', 'primary', reward);
+        return button('light', farm.seaLabel(game, item), 'primary', reward);
     }
     if (type && farm.inStock(item)) {
         return button('plan', '选择空地安放', 'primary', reward + ' data-type="' + type + '"');
@@ -673,19 +673,18 @@ function sowBar() {
     const variety = reward ? 'seed' : type;
     const item = game.collection.find(entry => entry.date === reward);
     const name = item?.name || items.crops[type][0];
-    const unit = farm.seedPrice(type, reward);
-    const cost = unit * indices.length;
+    const cost = farm.sowCost(game, type, reward, indices.length);
     const times = (indices.length ? indices : [null]).map(i => farm.growingMinutes(here().cells, i, variety));
     const first = Math.min(...times);
     const last = Math.max(...times);
     const duration = items.duration(first) + (first === last ? '' : '–' + items.duration(last));
     const change = button('choices', '换种', 'trayLink');
-    const price = cost > game.coins ? indices.length + ' 格共 ' + cost : '每格 ' + unit;
+    const price = cost > game.coins ? indices.length + ' 格共 ' + cost + ' 金币' : farm.seedLabel(game, type, reward);
     const extra = farm.extraYield(here().cells, indices, type);
     const goal = choice.target ? ' · 需种 ' + choice.target + ' 格' : '';
     const yieldCount = (reward ? 2 : items.yields[type] || 1) * indices.length + extra;
     const bonus = goal + (indices.length ? ' · 预计收 ' + yieldCount : '');
-    const label = cropIcon(type) + `<span>${esc(name)}<small>${duration} · ${price} 金币${bonus}</small></span>`;
+    const label = cropIcon(type) + `<span>${esc(name)}<small>${duration} · ${price}${bonus}</small></span>`;
     const undo = button('undoSeed', '撤销', 'trayLink', choice.history.length ? '' : 'disabled');
     const submit = cost > game.coins
         ? button('correct', '差 ' + (cost - game.coins) + ' 枚 · ' + earningLabel(), 'trayPay')
@@ -1375,7 +1374,7 @@ function handleButton(target) {
         if (terrainEditor.busy()) return;
         // 浏览种子、建材、图鉴或试卷时保留试铺，切换到另一种地图操作时再确认。
         const leaves = ['expand', 'home', 'visit', 'buy', 'plan', 'stored', 'locate', 'itemLocate', 'findRipe',
-            'source', 'supplyMeal', 'supplyExpand', 'bookPort', 'catalogProject', 'catalogScenery', 'projectBack'];
+            'source', 'supplyScenery', 'supplyMeal', 'supplyExpand', 'bookPort', 'catalogProject', 'catalogScenery', 'projectBack'];
         if (leaves.includes(op) || (op === 'catalogOven' && game.current !== 0)) {
             if (terrainEditor.confirmExit(target)) return;
         }
@@ -1399,13 +1398,14 @@ function handleButton(target) {
     if ((sowing() || laying()) && choice.pending) return;
     const index = Number(target.dataset.index);
     switch (op) {
+        case 'supplyScenery':
         case 'supplyMeal':
         case 'supplyFocus':
         case 'supplyExpand':
         case 'supplyPlant':
             return supplies.handle(target);
         case 'source':
-            return findMaterial(type, Number(target.dataset.count) || 1);
+            return findMaterial(type, Number(target.dataset.count) || 1, target.dataset.station);
         case 'findRipe': {
             const [index] = farm.ripeCrops(game, Date.now());
             if (index === undefined) return render();

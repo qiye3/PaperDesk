@@ -160,9 +160,10 @@ const dailyAlbum = (() => {
         }
         field('Label').textContent = guide(view) ? '图鉴' : '仓库';
         boxIcon.setAttribute('d', guide(view) ? guidePath : boxPath);
-        browser.hidden = detail.hidden = view === 'materials' || view==='book';
+        const useShelf = view === 'materials' || view === 'scenery';
+        browser.hidden = detail.hidden = useShelf || view==='book';
         element('islandBook').hidden = view!=='book';
-        materials.hidden = view !== 'materials';
+        materials.hidden = !useShelf;
         if (!dialog.open) {
             dialog.showModal();
             syncVisibility();
@@ -171,6 +172,9 @@ const dailyAlbum = (() => {
             request++;
             islandBook.open(date);
             return;
+        }
+        if (view === 'scenery') {
+            return supplies.scenery();
         }
         if (view === 'materials') {
             supplies.show(date);
@@ -332,6 +336,9 @@ const dailyAlbum = (() => {
         if (game.copy && checkout.open) checkout.close();
         if (!dialog.open || !exam.hidden) return;
         if (view==='book') return islandBook.open();
+        if (view === 'scenery') {
+            return supplies.scenery();
+        }
         if (view === 'materials') {
             supplies.show();
             return;
@@ -399,7 +406,7 @@ const dailyAlbum = (() => {
         const type = items.placement[item.kind];
         const attributes = `data-type="${type}" data-reward="${esc(item.date)}"`;
         if (items.isSeed(item.kind)) {
-            return button('plan', '选地播种　·　每格 ' + farm.seedPrice(type, true) + ' 金币', 'primary', attributes);
+            return button('plan', '选地播种 · ' + farm.seedLabel(game, type, item.date), 'primary', attributes);
         }
         const stored = returned.get(item.date) || [];
         const water = items.onSea(item.kind);
@@ -413,7 +420,7 @@ const dailyAlbum = (() => {
             const label = unlocked && farm.inStock(unlocked) ? '免费安放' : original ? '原位免费 · 移位 ' + price + ' 金币' : '移位 ' + price + ' 金币';
             action = button('stored', label, 'primary', 'data-id="' + esc(stored[0].id) + '"');
         } else if (stock > 0) {
-            action = water ? '<button class="primary" id="albumLight">放到海上</button>' :
+            action = water ? '<button class="primary" id="albumLight">' + farm.seaLabel(game, unlocked) + '</button>' :
                 button('plan', '免费安放', 'primary', attributes);
         } else if (item.basic) {
             const island = local.length ? game.current : islands.findIndex(plots => plots.length);
