@@ -2317,16 +2317,15 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
 .review-summary {gap: 6px; padding: 6px 16px}
 .review-summary .ai-job {gap: 5px; font-size: 11px}
 .review-summary .ai-job strong {font-size: 12px}
-/* 空间不足时按整组换行，题号设置始终跟随批改与订正控件。 */
+/* 统计和操作各占一行，切换批改与订正时保持题号栏位置不变。 */
 #reviewStats:not([hidden]), .review-controls {
     display: flex;
     align-items: center;
-    flex: 1 0 max-content;
+    flex: 0 0 100%;
     max-width: 100%;
     flex-wrap: wrap;
     gap: 6px 10px;
 }
-.review-summary {column-gap: 18px}
 #reviewStats > [data-diagnosis] {margin-left: auto}
 #reviewStats:has([data-diagnosis]) .review-events {margin-left: 4px}
 .review-controls .review-tools {flex: none}

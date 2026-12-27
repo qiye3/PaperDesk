@@ -571,9 +571,6 @@ window.PaperdeskAttemptsUI = {
             const actions = btn('返回记录', 'arrowleft', 'backHistory') + btn('导入批改', 'upload', 'importReport:' + attempt.id)
                 + (native && !attempt.practice ? btn('导入题解包', 'book', 'importSolution:' + attempt.id) : '')
                 + btn('导出作答', 'download', 'exportAttempt:' + attempt.id);
-            const returnToFarm = isCorrection && PaperdeskWheatbay.enabled() && !attempt.training?.islandId &&
-                !PaperdeskWheatbay.returnLabel?.(attempt.id)
-                ? '<button class="btn small" data-page="wheatbay">回麦穗湾</button>' : '';
             const retry = attempt.training?.kind === 'calc' ? btn('再来一轮', 'play', 'trainingStart:calc', 'small') : '';
             const chips = indices.map(number => {
                 const question = attempt.questions[number];
@@ -602,7 +599,7 @@ window.PaperdeskAttemptsUI = {
             const summary = PaperdeskTrainingUI.summary(attempt, result, fmtTime, esc);
             const elapsed = attempt.training ? '' : ' · ' + fmtTime(attempt.elapsed);
             const subtitle = summary + elapsed + ' · ' + esc(attempt.date);
-            return header('作答复盘', subtitle, returnToFarm + retry + actions) + `<section class="attempt-review">${recoveryHTML()}${compactAI ? '' : badge}
+            return header('作答复盘', subtitle, retry + actions) + `<section class="attempt-review">${recoveryHTML()}${compactAI ? '' : badge}
                 <div class="review-summary">
                     <div id="reviewStats"><strong id="reviewTotal">${gradeText(attempt)}</strong><span id="reviewProgress">${result.gradedCount}/${result.count} 题已批</span>
                     ${compactAI ? `<div title="${esc(attempt.aiGrading.model)} · ${esc(attempt.aiGrading.effort)}">${badge}</div>` : ''}
