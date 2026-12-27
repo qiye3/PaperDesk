@@ -100,7 +100,7 @@ window.PaperdeskAttemptsUI = {
         }
 
         // 只更新展示状态，避免重建编辑器导致光标或尚未保存的内容丢失。
-        function bindReviewLayout(root) {
+        function bindReviewLayout(root, attempt) {
             const stats = root.querySelector('#reviewStats');
             const toggle = root.querySelector('[data-toggle-stats]');
             const nav = root.querySelector('.review-question-nav');
@@ -115,10 +115,32 @@ window.PaperdeskAttemptsUI = {
                 for (const choice of choices) {
                     choice.setAttribute('aria-pressed', String(choice.dataset.reviewLayout === mode));
                 }
-                nav.querySelector('.active')?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+                if (pendingNavScroll) {
+                    nav.scrollTo(pendingNavScroll);
+                    pendingNavScroll = null;
+                } else {
+                    nav.querySelector('.active')?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+                }
             }
             showStats(localStorage.getItem('review.stats') !== 'hidden');
             setLayout(localStorage.getItem('review.layout') || 'line');
+            nav.onclick = event => {
+                const chip = event.target.closest('[data-review-question]');
+                if (!chip) {
+                    return;
+                }
+                const index = Number(chip.dataset.reviewQuestion);
+                if (index === position(attempt)) {
+                    return;
+                }
+                if (!correcting(attempt) && !saveCurrent()) {
+                    return;
+                }
+                // 点击题号会重建导航栏。仅这次重绘沿用原位置，下一题等跳转仍自动定位。
+                pendingNavScroll = {left: nav.scrollLeft, top: nav.scrollTop};
+                positions.set(attempt.id, index);
+                render();
+            };
             toggle.onclick = () => {
                 showStats(stats.hidden);
                 localStorage.setItem('review.stats', stats.hidden ? 'hidden' : 'visible');
@@ -134,6 +156,7 @@ window.PaperdeskAttemptsUI = {
         const outcomeIcons = {correct: 'check', partial: 'partial', incorrect: 'close', pending: 'clock'};
         const positions = new Map();
         const modes = new Map();
+        let pendingNavScroll = null;
         let earningQuestion;
         let historyKind = '';
         let historyStatus = 'all';
@@ -292,12 +315,6 @@ window.PaperdeskAttemptsUI = {
                 const image = event.target.closest('[data-review-image]');
                 if (image) {
                     openImage(attempt, position(attempt), Number(image.dataset.reviewImage));
-                    return;
-                }
-                const chip = event.target.closest('[data-review-question]');
-                if (chip && Number(chip.dataset.reviewQuestion) !== position(attempt)) {
-                    positions.set(attempt.id, Number(chip.dataset.reviewQuestion));
-                    render();
                     return;
                 }
                 const action = event.target.closest('[data-review-action]')?.dataset.reviewAction;
@@ -675,7 +692,7 @@ window.PaperdeskAttemptsUI = {
                 return;
             }
             const root = document.querySelector('.attempt-review');
-            bindReviewLayout(root);
+            bindReviewLayout(root, attempt);
             const review = root.querySelector('[data-zy-review]');
             if (review) {
                 review.onclick = () => {
@@ -811,14 +828,6 @@ window.PaperdeskAttemptsUI = {
                 const image = event.target.closest('[data-review-image]');
                 if (image) {
                     openImage(attempt, index, Number(image.dataset.reviewImage));
-                    return;
-                }
-                const chip = event.target.closest('[data-review-question]');
-                if (chip) {
-                    if (Number(chip.dataset.reviewQuestion) !== index && saveCurrent()) {
-                        positions.set(attempt.id, Number(chip.dataset.reviewQuestion));
-                        render();
-                    }
                     return;
                 }
                 const action = event.target.closest('[data-review-action]')?.dataset.reviewAction;
