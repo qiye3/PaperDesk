@@ -57,10 +57,10 @@ marked.use({extensions: [
 const tokenizer = new marked.Tokenizer();
 tokenizer.code = () => undefined;
 renderer.paragraph = body => '<p' + (body.includes('    ') ? ' class="text-indent"' : '') + '>' + body + '</p>';
-function mdHTML(raw = '') {
+function mdHTML(raw = '', {breaks = false} = {}) {
     if (/^ {4,}$/.test(raw)) return '<p class="text-indent">' + raw + '</p>';
     try {
-        return marked.parse(String(raw), {renderer, tokenizer, gfm: true, breaks: false, mangle: false, headerIds: false});
+        return marked.parse(String(raw), {renderer, tokenizer, gfm: true, breaks, mangle: false, headerIds: false});
     } catch {
         return '<pre>' + esc(raw) + '</pre>';
     }
@@ -71,7 +71,22 @@ const inlineCode=s=>{const n=Math.max(0,...(s.match(/`+/g)||[]).map(x=>x.length)
 // 保留用户输入的空格，只移除块级元素产生的首尾换行。
 const trimBlock = value => value.replace(/^[\r\n]+|[\r\n]+$/g, '');
 function htmlMD(root){
- function children(n){return Array.from(n.childNodes).map(rec).join('')}
+ function children(parent) {
+    let markdown = '';
+    for (const child of parent.childNodes) {
+        const content = rec(child);
+        if (!content) {
+            continue;
+        }
+        // 空白编辑器首次回车时，Chromium 只给第二行套 div，第一行没有段落结束符。
+        const paragraph = child.nodeName === 'DIV' || child.nodeName === 'P';
+        if (paragraph && markdown && !markdown.endsWith('\n') && !content.startsWith('\n')) {
+            markdown += '\n\n';
+        }
+        markdown += content;
+    }
+    return markdown;
+ }
  function rec(n){if(n.nodeType===3)return escapeText(n.nodeValue.replace(/\u00a0/g,' '));if(n.nodeType!==1)return '';if(n.hasAttribute('data-editor-ui'))return '';if(n.dataset.markdown!==undefined)return n.dataset.markdown;if(n.dataset.math!==undefined)return n.dataset.block==='1'?'\n\n$$\n'+n.dataset.math+'\n$$\n\n':'$'+n.dataset.math+'$';if(n.dataset.task!==undefined)return '['+n.dataset.task+'] ';let t=n.tagName.toLowerCase();if(t==='mjx-container')return '';if(t==='img'){const src=n.getAttribute('src'),title=n.getAttribute('title');return imageOK.test(src)?`![${escapeText(n.alt||'图片')}](${src}${title?' "'+title.replaceAll('"','\\"')+'"':''})`:'[图片]'}if(n.dataset.link!==undefined){return `[${children(n)}](<${n.dataset.link.replace(/[\n<>]/g,c=>encodeURIComponent(c))}>${n.dataset.linkTitle?' "'+n.dataset.linkTitle.replaceAll('"','\\"')+'"':''})`}
  if(t==='pre'){const code=n.querySelector('code'),raw=code?.textContent??n.textContent,fence='`'.repeat(Math.max(2,...(raw.match(/`+/g)||[]).map(x=>x.length))+1);return '\n\n'+fence+(code?.dataset.lang||'')+'\n'+raw+'\n'+fence+'\n\n'}
  if(t==='code')return inlineCode(n.textContent);if(t==='br')return '  \n';if(t==='hr')return '\n\n---\n\n';

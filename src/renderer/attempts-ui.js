@@ -160,7 +160,7 @@ window.PaperdeskAttemptsUI = {
         let earningQuestion;
         let historyKind = '';
         let historyStatus = 'all';
-        let correctionFilter = 'mistakes';
+        let correctionFilter = 'all';
         let activeForm = null;
         let draftTimer;
 
@@ -229,25 +229,20 @@ window.PaperdeskAttemptsUI = {
             }
         }
 
-        function showCorrection(attempt, index) {
-            if (!PaperdeskWheatbay.enabled()) {
-                return;
+        function setReviewMode(id, mode) {
+            modes.set(id, mode);
+            if (mode === 'correction') {
+                correctionFilter = 'all';
             }
-            const mistakes = mistakeIndices(attempt);
-            const fullScore = index !== undefined && !mistakes.includes(index);
-            correctionFilter = fullScore || !mistakes.length ? 'all' : 'mistakes';
         }
+
         function prepare(id, questionIndex, mode = 'grading') {
             earningQuestion = mode === 'earn' ? {id, index: questionIndex} : null;
-            modes.set(id, mode === 'earn' ? 'grading' : mode);
+            setReviewMode(id, mode === 'earn' ? 'grading' : mode);
             if (mode === 'correction' && questionIndex === undefined && historyStatus === 'pending') {
                 const state = getState();
                 const attempt = state.attempts.find(item => item.id === id);
                 questionIndex = correctionSummary(attempt, completedIds(state)).index;
-            }
-            if (mode === 'correction') {
-                const attempt = getState().attempts.find(item => item.id === id);
-                showCorrection(attempt, questionIndex);
             }
             if (questionIndex !== undefined) {
                 positions.set(id, questionIndex);
@@ -472,13 +467,13 @@ window.PaperdeskAttemptsUI = {
                 <details class="review-document" open><summary>题目 <span class="smallmuted">${question.score} 分 · ${mins(attempt.times[index] || 0)}</span></summary>
                     <div class="doc">${mdHTML(question.stem)}${(question.options || []).map((option, number) => `<div class="daily-option"><span>${String.fromCharCode(65 + number)}.</span><div>${mdHTML(option)}</div></div>`).join('')}</div></details>
                 <details class="review-document review-original-answer" open><summary>原始答案</summary>
-                ${answer ? `<div class="doc review-electronic-answer">${mdHTML(answer)}</div>` : ''}
+                ${answer ? `<div class="doc review-electronic-answer">${mdHTML(answer, {breaks: true})}</div>` : ''}
                 ${attachmentsHTML(attempt, index)}
                 ${!answer && !attachments.length ? '<div class="smallmuted">本题未提交答案</div>' : ''}
                 </details>
                 ${isCorrection ? feedback : ''}
                 ${question.solution || question.explain || question.rubric ? `<details class="review-document" ${isCorrection ? 'open' : ''}><summary>参考答案与评分标准</summary><div class="doc">${mdHTML(question.solution || '')}${mdHTML(question.explain || '')}${mdHTML(question.rubric || '')}</div></details>` : ''}
-                ${attempt.drafts?.[index] ? `<details class="review-document"><summary>作答草稿</summary><div class="doc">${mdHTML(attempt.drafts[index])}</div></details>` : ''}
+                ${attempt.drafts?.[index] ? `<details class="review-document"><summary>作答草稿</summary><div class="doc">${mdHTML(attempt.drafts[index], {breaks: true})}</div></details>` : ''}
             </section>`;
         }
 
@@ -716,10 +711,7 @@ window.PaperdeskAttemptsUI = {
             root.addEventListener('click', event => {
                 const mode = event.target.closest('[data-review-mode]')?.dataset.reviewMode;
                 if (mode && modes.get(attempt.id) !== mode && saveCurrent()) {
-                    if (mode === 'correction') {
-                        showCorrection(attempt, position(attempt));
-                    }
-                    modes.set(attempt.id, mode);
+                    setReviewMode(attempt.id, mode);
                     render();
                 }
             });

@@ -1,4 +1,4 @@
-"""长卷切题应保留用户手动滚到的题号位置。"""
+"""验证原始答案的换行、订正筛选与长卷切题。"""
 
 import json
 import os
@@ -14,10 +14,46 @@ def long_paper():
     record['questionGrades'] = {
         item['id']: {'score': 6, 'comment': '部分正确'} for item in questions
     }
+    record['questionGrades']['Q2'] = {'score': 10, 'comment': '正确'}
+    record['answers'][0] = '第一行\n第二行'
     return {
         'papers': [exam], 'attempts': [record], 'questions': [], 'folders': ['数学'],
         'settings': {}, 'active': None, 'formDrafts': {},
     }
+
+
+def verify_first_paragraph(page):
+    page.goto(ENTRY)
+    page.locator('[data-page="library"]').click()
+    page.locator('[data-a="practiceOne"]').first.click()
+    page.locator('#answerEditor .editable').click()
+    page.keyboard.insert_text('第一行')
+    page.keyboard.press('Enter')
+    page.keyboard.insert_text('第二行')
+    page.keyboard.press('Enter')
+    page.keyboard.insert_text('第三行')
+    page.locator('#answerEditor [data-mode="source"]').click()
+    expect(page.locator('#answerEditor .source')).to_have_value('第一行\n\n第二行\n\n第三行')
+    page.locator('[data-a="submitExam"]').click()
+    page.locator('#modalOK').click()
+    page.wait_for_function("JSON.parse(localStorage.getItem('paperdesk-v1')).active === null")
+    answer = page.evaluate("JSON.parse(localStorage.getItem('paperdesk-v1')).attempts.at(-1).answers[0]")
+    assert answer == '第一行\n\n第二行\n\n第三行'
+
+
+def verify_filter(page):
+    dropdown = page.locator('[data-correction-filter]')
+    expect(dropdown).to_have_value('all')
+    expect(page.locator('[data-review-question]')).to_have_count(37)
+    assert page.locator('.review-electronic-answer').inner_text() == '第一行\n第二行'
+    dropdown.select_option('mistakes')
+    expect(page.locator('[data-review-question]')).to_have_count(36)
+    page.locator('[data-review-question="2"]').click()
+    expect(dropdown).to_have_value('mistakes')
+    page.locator('[data-review-mode="grading"]').click()
+    page.locator('[data-review-mode="correction"]').click()
+    expect(dropdown).to_have_value('all')
+    expect(page.locator('[data-review-question="2"]')).to_have_attribute('aria-pressed', 'true')
 
 
 def verify_selection(page, mode):
@@ -39,12 +75,13 @@ def main():
         )
         page = browser.new_page(viewport={'width': 1470, 'height': 920})
         page.set_default_timeout(5000)
+        verify_first_paragraph(page)
         seed = json.dumps(long_paper(), ensure_ascii=False)
         page.add_init_script('localStorage.setItem("paperdesk-v1", ' + json.dumps(seed) + ');')
         page.goto(ENTRY)
         page.locator('[data-page="history"]').click()
         page.locator('[data-a="correctAttempt:A1"]').click()
-        page.locator('[data-correction-filter]').select_option('all')
+        verify_filter(page)
         verify_selection(page, 'correction')
         verify_selection(page, 'grading')
         page.locator('.review-question-nav').evaluate('nav => { nav.scrollLeft = nav.scrollWidth }')

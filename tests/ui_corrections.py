@@ -64,6 +64,9 @@ def source_editor(page):
 def verify_correction(page):
     original = deepcopy(state(page)['attempts'])
     open_correction(page)
+    expect(page.locator('[data-correction-filter]')).to_have_value('all')
+    expect(page.locator('[data-review-question]')).to_have_count(3)
+    page.locator('[data-correction-filter]').select_option('mistakes')
     expect(page.locator('[data-review-question]')).to_have_count(2)
     expect(page.locator('.review-answer-pane')).to_contain_text('缺少条件')
     expect(page.locator('.review-answer-pane')).to_contain_text('参考题解')
