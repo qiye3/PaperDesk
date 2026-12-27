@@ -102,8 +102,25 @@ function portConflict(island, piece, region = 0, layout) {
     return '';
 }
 
+// 沿用布景的五档外观。0 跟随当前季节，1 至 4 固定春夏秋冬，预览不写入布局。
+const seasonalPieces = {
+    windWagon: ['wind_petalcart', 'wind_suncart', 'wind_cidercart', 'wind_snowcart'],
+    tideChime: ['tide_fanbell', 'tide_azurebell', 'tide_redbell', 'tide_moonbell'],
+    reefNursery: ['reef_bud', 'reef_conch', 'reef_fire', 'reef_lace'],
+};
+
 function portModel(scene, kind, paint = 0) {
-    if (kind === 'windAlpine') return harborModel(scene, 'alpine');
+    if (kind === 'windAlpine') {
+        return harborModel(scene, scene.season === 3 ? 'frostpeak' : 'alpine');
+    }
+    if (Object.hasOwn(seasonalPieces, kind)) {
+        const season = paint ? paint - 1 : scene.season;
+        const model = seasonalPieces[kind][season];
+        if (kind === 'tideChime') {
+            return tideChime(scene, model);
+        }
+        return harborModel(scene, model);
+    }
     if (kind.startsWith('wind') && kind !== 'windhouse') {
         return windModel(scene, kind, paint);
     }
@@ -183,6 +200,13 @@ function drawPortLayout(scene, island, layout) {
         const yaw = (turn * Math.PI) / 12;
         const base = portHeight(piece, scene.region, scene.portBanks);
         const width = size * radius * 2.9;
+        if (Object.hasOwn(seasonalPieces, kind) && districtOf(kind) === scene.region) {
+            // 只登记本次真正绘出的陈设，布景收起或被经营格遮挡后不留点击区。
+            scene.seasonProps ??= [];
+            const height = kind === 'tideChime' ? .897 : .607;
+            const center = new THREE.Vector3(x, base + size * height, z);
+            scene.seasonProps.push(new THREE.Sphere(center, size * radius));
+        }
         const paved = !scene.region && layout.lane && x > -16 && x < 6 && z > 11 && z < 19;
         const surface = paved ? 0.491 : base + 0.012;
         if (!['cobble', 'planks'].includes(kind)) {

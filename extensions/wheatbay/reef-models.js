@@ -13,7 +13,11 @@ function reefHome(scene, x, z, island, index) {
 }
 
 function reefFan(scene, paint = 0) {
-    harborModel(scene, 'coral', paint);
+    const colors = paint ? {} : {
+        'coral.main': [0xf76d89, 0xe58444, 0xd3471e, 0x7254d7][scene.season],
+        'coral.tips': [0xffcacc, 0xffdb65, 0xffbd4a, 0xacdeff][scene.season],
+    };
+    harborModel(scene, 'coral', paint, colors);
 }
 
 function reefShelf(scene) {

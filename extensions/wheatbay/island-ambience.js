@@ -33,9 +33,48 @@ const islandAmbience = (() => {
         cache.set(kind,audio);
         return audio;
     }
+    let chime;
+    function ring() {
+        if (!enabled || document.hidden || !farmForeground || sceneCovered) {
+            return;
+        }
+        // 单次玻璃碰响，采用不等间隔的泛音和各自的衰减。连续触发不会叠加音量。
+        if (!cache.has('chime')) {
+            const rate = 24000;
+            const audio = context.createBuffer(1, rate * 2, rate);
+            const samples = audio.getChannelData(0);
+            for (let i = 0; i < samples.length; i++) {
+                const t = i / rate;
+                const strike = Math.min(1, t * 260) * Math.exp(-3.86*t);
+                samples[i] = strike * (.119*Math.sin(t*10740) + .063*Math.sin(t*22897) +
+                    .061*Math.sin(t*35281)*Math.exp(-10.2*t));
+            }
+            cache.set('chime', audio);
+        }
+        context.resume().catch(()=>{});
+        chime?.stop();
+        const sound = context.createBufferSource();
+        chime = sound;
+        sound.buffer = cache.get('chime');
+        sound.connect(context.destination);
+        sound.onended = () => {
+            sound.disconnect();
+            if (sound === chime) {
+                chime = null;
+                if (!current) {
+                    context.suspend().catch(()=>{});
+                }
+            }
+        };
+        sound.start();
+    }
+
     function sync() {
         if (!context) return;
         const active = enabled && !document.hidden && farmForeground && !sceneCovered && scene && viewedIsland() !== 3;
+        if ((!active || viewedIsland() !== 2 || scene.season !== 1) && chime) {
+            chime.stop();
+        }
         const kind = !active ? null : ['rain','storm'].includes(scene.weather) ? scene.weather :
             scene.season === 1 && sky === 'day' ? 'cicada' : null;
         if (current === kind) return;
@@ -68,5 +107,5 @@ const islandAmbience = (() => {
         enabled = !enabled;
         sync();
     }
-    return {enabled:()=>enabled,toggle,sync};
+    return {enabled:()=>enabled,toggle,sync,ring};
 })();

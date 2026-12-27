@@ -312,7 +312,7 @@ const portStudio = (() => {
             );
         }
         const reason = portConflict(here(), entry, game.current, draft);
-        const recolor = [
+        const canRecolor = [
             'cottage',
             'inn',
             'shop',
@@ -323,11 +323,15 @@ const portStudio = (() => {
             'tideHut',
             'tideVine',
             'reefFan',
-        ].includes(entry.kind)
-            ? control('paint', '换色')
-            : '';
+        ].includes(entry.kind);
+        let recolor = canRecolor ? control('paint', '换色') : '';
+        if (Object.hasOwn(seasonalPieces, entry.kind)) {
+            const mode = ['随季', '定春', '定夏', '定秋', '定冬'][entry.paint || 0];
+            recolor = control('paint', mode + ' ↻');
+        }
         const {price, move} = catalog[entry.kind];
-        const charge = bill.purchases.has(entry) ? '添购 ' + price : '移位 ' + move;
+        const moving = Object.hasOwn(seasonalPieces, entry.kind) ? '换款免费 · 移位 ' : '移位 ';
+        const charge = bill.purchases.has(entry) ? '添购 ' + price : moving + move;
         const position = reason || charge + ' 金币 · ' + entry.turn * 15 + '° · ' + Math.round(entry.size * 100) + '%';
         return `<div class="portHint"><b>${catalog[entry.kind].name}</b><small>${position}</small>
             ${control('deselect', '完成')}</div>

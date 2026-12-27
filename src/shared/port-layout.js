@@ -16,6 +16,7 @@
         tideShell: 8, tideVine: 16, tideBasalt: 18, tidePool: 28, tideBridge: 36,
         reefWreck: 96, reefGate: 88, reefPillar: 16, reefFan: 10, reefTube: 8,
         reefShelf: 8, reefFlower: 8, reefStar: 6,
+        windWagon: 10, tideChime: 10, reefNursery: 10,
     };
     const dimensions = {
         headland: [1, 1.64],
@@ -24,6 +25,9 @@
         windAlpine: [1, 4, 'ridge'],
         windMill: [1, 1.42],
         windBarn: [1, 1.24],
+        windWagon: [1, 0.79],
+        tideChime: [1, 0.81],
+        reefNursery: [1, 0.71],
         windHay: [1, 0.84],
         windTulips: [1, 0.6],
         windPoplar: [1, 0.44],

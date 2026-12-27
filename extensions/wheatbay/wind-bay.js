@@ -107,7 +107,6 @@ function windWater(water, night, sunset) {
 }
 
 
-
 function windFree(island, east, south, unclaimed = false) {
     if (Math.max(Math.abs(east), Math.abs(south)) >= IslandFarm.side / 2) {
         return true;
@@ -146,37 +145,32 @@ function windFurrow(corners, length, across) {
     return [x, z];
 }
 
-function windCrop(scene, batches, site, x, z, kind) {
+// 弧形色带随田埂弯曲。花叶与花瓣分别着色，只有麦穗整株使用实例色。
+function windBedRows(season) {
+    if (season === 0) {
+        return ['#ff5479', '#fff1bf', '#ff8272', '#ec365a'].map(petal => ({
+            id: 'valley_tulip', tint: {petal}, width: 1.46, height: 1.28, instances: [],
+        }));
+    }
+    if (season === 1) {
+        return [{id: 'wind_sunflower', tint: {}, width: 1.09, height: 1.06, instances: []}];
+    }
+    return [{id: 'valley_ear', tint: {}, width: 1.19, height: .784, instances: []}];
+}
+
+function windCrop(scene, plant, x, z) {
     const seed = portNoise(x, z);
     const drift = portNoise(z, x);
-    const east = x + (seed - 0.5) * 0.135;
-    const south = z + (drift - 0.5) * 0.123;
-    if (!site(east, south)) {
-        return;
-    }
-    const plant = batches[kind];
-    const snowy = scene.season === 3;
-    const height = plant.height * (0.834 + seed * 0.313 + Math.cos(x * 1.83 + z) * 0.074);
-    const tint = snowy && seed < 0.66 ? '#e7f4ff' : plant.colors[Math.floor(seed * 3)];
-    const light = 0.853 + 0.117 * Math.sin(x * 4.7 + z * 2.5) + 0.276 * drift;
-    const color = new THREE.Color(tint).multiplyScalar(light);
-    const pose = scene.matrix(east, 0.439, south, 0, seed * 0.671 - 0.336, 0, 1.189, height, 1.189);
+    const height = plant.height * (.858 + seed * .282 + .062 * Math.cos(x * 1.83 + z));
+    const light = .91 + .067 * Math.sin(x * 4.7 + z * 2.5) + .203 * drift;
+    const straw = ['#da9132', '#eaae43', '#f2bf51'];
+    const color = new THREE.Color(plant.id === 'valley_ear' ? straw[Math.floor(seed * 3)] : '#ffffff');
+    color.multiplyScalar(light);
+    const pose = scene.matrix(x, .439, z, 0, seed * .832 - .416, 0, plant.width, height, plant.width);
     plant.instances.push({pose, color});
 }
 
 function windFields(scene, island, layout) {
-    const straw = [
-        ['#bdc54f', '#e8ce5c', '#dfda66'],
-        ['#f7b93d', '#ffc851', '#ffdb74'],
-        ['#cf8538', '#dc9c42', '#edb449'],
-        ['#d5ab61', '#e2b663', '#eecb80'],
-    ][scene.season];
-    const spring = scene.season === 0;
-    const snowy = scene.season === 3;
-    const lift = snowy ? 0.51 : spring ? 0.81 : 1;
-    const batches = {
-        wheat: {instances: [], colors: straw, height: 0.784 * lift},
-    };
     const clearings = layout.pieces.map(piece => ({
         x: piece.x,
         z: piece.z,
@@ -193,11 +187,21 @@ function windFields(scene, island, layout) {
         }
         return !clearings.some(piece => (piece.x - x) ** 2 + (piece.z - z) ** 2 < (piece.radius + 0.226) ** 2);
     }
-    for (const bed of windBeds) {
-        windSwath(bed, 0.162, (x, z) => windCrop(scene, batches, site, x, z, 'wheat'));
-    }
-    for (const batch of Object.values(batches)) {
-        windStalks(scene, batch.instances);
+    if (scene.season !== 3) {
+        const batches = windBedRows(scene.season);
+        const spacing = [.39, .52, .162][scene.season];
+        for (const bed of windBeds) {
+            windSwath(bed, spacing, (x, z, across) => {
+                const east = x + (portNoise(x, z) - .5) * .115;
+                const south = z + (portNoise(z, x) - .5) * .117;
+                if (site(east, south)) {
+                    windCrop(scene, batches[Math.floor(across * batches.length)], east, south);
+                }
+            });
+        }
+        for (const batch of batches) {
+            windStalks(scene, batch);
+        }
     }
     windTulipBorder(scene, site);
     windFence(scene, site, -15.865, 12.716, 0.713, 2.577);
@@ -217,7 +221,7 @@ function windSwath(bed, spacing, plant) {
         const start = portNoise(row, nw[0]) * 1.873 + rounded;
         const finish = width - portNoise(row, ne[1]) * 1.623 - rounded;
         for (let step = start; step < finish; step++) {
-            plant(...windFurrow(bed, step / width, row / depth));
+            plant(...windFurrow(bed, step / width, row / depth), row / depth);
         }
     }
 }
@@ -236,16 +240,19 @@ function windFence(scene, site, x, z, dx, dz) {
 }
 
 // 麦秆和芒尖用渐收截面，各田共用同一阵风。只更新时钟，避免逐帧修改数千个实例。
-function windStalks(scene, plants) {
+function windStalks(scene, {id, tint, instances: plants}) {
     if (!plants.length) {
         return;
     }
-    const geometry = harborGeometry(scene, 'valley_ear', true);
-    const material = new THREE.MeshStandardMaterial({roughness: 1});
+    const wheat = id === 'valley_ear';
+    const geometry = scene.geos[harborPart(scene, id, wheat ? 'plain' : 'full', 0, tint)];
+    const material = new THREE.MeshStandardMaterial({roughness: 1, vertexColors: !wheat});
+    scene.gustStart ??= {value: -100};
     material.onBeforeCompile = shader => {
         shader.uniforms.windTime = scene.water.uniforms.time;
+        shader.uniforms.gustStart = scene.gustStart;
         shader.vertexShader =
-            'uniform float windTime;\n' +
+            'uniform float windTime, gustStart;\n' +
             shader.vertexShader.replace(
                 '#include <begin_vertex>',
                 `
@@ -253,6 +260,9 @@ function windStalks(scene, plants) {
                 vec3 origin = instanceMatrix[3].xyz;
                 float phase = origin.x * 1.23 + origin.z * .761 - windTime * 1.937;
                 float gust = sin(phase) + .32 * cos(phase * 1.92 + origin.z);
+                float front = (windTime-gustStart)*7.8-14.-origin.x-.24*origin.z;
+                float gustWave = 1.-smoothstep(0.,5.,abs(front));
+                gust += 3.8*gustWave;
                 float grain = sin(origin.x * 347.214 + origin.z * 61.21);
                 transformed.x += position.y * position.y * (.124 + .064 * gust + .064 * grain) * instanceMatrix[1].y;
                 transformed.z += position.y * .081 * grain;
@@ -272,7 +282,7 @@ function windStalks(scene, plants) {
 }
 
 function windTulipBorder(scene, site) {
-    // 河口之后向南岸内收，延续郁金香花带，和西南谷仓呼应。
+    // 沿河向南岸内收，桥头留出通道。
     const palette = ['#ff8a45', '#f96556', '#ffc341', '#ff9273'];
     for (let step = -19; step <= 35; step++) {
         const z = step * 0.437;
@@ -285,10 +295,20 @@ function windTulipBorder(scene, site) {
             const turn = Math.max(0, south - 8);
             const bank = riverEast(Math.min(south, 8)) - 1.185 * turn - 0.051 * turn ** 2;
             const east = bank - 3.223 + row * 0.547 + seed * 0.159;
-            const hue = scene.season === 3 ? '#fff3e7' : palette[Math.floor(seed * palette.length)];
             if (!site(east, south) || seed < 0.083) {
                 continue;
             }
+            if (scene.season > 0) {
+                // 沿河分簇，留出草地与踏水的间隙。
+                if (row !== 1 || step % 2 !== 0 || seed < .26) {
+                    continue;
+                }
+                const id = ['', 'blue_hydrangea', 'tide_pampas', 'wind_berry'][scene.season];
+                const span = .97 + .46 * seed;
+                harborModel(scene, id, 0, {}, [east, .445, south, span, span, span, 0, seed]);
+                continue;
+            }
+            const hue = palette[row];
             const rise = 1.248 + seed * 0.391;
             harborModel(scene, 'valley_tulip', 0, {petal: hue}, [east, 0.445, south, 1.431, rise, 1.431, 0, seed * 2.37]);
         }
@@ -300,7 +320,7 @@ function windLandscape(scene, island, layout, state) {
     const homeSize = home ? windHomeScale(island, Number(home)) : 0;
     scene.canopy = (x, z, size) => {
         const span = size * 1.124;
-        harborModel(scene, 'valley_orchard', 0, {}, [x, 0.445, z, span, span, span, 0, 0.413 + portNoise(x, z)]);
+        windOrchard(scene, x, z, span);
     };
     scene.pine = (x, z, size) => harborModel(scene, 'valley_spruce', 0, {}, [x, 0.445, z, size, size, size, 0, 0.193]);
     scene.flowers = (x, z, size) => {
@@ -434,6 +454,12 @@ function windShrub(scene, x, z, size) {
     harborModel(scene, 'valley_shrub', 0, {}, [x, 0.446, z, size, size, size, 0, x]);
 }
 
+function windOrchard(scene, x, z, span) {
+    const id = ['wind_blossom', 'valley_orchard', 'valley_orchard', 'wind_bare'][scene.season];
+    const colors = scene.season === 1 ? {apple: '#a1c941'} : {};
+    harborModel(scene, id, 0, colors, [x, .445, z, span, span, span, 0, .413 + portNoise(x, z)]);
+}
+
 function windTrees(scene, island, layout) {
     const trees = [
         [-12.487, -15.421, 1.461],
@@ -474,8 +500,15 @@ function windTrees(scene, island, layout) {
     }
     for (const [x, z, size] of trees) {
         if (available(x, z)) {
-            harborModel(scene, 'valley_poplar', 0, {}, [x, 0.445, z, size, size, size, 0, x]);
+            const id = scene.season === 3 ? 'valley_spruce' : 'valley_poplar';
+            harborModel(scene, id, 0, {}, [x, 0.445, z, size, size, size, 0, x]);
             scene.shade(x, z, size * 1.447, size);
+        }
+    }
+    for (const [x, z, size] of [[-17.45, -4.09, 1.42], [-18.9, -7.21, 1.37], [17.66, -7.83, 1.54]]) {
+        if (available(x, z)) {
+            windOrchard(scene, x, z, size);
+            scene.shade(x, z, 2.17 * size, size * 1.77);
         }
     }
     for (const [x, z, size] of shrubs) {

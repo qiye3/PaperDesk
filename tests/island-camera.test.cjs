@@ -146,3 +146,33 @@ test('静置控制绘制次数，拖动与操作请求不等待下一个空闲�
     frames.dispose();
     assert.equal(next, null);
 });
+test('岛景着色程序仅保留最近使用的材质，未绘制与多变体材质立即释放，退出时清空', () => {
+    const ctx = vm.createContext({matchMedia: () => ({matches: false})});
+    vm.runInContext(load('island-scene.js'), ctx);
+    const cache = ctx.islandProgramCache(2);
+    const renderer = {properties: new WeakMap()};
+    const disposed = [];
+    function retire(id, program, count = 1) {
+        const material = new THREE.MeshBasicMaterial();
+        material.onBeforeCompile = () => id;
+        material.customProgramCacheKey = () => id;
+        material.addEventListener('dispose', () => disposed.push(id));
+        if (program) {
+            renderer.properties.set(material, {currentProgram: program, programs: {size: count}});
+        }
+        cache.retire(renderer, material);
+        return material;
+    }
+    const water = retire('蓝色水面', 1);
+    assert.equal(water.onBeforeCompile, THREE.Material.prototype.onBeforeCompile);
+    assert.equal(water.customProgramCacheKey, THREE.Material.prototype.customProgramCacheKey);
+    retire('麦浪', 2);
+    retire('同一水面切换季节', 1);
+    retire('蝠鲼', 3);
+    retire('没有绘制', null);
+    retire('变体过多', 4, 3);
+    assert.deepEqual(disposed, ['同一水面切换季节', '麦浪', '没有绘制', '变体过多']);
+    cache.clear();
+    cache.clear();
+    assert.deepEqual(disposed.slice(4), ['蓝色水面', '蝠鲼']);
+});

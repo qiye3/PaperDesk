@@ -2,11 +2,49 @@ const farmNow = () => Date.now();
 const growth = (cell) => Math.min(1, Math.max(0, (Date.now() - cell.at) / (cell.due - cell.at)));
 let sharedGL = null;
 let islandShadow;
-const retiredIslandMaterials = [];
-function releaseIslandMaterials() {
-    for (const material of retiredIslandMaterials) material.dispose();
-    retiredIslandMaterials.length=0;
+// Three.js 在最后一份材质销毁时释放对应的 WebGL 程序。四岛轮换时按程序各留一个
+// 已经退场的材质，复用编译结果。场景、动画、阴影和实例缓冲仍按原时机释放。
+function islandProgramCache(limit) {
+    const holders = new Map();
+
+    function retire(renderer, material) {
+        // 内置 Three r160 记录了此材质实际绘制时用过的程序。未绘制或不支持查询就直接释放。
+        const record = renderer.properties?.get?.(material);
+        const program = record?.currentProgram;
+        if (!program || !record.programs || record.programs.size > 2) {
+            material.dispose();
+            return;
+        }
+        const previous = holders.get(program);
+        if (previous) {
+            holders.delete(program);
+            holders.set(program, previous);
+            if (material !== previous) {
+                material.dispose();
+            }
+            return;
+        }
+        // 退场材质不会再给模型使用。去掉编译回调对旧场景和游戏状态的引用。
+        delete material.onBeforeCompile;
+        delete material.customProgramCacheKey;
+        holders.set(program, material);
+        if (holders.size > limit) {
+            const oldest = holders.keys().next().value;
+            holders.get(oldest).dispose();
+            holders.delete(oldest);
+        }
+    }
+
+    function clear() {
+        for (const material of holders.values()) {
+            material.dispose();
+        }
+        holders.clear();
+    }
+    return {retire, clear};
 }
+
+const islandPrograms = islandProgramCache(48);
 let sky = 'day';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let farmForeground = true;
@@ -390,7 +428,8 @@ function animateCollectibles(state, scene) {
             react(Number(marker.dataset.index));
             return;
         }
-        if ((!actors.length && !state.survey) || event.target !== scene.gl.domElement) {
+        const canPlay = scene.seasonProps && scene.seasonAction && !reducedMotion.matches;
+        if ((!actors.length && !state.survey && !canPlay) || event.target !== scene.gl.domElement) {
             return;
         }
         const bounds = event.target.getBoundingClientRect();
@@ -413,6 +452,11 @@ function animateCollectibles(state, scene) {
                 body = body.parent;
             }
             react(actors.find(actor => actor.body === body).index);
+        } else if (canPlay) {
+            const prop = scene.seasonProps.find(zone => ray.ray.intersectsSphere(zone));
+            if (prop) {
+                scene.seasonAction(prop.center.x, prop.center.z);
+            }
         }
     }
     if (actors.length) {
@@ -456,7 +500,6 @@ function islandScene(state, scene) {
         }
         cull();
         frame.draw(scene, photo, light);
-        releaseIslandMaterials();
     }, reduced, () => !compiling && farmForeground, now => {
         interactive = camera.active(now);
         return 1000 / (interactive ? 60 : 30);
@@ -536,8 +579,10 @@ function islandScene(state, scene) {
             scene.hideSpeech?.();
             camera.dispose();
             frames.dispose();
-            releaseIslandMaterials();
-            if (!replacing && !compiling) frame.dispose();
+            if (!replacing) {
+                islandPrograms.clear();
+                if (!compiling) frame.dispose();
+            }
             if (replacing && scene.sun.shadow.map) {
                 islandShadow = scene.sun.shadow.map;
                 scene.sun.shadow.map = null;
@@ -558,7 +603,6 @@ function islandScene(state, scene) {
             geometries.delete(scene.floor);
             for (const geometry of geometries) if (!harborMeta.has(geometry)) geometry.dispose();
             harborTrim();
-            // 下一幅岛景先取得共用着色器，避免每次移位都释放并重新编译。
             if (compiling) {
                 // Three.js 仍会查询这些材质的编译状态。快速连切时，等查询结束后再释放。
                 const release = () => {
@@ -566,8 +610,13 @@ function islandScene(state, scene) {
                     if (!replacing) frame.dispose();
                 };
                 compiling.then(release, release);
-            } else if (replacing) retiredIslandMaterials.push(...materials);
-            else materials.forEach(material => material.dispose());
+            } else if (replacing) {
+                for (const material of materials) {
+                    islandPrograms.retire(gl, material);
+                }
+            } else {
+                materials.forEach(material => material.dispose());
+            }
             scene.lights?.dispose();
             scene.shadeTexture?.dispose();
             scene.sun.shadow.dispose();

@@ -361,7 +361,7 @@ function model(view, island = null) {
  }`,
     });
     if (port) {
-        theme.water(water,night,sunset);
+        theme.water(water, night, sunset, season);
     }
     const ocean = new T.Mesh(seaGeo, water);
     world.add(ocean);

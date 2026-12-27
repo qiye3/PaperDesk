@@ -266,3 +266,68 @@ test('自然河湖可独立收起，桥随河道显示，旧布局不自动开�
             assert.ok(view.valleyDepth(view.valleyRiver(z, region), z, region, layout) > 0);
     }
 });
+
+test('三岛四季陈设可单独移动、固定外观和收起，默认位置避开经营格', () => {
+    const view = loadLayout();
+    const types = [
+        ['windWagon', 'wind_petalcart', 'wind_suncart', 'wind_cidercart', 'wind_snowcart'],
+        ['tideChime', 'tide_fanbell', 'tide_azurebell', 'tide_redbell', 'tide_moonbell'],
+        ['reefNursery', 'reef_bud', 'reef_conch', 'reef_fire', 'reef_lace'],
+    ];
+    let model;
+    view.harborModel = view.valleyDrive = (_, id) => { model = id; };
+    for (const [index, [kind, ...models]] of types.entries()) {
+        const region = index + 1;
+        const island = farm.newIsland();
+        const layout = view.islandLayout(region, island);
+        const prop = layout.pieces.find(piece => piece.kind === kind);
+        assert.equal(view.districtOf(kind), region);
+        assert.equal(view.portConflict(island, prop, region, layout), '');
+        assert.equal(items.directory.entries['port.' + kind].group, '四季陈设');
+        for (const [season, automatic] of models.entries()) {
+            view.portModel({season}, kind, prop.paint);
+            assert.equal(model, automatic);
+            for (const [i, expected] of models.entries()) {
+                const moved = {...prop, x: -4, z: 2, turn: 17, size: 1.21, paint: i+1};
+                assert.ok(port.valid({...layout, pieces: [moved]}));
+                view.portModel({season}, kind, moved.paint);
+                assert.equal(model, expected);
+            }
+        }
+        assert.equal(prop.paint, 0);
+        assert.ok(port.valid({...layout, pieces: []}));
+        assert.deepEqual(island, farm.newIsland());
+    }
+});
+test('四季陈设换款和原位收放免费，已有自定义布局按普通景观计价', () => {
+    const now = Date.parse('2026-12-27T12:00:00+08:00');
+    const game = farm.create(now);
+    game.coins = 60;
+    for (const kind of ['windWagon', 'tideChime', 'reefNursery']) {
+        const land = farm.newIsland();
+        const region = game.islands.push(land) - 1;
+        game.current = region;
+        const plan = port.initial(region, land);
+        const original = plan.pieces.find(piece => piece.kind === kind);
+        const custom = {...plan, pieces: plan.pieces.filter(piece => piece !== original)};
+        assert.equal(port.quote(custom, custom).total, 0);
+        const {price, move} = port.catalog[kind];
+        assert.equal(port.quote(custom, plan).total, price);
+        const fixed = {...plan, pieces: custom.pieces.concat({...original, paint: 4, turn: 0, size: 1.2})};
+        const ledger = game.ledger.length;
+        const select = (before, layout) => port.settle(game, before, {
+            layout, revision: before.revision || 0, cost: 0,
+        }, now).layout;
+        const saved = select(plan, fixed);
+        assert.equal(saved.pieces.at(-1).paint, 4);
+        const removed = select(saved, custom);
+        assert.equal(removed.stored[0].kind, kind);
+        const restored = select(removed, plan);
+        assert.deepEqual(restored.stored, []);
+        assert.equal(game.coins, 60);
+        assert.equal(game.ledger.length, ledger);
+        const moved = {...original, x: original.x + 1};
+        assert.equal(port.quote(restored, {...plan, pieces: custom.pieces.concat(moved)}).total, move);
+        assert.equal(port.quote(restored, {...plan, pieces: plan.pieces.concat(moved)}).total, price);
+    }
+});

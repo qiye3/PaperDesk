@@ -16,6 +16,7 @@ def paint(label, hex_color, roughness=.83):
     return mat
 
 
+winter = globals().get("WINTER_RIDGE", False)
 rock = [paint("花岗岩" + str(i), col) for i, col in enumerate(
     ("716d80", "908697", "a79598", "baa59d", "72697a"))]
 powder = paint("万年雪", "fffaf4", .64)
@@ -24,7 +25,7 @@ ice = [paint("冰瀑" + str(i), col, .42) for i, col in enumerate(
     ("449dc5", "75c6dc", "a4e0ef", "d5f6ff"))]
 bark = paint("云杉树皮", "72492f")
 fir = [paint("云杉" + str(i), col) for i, col in enumerate(("145245", "206653", "38815b"))]
-moss = paint("苔坡", "728c47")
+moss = firn if winter else paint("苔坡", "728c47")
 rng = Random(20813)
 
 
@@ -73,7 +74,7 @@ def summit(label, x, y, w, depth, height, lean, tone, snowline=.596, n=24, hook=
         a = (j+rng.uniform(-.18, .18))*tau/n
         spur = .117*cos(3*a+phase) + .087*sin(5*a-phase)
         rib = (1 if j % 2 else -1) * rng.uniform(.035, .126)
-        line = snowline + .091*cos(3*a+phase) + .065*sin(5*a-phase) + rng.uniform(-.057, .053)
+        line = (snowline * .581 if winter else snowline) + .091*cos(3*a+phase) + .065*sin(5*a-phase) + rng.uniform(-.057, .053)
         flutes.append((a, 1+spur+rib, line))
 
     def vertex(j, t, shell=0, extra=0):
@@ -178,7 +179,7 @@ def spruce(x, y, size, snow):
         angle += .677
         loft("云杉枝轮", [whorl(base, span*.804, .061), whorl(base+.041, span, .092),
                           whorl(base+.113, span*.728, .041), whorl(peak, .009)], fir[min(2, tier)])
-        if snow and tier >= 1:
+        if winter or (snow and tier >= 1):
             loft("枝上雪", [whorl(base+.094, span*.746, .063), whorl(base+.126, span*.805, .081),
                            whorl(base+.212, span*.535, .028), whorl(peak+.034, .012)], firn if tier == 1 else powder)
 
@@ -205,5 +206,5 @@ for cluster in range(28):
         east = x+(j-1)*.325
         north = y-j*.193
         pebble("冰碛石", east, north, radius*.219, radius, radius*.798, radius*.879, rock[(cluster+j) % 4])
-        if radius > .526 and j == 0:
+        if winter or (radius > .526 and j == 0):
             pebble("岩顶残雪", east, north, radius*.923, radius*.741, radius*.624, radius*.212, powder)

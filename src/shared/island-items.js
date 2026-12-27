@@ -357,6 +357,7 @@
                 户外家具:'base.seat base.swing base.pavilion port.bench port.chair port.sunshade',
                 生活器具:'port.well port.drying port.cart port.boxmail',
                 货物:'port.barrel port.crates port.windHay',
+                四季陈设:'port.windWagon port.tideChime port.reefNursery',
                 装饰:'port.bunting port.basket port.pot port.waypost',
             },
             山石: {山体:'port.peak port.windAlpine', 岩石:'port.rockery port.reef port.tideBasalt', 潮间带:'port.tideShell port.tidePool'},
@@ -373,6 +374,9 @@
     };
 
     const portDescriptions = {
+        windWagon:['四季花车','一辆装着花束、果蔬或雪人的木车。','可以随季节更换陈设，也可以固定一种造型。'],
+        tideChime:['潮音铃架','一座两侧悬着串珠的木质吊架。','挂饰会随风摆动，可以自动换季或固定款式。'],
+        reefNursery:['四季礁盘','一块长着海葵、海绵或珊瑚的平底礁石。','可以随季节更换海底生物，也可以固定一种造型。'],
         reefWreck:['金首沉船','一艘船首镶金、桅杆上挂着破帆的木船残骸。','可以放在外围海床，布置沉船遗址。'],
         reefGate:['螺纹石门','一座拱顶刻有螺旋纹的石门。','可以放在外围海床，和石柱组成遗迹。'],
         reefPillar:['古海石柱','一根带竖槽和方形柱头的石柱。','可以在海床上成排布置。'],
@@ -384,7 +388,7 @@
         headland:['岬角航标塔','一座带金属灯室的红白砖塔。','入夜后塔顶会发光。'],
         windhouse:['花田风车屋','一座有石砌底座和四片帆翼的风车屋。','帆翼会随时间缓慢转动。'],
         terrace:['花圃台地','三层石坎上种着成带的小花。','可以旋转和更换花色。'],
-        windAlpine:['冰川雪山','一座带有常年积雪和冰川的山峰。','可放在风车湾外围作为山景。'],
+        windAlpine:['冰川雪山','一座带有常年积雪和冰川的山峰。','冬天雪线会降低，瀑布上会出现冰柱。'],
         windMill:['圩堤风车','一座有木廊和四扇帆叶的青瓦白塔。','安放后四扇帆叶会绕轮轴转动。'],
         windBarn:['木板谷仓','一座带双扇门和尖顶的红木谷仓。','入夜后窗户会亮起。'],
         windHay:['卷草垛','三卷堆成两层的捆扎干草。','可以在陆地上成组摆放。'],
@@ -394,7 +398,7 @@
         tideMoon:['弦月观潮台','玄武岩台上立着金色弯月和一颗悬珠。','可以放在海岸外围，入夜后弯月会发光。'],
         tideHut:['螺顶潮屋','一间架在木桩上的螺旋顶圆屋。','可以放在近海，夜间窗户会亮起。'],
         tideShell:['珍珠扇贝','粉紫色扇形贝壳里有一颗白珍珠。','可以放在陆地上，珍珠会发光。'],
-        tideVine:['垂花藤树','一棵垂着串串紫花的矮树。','可以种在陆地上装饰庭院。'],
+        tideVine:['垂花藤树','一棵垂着串串花穗的藤树。','花冠随季节变色，冬天枝下有冰挂。'],
         tideBasalt:['六棱岩礁','一组高低错落的六角石柱。','可以在近海组成礁群。'],
         tidePool:['星砂潮池','一座石沿附着海星和珊瑚的青色浅池。','可以放在陆地上装饰海岸。'],
         tideBridge:['珊瑚木桥','一座立着珊瑚状栏柱的木拱桥。','可以横跨东河或西岸池塘。'],

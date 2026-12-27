@@ -94,3 +94,61 @@ test('夜里重新打开已有生产计时的羊驼先睡觉，新的喂养才�
     sim.step(1/30);
     assert.equal(sim.status(home),'进食中');
 });
+
+test('三岛使用独立时令访客，重复互动和时间流逝不增建实例，也不改变经营对象', () => {
+    const ctx = context();
+    Object.assign(ctx, {
+        islandSeconds: 0, reducedMotion: {matches: false},
+        cameraState: {scale: 1, east: 0, south: 0, yaw: .32, pitch: .64},
+        portHome: () => [0, 0], tideOccupied: () => false, portFieldFree: () => true,
+        valleyRiver: () => -6, portNoise: () => .5,
+        islandAmbience: {ring() {}},
+    });
+    for (const file of ['reef.js', 'island-visits.js']) {
+        vm.runInContext(load(file), ctx);
+    }
+    loadModels(ctx);
+    const state = IslandFarm.create(Date.now());
+    state.islands.push(IslandFarm.newIsland(), IslandFarm.newIsland(), IslandFarm.newIsland());
+    const saved = structuredClone(state);
+    const interactions = new Set();
+    const layout = {pieces: [], river: true, lake: true, flowers: true, gulls: true, shore: true};
+    for (const region of [1, 2, 3]) {
+        for (const season of [0, 1, 2, 3]) {
+            const world = new THREE.Scene();
+            const scene = {
+                region, season, world, shadeTexture: new THREE.Texture(), weather: 'clear', cam: new THREE.OrthographicCamera(),
+                geos: {}, clock: [], water: {uniforms: {time: {value: 0}}, fragmentShader: '#include <colorspace_fragment>'},
+            };
+            interactions.add(vm.runInContext('seasonVisits[' + region + '][' + season + '][1]', ctx));
+            ctx.islandSeconds = 0;
+            ctx.drawIslandSeasons(scene, {portLayout: layout}, state.islands[region]);
+            assert.equal(scene.water.uniforms.freeze?.value, region === 3 ? undefined : season === 3);
+            const batches = world.children.length;
+            const timers = scene.clock.length;
+            function step(seconds) {
+                ctx.islandSeconds = seconds;
+                for (const update of scene.clock) {
+                    update(seconds);
+                }
+                let total = 0;
+                for (const mesh of world.children) {
+                    assert.ok(mesh.count <= mesh.instanceMatrix.count);
+                    assert.ok(mesh.instanceMatrix.array.every(Number.isFinite));
+                    total += mesh.count;
+                }
+                return total;
+            }
+            const resting = step(0);
+            for (let repeat = 0; repeat < 6; repeat++) {
+                scene.seasonAction(1, -.5);
+            }
+            assert.ok(step(2.5) > resting);
+            assert.equal(step(10), resting);
+            assert.equal(world.children.length, batches);
+            assert.equal(scene.clock.length, timers);
+        }
+    }
+    assert.equal(interactions.size, 12);
+    assert.deepEqual(state, saved);
+});

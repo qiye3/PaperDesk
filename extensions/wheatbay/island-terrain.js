@@ -1,12 +1,40 @@
-// 四季和降雪改变顶点色。每岛仅保留当前这份地形，地块与河湖由 shapePonds 单独更新。
+// 预览四季时只换顶点色。地形、法线和水面遮罩保留到实际改变水陆布局时重算。
 function islandSurface(region, season, snowy) {
-    const cached = islandTerrains[region];
-    if (cached && cached.season === season && cached.snowy === snowy) return cached;
-    cached?.floor.dispose();
-    cached?.dist.dispose();
-    const surface = islandBase(region, season, snowy);
+    const previous = islandTerrains[region];
+    if (previous && previous.season === season && previous.snowy === snowy) {
+        return previous;
+    }
+    const surface = previous ? {...previous, season, snowy} : islandBase(region, season, snowy);
+    tintIslandSurface(surface, region);
     islandTerrains[region] = surface;
     return surface;
+}
+
+function tintIslandSurface(surface, region) {
+    const {floor, coast, season, snowy, sand} = surface;
+    const {color, position} = floor.attributes;
+    const tint = new THREE.Color();
+    const ground = seasonMeadow(region, season, snowy);
+    for (let i = 0; i < color.count; i++) {
+        const at = 8 + 6*i;
+        tint.setRGB(coast[at+2] / 220, coast[at+3] / 220, coast[at+4] / 220);
+        const stripe = coast[at+5];
+        if (stripe) {
+            ground(tint, position.getX(i), position.getZ(i), (stripe-1)/254);
+        }
+        tint.toArray(color.array, i*3);
+    }
+    // 水位不变时仍要更新岸下草色，保证次日撤销地形能还原到新季节。
+    for (const bank of surface.banks || []) {
+        const index = bank[0];
+        bank[2] = color.getX(index);
+        bank[3] = color.getY(index);
+        bank[4] = color.getZ(index);
+        if (bank[5]) {
+            color.setXYZ(index, sand.r, sand.g, sand.b);
+        }
+    }
+    color.needsUpdate = true;
 }
 
 // Blender 基底固定顶点顺序，经营布局和四季只改高度与顶点色。每座岛首次访问时才解码。
@@ -20,8 +48,6 @@ function islandBase(region, season, snowy) {
     const positions = new Float32Array(3 * count);
     const colors = new Float32Array(3 * count);
     const indices = new Uint32Array(6 * width * rows);
-    const color = new THREE.Color();
-    const ground = seasonMeadow(region, season, snowy);
     let face = 0;
     for (let i = 0; i < count; i++) {
         const col = i % (width + 1),
@@ -32,9 +58,6 @@ function islandBase(region, season, snowy) {
         positions[i * 3] = x;
         positions[i * 3 + 1] = info.getInt16(at, true) / 32000;
         positions[i * 3 + 2] = z;
-        color.setRGB(bytes[at + 2] / 220, bytes[at + 3] / 220, bytes[at + 4] / 220);
-        if (bytes[at + 5]) ground(color, x, z, (bytes[at + 5] - 1) / 254);
-        color.toArray(colors, 3 * i);
         if (row < rows && col < width) {
             indices[face++] = i;
             indices[face++] = i + width + 1;
@@ -53,7 +76,9 @@ function islandBase(region, season, snowy) {
     const dist = new THREE.DataTexture(originalMask.slice(), 256, 256, THREE.RedFormat);
     dist.magFilter = dist.minFilter = THREE.LinearFilter;
     const channel = region === 3 ? null : bytes.subarray(start + 65536);
-    return {floor, dist, seed: info.getUint32(4, true), channel, season, snowy, originalMask, width, rows};
+    const sand = new THREE.Color(region === 1 ? '#c7cfb4' : '#f1cf94');
+    return {floor, dist, seed: info.getUint32(4, true), channel, season, snowy, originalMask, width, rows,
+        coast: bytes, sand};
 }
 
 // 水格共边处不留岸，斜对角的干地仍保留。地面和水纹共用同一个离岸距离。
@@ -150,7 +175,7 @@ function shapePonds(terrain, island, region, layout) {
         color.setXYZ(i, r, g, b);
     }
     const banks = [];
-    const sand = new THREE.Color(region === 1 ? '#c7cfb4' : '#f1cf94');
+    const {sand} = terrain;
     const channel = layout?.river && layout.lake && terrain.channel;
     const natural = region !== 3 && (layout?.river || layout?.lake);
     const ponds = Object.values(ground).includes('water');
@@ -198,7 +223,8 @@ function shapePonds(terrain, island, region, layout) {
         const d = wet(position.getX(i), position.getZ(i), i);
         if (d <= -0.54) continue;
         const y = position.getY(i);
-        banks.push([i, y, color.getX(i), color.getY(i), color.getZ(i)]);
+        const sandy = d > -.39;
+        banks.push([i, y, color.getX(i), color.getY(i), color.getZ(i), sandy]);
         position.setY(
             i,
             Math.min(
@@ -208,7 +234,9 @@ function shapePonds(terrain, island, region, layout) {
                     0.64 * THREE.MathUtils.smoothstep(d, -0.12, 0.29),
             ),
         );
-        if (d > -0.39) color.setXYZ(i, sand.r, sand.g, sand.b);
+        if (sandy) {
+            color.setXYZ(i, sand.r, sand.g, sand.b);
+        }
     }
     terrain.banks = banks;
     position.needsUpdate = color.needsUpdate = true;

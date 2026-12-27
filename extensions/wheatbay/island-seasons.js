@@ -1,11 +1,15 @@
 // 河湖重新着色沿用各岛的岸线。冰面不改变水域占地，海港、外海和海底保持流动。
-function winterIce(water, region, night) {
+function winterIce(water, region, night, frozen) {
     if (region === 3) return;
-    water.uniforms.iceTint = {value:new THREE.Color(night ? '#5a89bf' : '#93d0e5')};
-    const mask = ['max(lake,pond)', 'inland', '1.-step(16.,max(abs(p.x),abs(p.y)))'][region];
+    // 冰水共用着色程序，预览冬季时不再编译一套完整的海面。
+    water.uniforms.freeze = {value: frozen};
+    water.uniforms.iceTint = {value: new THREE.Color(night ? '#5a89bf' : '#93d0e5')};
+    const mask = ['max(lake,pond)', 'inland', '1.-smoothstep(15.45,16.47,max(abs(p.x),abs(p.y)))'][region];
     const ice = `
-        float frozen = ${mask};
-        if (frozen>.001) {
+        if (freeze && (${mask}) > .001) {
+            // 河口冰缘随岸边起伏，在接入外海前逐渐变薄。
+            float mouth = p.y + .46*sin(p.x*1.56) + .24*sin(3.74*p.x+.57*p.y);
+            float frozen = (${mask}) * (1.-smoothstep(13.58,16.04,mouth));
             vec2 uv = p*vec2(.54,.46)+.05*sin(p.yx*2.2);
             vec2 tile = floor(uv);
             vec2 nearest = vec2(5.);
@@ -25,7 +29,7 @@ function winterIce(water, region, night) {
             gl_FragColor.rgb = mix(gl_FragColor.rgb,ice,frozen*.963);
         }
     `;
-    water.fragmentShader = 'uniform vec3 iceTint;\n' +
+    water.fragmentShader = 'uniform bool freeze;\nuniform vec3 iceTint;\n' +
         water.fragmentShader.replace('#include <colorspace_fragment>',ice+'#include <colorspace_fragment>');
 }
 
@@ -54,21 +58,19 @@ function seasonalBatch(scene, geometry, material, count) {
 
 // 同一岛的树与农田共用一批花瓣或落叶。互动只增加可见实例，不创建额外的网格和定时器。
 function seasonalDance(scene, sites, house) {
-    const {season, night, weather, region} = scene;
-    const underwater = region === 3;
-    const firefly = !underwater && season === 1;
-    const winter = !underwater && season === 3;
+    const {season, night, weather} = scene;
+    const firefly = season === 1;
+    const winter = season === 3;
     const rain = weather === 'rain' || weather === 'storm';
-    const normal = underwater || winter || rain || firefly && !night && !scene.sunset ? 0 : firefly ? 59 : 70;
+    const normal = winter || rain || firefly && !night && !scene.sunset ? 0 : firefly ? 59 : 70;
     const maximum = normal + 68;
-    const tint = underwater ? [0xb6ffff,0x76eaf6,0xffd88f,0xdeefff][season] :
-        firefly ? 0xfff484 : winter ? 0xf8fbff : night ? 0xbab5d8 : 0xffffff;
-    const mesh = winter || firefly || underwater ? scene.geos.round :
+    const tint = firefly ? 0xfff484 : winter ? 0xf8fbff : night ? 0xbab5d8 : 0xffffff;
+    const mesh = winter || firefly ? scene.geos.round :
         harborGeometry(scene,season === 0 ? 'cherry_petal' : 'maple_leaf');
     const dots = seasonalBatch(scene,mesh,new THREE.MeshBasicMaterial({
-        color:tint, vertexColors:!!mesh.attributes.color && !firefly && !winter && !underwater,
+        color:tint, vertexColors:!!mesh.attributes.color && !firefly && !winter,
     }),maximum);
-    const glow = firefly || underwater ? seasonalBatch(scene,mesh,new THREE.ShaderMaterial({
+    const glow = firefly ? seasonalBatch(scene,mesh,new THREE.ShaderMaterial({
         transparent:true, blending:THREE.AdditiveBlending, depthWrite:false,
         uniforms:{hue:{value:new THREE.Color(tint)}},
         vertexShader:`
@@ -110,19 +112,19 @@ function seasonalDance(scene, sites, house) {
             const radius = burst ? .16+u*(2.3+i%7*.46) : .55+i%16*.227;
             const swirl = !burst ? 0 : firefly ? -3.6*u : season === 2 ? 4.8*u : 0;
             const w = a+t*(firefly ? .31 : .15)+swirl;
-            const height = underwater ? .64+u*3.64 : firefly ?
+            const height = firefly ?
                 1.23+.48*Math.sin(i*1.77+t*1.8)+.4*Math.cos(a) : burst && (winter || season === 2) ?
                 .56+Math.sin(u*Math.PI)*(1.27+i%5*.427) : .47+(1-u)*(burst?3.8:2.56);
             const scale = Math.min(1,u*7,(1-u)*7);
-            const size = scale*(underwater ? .042 : firefly ? .038+.019*Math.sin(i*3.2+t*3.7) :
+            const size = scale*(firefly ? .038+.019*Math.sin(i*3.2+t*3.7) :
                 winter ? .036+i%3*.012 : .51+i%4*.084);
             pose.position.set(x+Math.cos(w)*radius+.31*Math.cos(t+a),height,z+Math.sin(w)*radius+.2*Math.sin(t*1.38+a));
             pose.scale.setScalar(size);
-            if (!firefly && !winter && !underwater) pose.rotation.set(.61*Math.sin(w*3),a+t,Math.sin(a+t*.84));
+            if (!firefly && !winter) pose.rotation.set(.61*Math.sin(w*3),a+t,Math.sin(a+t*.84));
             pose.updateMatrix();
             dots.setMatrixAt(i,pose.matrix);
             if (glow) {
-                pose.scale.multiplyScalar(underwater ? 1.88 : 4.19);
+                pose.scale.multiplyScalar(4.19);
                 pose.updateMatrix();
                 glow.setMatrixAt(i,pose.matrix);
             }
@@ -157,8 +159,12 @@ function springWings(scene,sites) {
 
 function drawIslandSeasons(scene,state,island) {
     const {region,season,night} = scene;
-    if (season === 3) winterIce(scene.water,region,night);
+    winterIce(scene.water, region, night, season === 3);
     if (state.survey || state.tending) return;
+    if (region !== 0) {
+        islandVisits(scene, island, state.portLayout);
+        return;
+    }
     const sites = [];
     let house = [0,0];
     for (const [key,cell] of Object.entries(island.cells)) {
@@ -167,12 +173,12 @@ function drawIslandSeasons(scene,state,island) {
     }
     const [east,south] = house;
     // 花丛和麦捆仅借用房屋占地内的檐角。主宅缩小或关闭花草时一并收起。
-    if (region === 0 && state.portLayout?.flowers && scene.porchScale > 2 && (season === 1 || season === 2)) {
+    if (state.portLayout?.flowers && scene.porchScale > 2 && (season === 1 || season === 2)) {
         const k = scene.porchScale;
         const id = season === 1 ? 'blue_hydrangea' : 'autumn_sheaf';
         harborModel(scene,id,0,{},[east+.554*k,.453,south+.732*k,.91,.91,.91,0,-.25]);
     }
-    if (region !== 3 && (season === 0 || season === 2)) {
+    if (season === 0 || season === 2) {
         const kind = season === 0 ? 'cherry_petal' : 'maple_leaf';
         for (let i=0;i<Math.min(46,sites.length*7);i++) {
             const [x,z]=sites[i%sites.length];
@@ -184,6 +190,6 @@ function drawIslandSeasons(scene,state,island) {
         }
     }
     sites.unshift(house);
-    if (region !== 3 && season === 0 && !night && !['rain','storm'].includes(scene.weather)) springWings(scene,sites);
+    if (season === 0 && !night && !['rain','storm'].includes(scene.weather)) springWings(scene,sites);
     seasonalDance(scene,sites,house);
 }

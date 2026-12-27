@@ -30,6 +30,33 @@ function skyName(season, weather) {
     return season === 0 && weather === 'rain' ? '春雨' : islandWeather[weather];
 }
 
+const seasonVisits = [
+    [
+        ['落樱与蝴蝶', '摇落花瓣'],
+        ['日间蝉鸣，晚间流萤', '唤来流萤'],
+        ['枫叶与麦捆', '卷起落叶'],
+        ['雪枝与冰河', '扬起雪花'],
+    ],
+    [
+        ['郁金香田与苹果花', '放飞风筝'],
+        ['向日葵与蓝绣球', '追风筝'],
+        ['金麦与芒草', '吹动麦浪'],
+        ['冰瀑与红果', '卷起风雪'],
+    ],
+    [
+        ['垂花藤树与珍珠贝', '吹起珠泡'],
+        ['蓝绣球与夜光潮', '摇响风铃'],
+        ['红叶与莲灯', '放飞莲灯'],
+        ['冰挂与月光', '点亮冰月'],
+    ],
+    [
+        ['粉珊瑚与上浮的卵粒', '珊瑚放卵'],
+        ['海带林与斑点蝠鲼', '唤来蝠鲼'],
+        ['金海扇与洄游鱼群', '引鱼洄游'],
+        ['海雪与发光水母', '唤来水母'],
+    ],
+];
+
 function climateMenu() {
     const sheet = document.getElementById('climate');
     const now = islandTimeAt(Date.now());
@@ -46,14 +73,12 @@ function climateMenu() {
         .map(kind => build('weather',kind,skyName(season,kind),weather)).join('');
     const hours = Object.entries({'':'实时',dawn:'清晨',day:'白天',dusk:'黄昏',night:'夜晚'})
         .map(([key,name]) => build('phase',key,name,phase)).join('');
-    const detail = reef ? ['春潮 · 浅青水光','盛夏 · 鱼群巡游','秋潮 · 琥珀色光束','寒潮 · 冰蓝水光'][season]
-        : ['落樱与蝴蝶','日间蝉鸣，晚间流萤','枫叶与麦捆','雪枝与冰河'][season];
-    const action = reef ? '唤起气泡' : ['摇落花瓣','唤来流萤','卷起落叶','扬起雪花'][season];
+    const [detail, action] = seasonVisits[viewedIsland()][season];
     const play = reducedMotion.matches || !scene?.seasonAction ? '' :
         '<button data-play>'+action+'</button>';
-    const sound = reef ? '' : '<button data-audio title="夏日蝉鸣、雨声和远雷" aria-pressed="'+islandAmbience.enabled()+'">自然声 · '+
+    const sound = reef ? '' : '<button data-audio title="夏日蝉鸣、风铃、雨声和远雷" aria-pressed="'+islandAmbience.enabled()+'">自然声 · '+
         (islandAmbience.enabled()?'开':'关')+'</button>';
-    sheet.innerHTML = '<div><b>'+(reef?'海面天气':'四季与天气')+'</b>' +
+    sheet.innerHTML = '<div><b>'+(reef?'海底四季与海面天气':'四季与天气')+'</b>' +
         '<button popovertarget="climate" popovertargetaction="hide" aria-label="关闭">×</button></div>'+
         '<small>北京 '+now.date+'　'+islandSeasons[actual.season]+'季 · '+skyName(actual.season,actual.weather)+
         '　每 3 小时更新</small><h3>预览四季</h3><div>'+seasons+'</div><div>'+skies+'</div><div>'+hours+
@@ -94,13 +119,18 @@ function meadowStripe(x,z) {
 function seasonMeadow(region, season, snowy) {
     const palettes = [
         ['#a4de6b', '#4e994f', '#dea44b', '#dde7ed'],
-        ['#b9ce54', '#86b538', '#ca9739', '#acc1ad'],
-        ['#77c9ac', '#2da9a0', '#a885bd', '#9fc1ce'],
-        ['#e2cf9a', '#f8ca87', '#e6b288', '#acced7'],
+        ['#aacb64', '#579637', '#d79233', '#afc6eb'],
+        ['#8dce91', '#278d83', '#e59c53', '#93addc'],
+        ['#f0dcae', '#d6d998', '#e9a365', '#819bc9'],
     ];
     const tint = new THREE.Color(palettes[region][season]);
     const frost = new THREE.Color('#edf6fc');
-    const weight = region === 3 ? 0.075 : region === 2 ? 0.105 : [0.48, 0.38, 0.64, 0.36][season];
+    const weight = [
+        [.48, .38, .64, .36],
+        [.59, .74, .72, .46],
+        [.56, .72, .58, .68],
+        [.34, .22, .62, .81],
+    ][region][season];
     return (color, x, z, stripe = meadowStripe(x,z)) => {
         color.lerp(tint, weight * (0.73 + 0.43 * stripe));
         if (season === 3 && region !== 3) color.lerp(frost, (snowy ? .68 : .46) + .27*stripe);
@@ -158,7 +188,7 @@ function climateHaze(scene) {
 
 function climateParticles(scene, layout) {
     if (scene.region === 3) return;
-    const {weather, season, world, night, geos, water} = scene;
+    const {weather, season, world, night, water} = scene;
     const storm = weather === 'storm';
     const rain = weather === 'rain' || storm;
     const snow = weather === 'snow';
@@ -176,33 +206,45 @@ function climateParticles(scene, layout) {
     if (storm && !reducedMotion.matches) summerLightning(scene);
     const count = storm ? 1450 : rain ? (season === 0 ? 860 : 1180) : 810;
     // 初始位置只上传一次。用岛景时钟在 GPU 上计算雨线、雪片和水花，切到后台自然暂停。
-    const motion = storm ? 'storm' : rain ? (season === 0 ? 'drizzle' : 'rain') : 'snow';
+    const rainLength = season === 0 ? .155 : .32;
+    const motion = rain ? 'rain' : 'snow';
     function precipitation(geometry, total, splash) {
         const material = new THREE.MeshBasicMaterial({
             color: rain ? '#c7edff' : '#ffffff', transparent:true, depthWrite:false,
+            side: THREE.DoubleSide, forceSinglePass: true,
             opacity: rain ? (storm ? .57 : .44) : .91,
         });
         material.customProgramCacheKey = () => 'precipitation.'+motion+'.'+splash;
         material.onBeforeCompile = shader => {
             shader.uniforms.fallTime = water.uniforms.time;
+            shader.uniforms.rainLength = {value: storm ? .49 : rainLength};
             const travel = splash ? `
                 float size = .221 * fract(progress+.37);
                 vec3 transformed = vec3(position.x,0.,-position.y) * size;
             ` : rain ? `
-                vec3 line = position * vec3(.021,${storm ? '.49' : season === 0 ? '.155' : '.32'}+rate*.165,.021);
-                vec3 transformed = vec3(line.x-.35*line.y,line.y,line.z+.078*line.y);
+                float height = .5 * position.y * (rainLength+rate*.165);
+                vec3 across = (vec4(.0125*position.x,0.,0.,0.)*viewMatrix).xyz;
+                vec3 transformed = across + vec3(-.35*height,height,.078*height);
                 transformed += vec3(2.9*progress,8.45-8.*progress,-.71*progress);
             ` : `
                 float arc = sin(seed*46. + fallTime*.9);
-                vec3 transformed = position*(.023+.032*rate) + vec3(arc*.57+progress*2.1, 8.45-8.*progress, .76*arc);
+                weatherUV = position.xy;
+                vec3 quad = (vec4(position.xy,0.,0.) * viewMatrix).xyz;
+                vec3 transformed = quad*(.026+.036*rate) + vec3(arc*.57+progress*2.1, 8.45-8.*progress, .76*arc);
             `;
-            shader.vertexShader = 'uniform float fallTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+            shader.vertexShader = 'uniform float fallTime, rainLength;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
                 vec2 origin = instanceMatrix[3].xz;
                 float seed = fract(origin.x*.563 + origin.y*.767);
                 float rate = fract(origin.y*.381 - origin.x*.951);
                 float progress = fract(fallTime * (${rain ? '1.41+rate*.19' : '.086+rate*.07'}) + seed);
                 ${travel}
             `);
+            if (snow) {
+                shader.vertexShader = 'varying vec2 weatherUV;\n' + shader.vertexShader;
+                shader.fragmentShader = 'varying vec2 weatherUV;\n' + shader.fragmentShader.replace(
+                    '#include <color_fragment>',
+                    '#include <color_fragment>\ndiffuseColor.a *= 1.-smoothstep(.39,1.,dot(weatherUV,weatherUV));');
+            }
         };
         const batch = new THREE.InstancedMesh(geometry,material,total);
         batch.frustumCulled = false;
@@ -219,6 +261,7 @@ function climateParticles(scene, layout) {
         }
         world.add(batch);
     }
-    precipitation(rain ? geos.box : geos.round,count,false);
+    // 雪花与雨线只需覆盖镜头方向的两个三角面。共用带倒角的实体会浪费绝大多数顶点。
+    precipitation(harborGeometry(scene, 'weathercard', true), count, false);
     if (rain) precipitation(new THREE.RingGeometry(.82,1,12),98,true);
 }

@@ -48,17 +48,24 @@ function tideLight(scene, hour) {
     scene.updateDials?.(hour);
 }
 
-function tideWater(water, night, sunset) {
+function tideWater(water, night, sunset, season) {
     const {light, deep, foam} = water.uniforms;
     deep.value.set(night ? '#25436d' : sunset ? '#627eb5' : '#569fd9');
     light.value.set(night ? '#198eae' : sunset ? '#62c3ca' : '#69dfe0');
     foam.value.set(night ? '#9ef8fe' : sunset ? '#ffe7ce' : '#f4fffe');
+    const surface = ['#68dfdb', '#0ab4cd', '#58b6cc', '#75c7ee'][season];
+    const offshore = ['#4b92cc', '#23558c', '#315b87', '#3d6eaa'][season];
+    if (!night && !sunset) {
+        light.value.set(surface);
+        deep.value.set(offshore);
+    }
+    water.uniforms.seaGlow = {value: season === 1 ? .45 + .52 * Number(night || sunset) : 0};
     water.uniforms.glimmer = {value: night || sunset ? 0.42 : 1};
     water.fragmentShader = `
         uniform sampler2D coast;
         uniform vec2 lantern, beacon;
         uniform vec3 light, deep, foam;
-        uniform float time,glimmer;
+        uniform float time,glimmer,seaGlow;
         varying vec2 p;
         // 求最近两片波纹的间距，交界处形成弯曲的亮纹。浅滩图案比远海清晰。
         float cells(vec2 field, float phase) {
@@ -99,6 +106,8 @@ function tideWater(water, night, sunset) {
                 float caustic=(.032+.29*lace)*(1.-smoothstep(.12,.81,depth));
                 color+=foam*caustic*(.56+.63*shimmer)*glimmer;
                 color=mix(color,foam,.46*surf+.39*surf*lace+.62*crest*shimmer);
+                float spark=smoothstep(.74,1.,fine)*smoothstep(.65,1.,cos(p.x*18.+p.y*12.+wave*2.+t));
+                color+=seaGlow*vec3(.12,.91,1.)*(spark+crest*.45+.56*lace)*(1.-smoothstep(.08,.57,depth));
             }
             float pool=min(distance(p,lantern),distance(p,beacon));
             color+=vec3(.92,.49,.16)*(1.-smoothstep(.16,2.38+.07*wave,pool))*(.69+.25*fine);
@@ -106,7 +115,6 @@ function tideWater(water, night, sunset) {
             #include <colorspace_fragment>
         }`;
 }
-
 
 function tideOccupied(pieces, x, z, margin) {
     return pieces.some(piece => {
@@ -130,8 +138,15 @@ function tideSprig(scene, x, y, z, size, bloom = false) {
 function tideBluff(scene, x, z, width, top, depth, green) {
     const seed = portNoise(x, z);
     const lilacRock = [0xaa99bb, 0xbda9c2, 0xc4b0c4, 0xa69cbc][Math.floor(4 * seed)];
+    const [shade, leaf, moss, tip] = [
+        [0x678d4b, 0x96bb46, 0x91be54, 0xb7d65b],
+        [0x1f6655, 0x368674, 0x488e6d, 0x69baa4],
+        [0xad4829, 0xf5772b, 0xcb772f, 0xffaf31],
+        [0x6484bd, 0x95bede, 0xa8c0ea, 0xdfeaf8],
+    ][scene.season];
+    const colors = {lilacRock, 'ocean.91be54': moss, 'ocean.96bb46': leaf, 'ocean.b7d65b': tip, 'ocean.679445': shade};
     oceanPlace(scene, green ? 'ocean_cliff' : 'ocean_stone', x, -0.22, z,
-        width, top + 0.22, depth, {lilacRock}, 0, (seed - 0.5) * 0.88);
+        width, top + 0.22, depth, colors, 0, (seed - 0.5) * 0.88);
 }
 
 function tideCoastalRocks(scene, layout) {
@@ -318,9 +333,10 @@ function tideMeadowPlants(scene, island, layout, trail) {
             )
                 continue;
             if (Math.max(Math.abs(u), Math.abs(v)) < 16 && !treeSite(island, u, v)) continue;
-            scene.local(u, 0.446, v, yaw + dx, radius, () =>
-                harborModel(scene, 'ocean_hydrangea', 0, tidePetals(scene, dx < 0 ? 1 : 0)),
-            );
+            const bank = ['ocean_shell', 'ocean_hydrangea', 'tide_pampas', 'tide_quartz'][scene.season];
+            const id = dx && scene.season === 0 ? 'ocean_hydrangea' : bank;
+            const tint = id === 'ocean_hydrangea' ? tidePetals(scene, dx < 0 ? 1 : 0) : {};
+            scene.local(u, .446, v, yaw + dx, radius, () => harborModel(scene, id, 0, tint));
             scene.shade(u, v, radius * 1.94, radius * 1.56);
         }
     }
@@ -431,6 +447,9 @@ function tideJellyfish(scene, island) {
         [-6.19, 23.69, 0.96],
         [0.24, 23.81, 1.14],
         [-23.58, 16.33, 1.13],
+        [22.86, 15.49, 1.54],
+        [9.44, 22.31, 1.62],
+        [-24.63, .49, 1.48],
     ].filter(([x, z]) => !lights.some(([east, south]) => Math.hypot(x - east, z - south) < 1.83));
     if (!pod.length) return;
     const bells = scene.portGroup(() => {
@@ -491,7 +510,9 @@ function tideLandscape(scene, island, layout, state) {
         tideBoardwalk(scene, island, layout);
     }
     if (layout.flowers) tideMeadowPlants(scene, island, layout, trail);
-    if (layout.gulls && !state.survey) tideJellyfish(scene, island);
+    if (layout.gulls && !state.survey && scene.season === 1) {
+        tideJellyfish(scene, island);
+    }
     for (const [number, cell] of Object.entries(island.cells)) {
         if (cell.type !== 'path') {
             const [x, z] = farmPoint(Number(number));

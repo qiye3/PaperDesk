@@ -125,12 +125,15 @@
         put('windLift', valleyRiver(2.8, 1), 2.8, 1.31, 0);
         put('windBarn', -11.24, 12.91, 1.6, 2);
         put('windHay', -14.14, 13.64, 1.26, 2);
+        put('windWagon', homeX - 2.94, homeZ + 2.75, 1.43, 1);
         put('bench', homeX + 1.247, homeZ + 2.629, 1.048, 0);
         return pieces;
     }
 
-    function tideDefaults() {
+    function tideDefaults(island) {
+        const [x, z] = portHome(island);
         return [
+            {kind: 'tideChime', x: x + 3.57, z: z + 1.09, turn: 23, size: 1.29, paint: 0},
             {kind: 'tideBridge', x: valleyRiver(4.6, 2), z: 4.6, turn: 0, size: 1.4, paint: 0},
             {kind: 'tideMoon', x: -13.88, z: -19.13, turn: 1, size: 1.58, paint: 0},
             {kind: 'tideHut', x: 15.89, z: 20.07, turn: 22, size: 1.6, paint: 0},
@@ -166,6 +169,7 @@
             put('reefTube', east + 0.81 * direction * size, south + 0.43 * size, size * 0.86, turn);
         }
         const [x, z] = portHome(island);
+        put('reefNursery', x + 2.79, z + 0.57, 1.34, -1);
         put('reefFlower', x - 1.81, z - 0.27, 0.931);
         put('reefShelf', x + 1.43, z - 0.99, 0.81);
         put('reefStar', x - 1.06, z + 0.872, 0.894, 2);

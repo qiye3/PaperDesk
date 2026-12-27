@@ -1,277 +1,776 @@
-// 动物的归属始终是购买时的格子。足迹、招呼和小睡只在内存中，既不写入存档也不结算产物。
+// 归属、生产与喂食始终查购买格。散养足迹、游泳与互动只存在于当前会话。
 const pastureSpecies = {
-    mallard:  {speed: 1.02, height: .66, gait: 12, dip: 1.06, bird: true},
-    quail:    {speed: 1.44, height: .65, gait: 17, dip: 1.16, bird: true},
-    goose:    {speed: .91, height: .91, gait: 10, dip: 1.49, bird: true},
-    bunny:    {speed: 1.38, height: .82, gait: 10, dip: .91},
-    goat:     {speed: .94, height: .76, gait: 9, dip: 1.02},
-    alpaca:   {speed: .78, height: .98, gait: 8, dip: 1.38},
-    apiary:   {speed: 1.52, height: .75, gait: 22, dip: 0},
-    silkworm: {speed: .23, height: .37, gait: 5, dip: .34},
+    mallard:  {speed: 1.02, height: .66, gait: 12, dip: 1.06, pecks: 2.8, idle: 'preen', bird: true, swimmer: true},
+    quail:    {speed: 1.44, height: .65, gait: 17, dip: 1.16, pecks: 3.8, idle: 'preen', bird: true},
+    goose:    {speed: .91, height: .91, gait: 10, dip: 1.32, pecks: 1.84, idle: 'preen', bird: true, swimmer: true},
+    bunny:    {speed: 1.38, height: .82, gait: 10, dip: .91, idle: 'listen'},
+    goat:     {speed: .94, height: .76, gait: 9, dip: 1.02, idle: 'stretch'},
+    alpaca:   {speed: .78, height: .98, gait: 8, dip: 1.27, idle: 'chew'},
+    apiary:   {speed: 1.52, height: .75, gait: 22, dip: 0, range: 7, idle: 'dance'},
+    silkworm: {speed: .23, height: .37, gait: 5, dip: .34, range: 2, idle: 'probe'},
 };
 const pastureMemory = new Map();
 
-function pastureGround(state, trail = []) {
+// 与 shapePonds 生成的三角面共用高程，包含手挖池塘、建筑让岸和自然河湖。
+// 水面在 y=0。冬季、海底和没有水禽时跳过水路计算。
+function pastureBank(scene, entries) {
+    if (scene.season === 3 || scene.region === 3 || !entries.some(entry => pastureSpecies[entry.kind].swimmer)) {
+        return null;
+    }
+    const {floor, width, rows} = islandTerrains[scene.region];
+    const heights = floor.attributes.position.array;
+    const stride = (width + 1) * 3;
+    return (x, z) => {
+        const east = (x + 28) * width / 56;
+        const south = (z + 25) * rows / 50;
+        const column = Math.floor(east);
+        const row = Math.floor(south);
+        const offset = row * stride + column * 3 + 1;
+        const u = east - column;
+        const v = south - row;
+        const right = heights[offset + 3];
+        const bottom = heights[offset + stride];
+        if (u + v < 1) {
+            return heights[offset] * (1 - u - v) + right * u + bottom * v;
+        }
+        return heights[offset + stride + 3] * (u + v - 1) + bottom * (1 - u) + right * (1 - v);
+    };
+}
+
+const pastureLand = 1;
+const pastureShore = 2;
+const pasturePool = 3;
+
+function pastureGround(state, trail = [], bank = null) {
     const island = IslandFarm.current(state);
     const {side, positions} = IslandFarm;
     const region = state.current;
     const layout = state.portLayout;
     const free = new Uint8Array(positions.length);
     for (const i of positions) {
-        if (!IslandFarm.available(state, i)) continue;
+        if (!IslandFarm.available(state, i)) {
+            continue;
+        }
         const cell = island.cells[i];
-        if (cell && cell.type !== 'path') continue;
+        if (cell && cell.type !== 'path') {
+            continue;
+        }
         const ground = island.ground[i];
-        if (ground && !['gravel', 'sand', 'grass'].includes(ground)) continue;
+        const pond = ground === 'water';
+        if (ground && !pond && !['gravel', 'sand', 'grass'].includes(ground)) {
+            continue;
+        }
         const [x, z] = farmPoint(i);
-        if (valleyDepth(x, z, region, layout) > -.42 || waterDepth(x, z) > -.33) continue;
-        free[i] = 1;
+        if (pond || valleyDepth(x, z, region, layout) > -.42 || waterDepth(x, z) > -.33) {
+            // 手挖池中的莲花占据格心，给它留出净空。浅滩仅在水禽往返时开放。
+            if (bank && !(pond && i % 5 === 0)) {
+                free[i] = bank(x, z) < -.1 ? pasturePool : pastureShore;
+            }
+        } else {
+            free[i] = pastureLand;
+        }
     }
-    // 摆放物件的净空按实际尺寸计算，地砖允许踩踏。只在编辑完成或岛景变化时更新。
+    // 只在编辑完成或岛景变化时更新摆件净空，不逐帧检查碰撞。
     function exclude(x, z, radius) {
         const cx = x + (side - 1) / 2, cz = z + (side - 1) / 2;
         for (let row = Math.max(0, Math.ceil(cz-radius)); row <= Math.min(side-1, cz+radius); row++) {
             for (let col = Math.max(0, Math.ceil(cx-radius)); col <= Math.min(side-1, cx+radius); col++) {
-                if ((row-cz)**2 + (col-cx)**2 < radius*radius) free[row*side+col] = 0;
+                if ((row-cz)**2 + (col-cx)**2 < radius*radius) {
+                    free[row*side+col] = 0;
+                }
             }
         }
     }
     for (const piece of layout?.pieces || []) {
         const definition = PortLayout.catalog[piece.kind];
-        if (!definition || definition.zone !== 'land' || portConflict(island, piece, region, layout)) continue;
+        if (!definition || definition.zone === 'sea' || definition.zone === 'pier') {
+            continue;
+        }
+        if (portConflict(island, piece, region, layout)) {
+            continue;
+        }
         exclude(piece.x, piece.z, definition.radius * piece.size + .36);
     }
     for (const i of positions) {
-        if (island.cells[i]?.type === 'house') exclude(...farmPoint(i), .84*portHomeScale(island, i));
+        if (island.cells[i]?.type === 'house') {
+            exclude(...farmPoint(i), .84*portHomeScale(island, i));
+        }
     }
-    // 小禾按循环路线行走，预留他要经过的格子，省去逐帧角色碰撞检测。
-    for (const stop of trail) free[stop.index] = 0;
+    for (const stop of trail) {
+        free[stop.index] = 0;
+    }
     return free;
 }
 
-// 只在要迈出下一步时决策。出发格和落脚格同时预留，不能迎面穿过彼此或斜穿篱笆。
-function pastureWalk(free, entries, night, memory = new Map()) {
-    const side = IslandFarm.side;
-    const occupied = new Map();
-    const herd = [];
+// 每次场景重建时标记连通域。白鸭和白鹅共享一份从水面反向扩展的距离表。
+function pastureRoutes(free) {
+    const {side} = IslandFarm;
     const queue = new Int16Array(free.length);
-    const first = new Int16Array(free.length);
-    const dx = i => i % side - (side - 1) / 2;
-    const dz = i => Math.floor(i / side) - (side - 1) / 2;
-    const distance = (a, b) => Math.abs(dx(a)-dx(b)) + Math.abs(dz(a)-dz(b));
+    const previous = new Int16Array(free.length);
     const links = Array.from(free, (_, i) => {
         const neighbors = [];
-        if (i >= side) neighbors.push(i-side);
-        if (i%side) neighbors.push(i-1);
-        if (i%side < side-1) neighbors.push(i+1);
-        if (i+side < free.length) neighbors.push(i+side);
+        if (i >= side) {
+            neighbors.push(i-side);
+        }
+        if (i%side) {
+            neighbors.push(i-1);
+        }
+        if (i%side < side-1) {
+            neighbors.push(i+1);
+        }
+        if (i+side < free.length) {
+            neighbors.push(i+side);
+        }
         return neighbors;
     });
-    for (const {home, kind, due} of entries) {
-        free[home] = 0;
-        const old = memory.get(home);
-        const a = old?.kind === kind ? old : {
-            home, kind, info: pastureSpecies[kind], hx:dx(home), hz:dz(home), x: dx(home), z: dz(home), yaw: .06,
-            seed: (home+17)*65537, time: 0, phase: home*.72, from: home, to: home, step: 0,
-            mode: night ? 'sleep' : 'idle', wait: night ? 9+home%13 : .35+(home*17%19)*.12,
-            rest: night ? 1 : 0, dip: 0, response: 0, last: -1, target: .06, returning: false,
-        };
-        if (a.night !== night && night && old) {
-            a.returning = 'sleep';
-            a.wait = 0;
-        }
-        if (due && a.due !== due && due > Date.now() && (old || !night)) {
-            a.returning = 'eat';
-            a.response = a.wait = 0;
-        }
-        if (a.night && !night) {
-            if (a.returning === 'sleep') a.returning = false;
-            if (a.mode === 'sleep') a.wait = .2 + home%8*.32;
-        }
-        a.night = night;
-        a.due = due;
-        herd.push(a);
-    }
-    // 重新布置篱笆后，只在动物被新布局隔离时将它放回原窝，保留其它动物的步态。
-    const components = new Uint16Array(free.length);
-    let region = 0;
-    for (let start=0; start<free.length; start++) {
-        if (!free[start] || components[start]) continue;
-        components[start] = ++region;
-        queue[0] = start;
-        let length = 1;
-        for (let n=0; n<length; n++) {
-            for (const j of links[queue[n]]) {
-                if (free[j] && !components[j]) {
-                    components[j] = region;
-                    queue[length++] = j;
+
+    function components(water) {
+        const groups = new Uint16Array(free.length);
+        let region = 0;
+        for (let start = 0; start < free.length; start++) {
+            if (!free[start] || groups[start] || (!water && free[start] !== pastureLand)) {
+                continue;
+            }
+            groups[start] = ++region;
+            queue[0] = start;
+            let length = 1;
+            for (let n = 0; n < length; n++) {
+                for (const neighbor of links[queue[n]]) {
+                    if (!free[neighbor] || groups[neighbor] || (!water && free[neighbor] !== pastureLand)) {
+                        continue;
+                    }
+                    groups[neighbor] = region;
+                    queue[length++] = neighbor;
                 }
             }
         }
+        return groups;
     }
-    memory.clear();
-    for (const a of herd) {
-        const stranded = a.from !== a.home && !links[a.home].some(i => components[i] === components[a.from]);
-        if (stranded || [a.from, a.to].some(i => (i !== a.home && !free[i]) || occupied.has(i))) {
-            a.from = a.to = a.home;
-            a.step = 0;
-            a.mode = 'idle';
-            a.wait = .35;
+    // 至少需要相邻两格水面才有划水空间，避开被岸边摆件隔开的孤立浅坑。
+    for (let tile = 0; tile < free.length; tile++) {
+        if (free[tile] === pasturePool && !links[tile].some(next => free[next] === pasturePool)) {
+            free[tile] = pastureShore;
         }
-        a.x = dx(a.from) + (dx(a.to)-dx(a.from))*a.step;
-        a.z = dz(a.from) + (dz(a.to)-dz(a.from))*a.step;
-        occupied.set(a.from, a);
-        occupied.set(a.to, a);
-        memory.set(a.home, a);
     }
-    function random(a) {
-        a.seed = (Math.imul(a.seed, 1664525) + 1013904223) >>> 0;
-        return a.seed / 4294967296;
+    const land = components(false);
+    const distance = new Int16Array(free.length);
+    let length = 0;
+    for (let i = 0; i < free.length; i++) {
+        if (free[i] === pasturePool) {
+            distance[i] = 1;
+            queue[length++] = i;
+        }
     }
-    function allowed(a, i) {
-        return (i === a.home || free[i]) && !occupied.has(i);
+    for (let n = 0; n < length; n++) {
+        const current = queue[n];
+        for (const neighbor of links[current]) {
+            if (free[neighbor] && !distance[neighbor]) {
+                distance[neighbor] = distance[current] + 1;
+                queue[length++] = neighbor;
+            }
+        }
     }
-    // 回窝才搜索最短路。绕开被占的第一步，后续路段在真正经过时再查。
-    function route(a) {
-        first.fill(-1);
+    const shore = length ? components(true) : land;
+    function connected(animal, tile, water) {
+        const groups = water ? shore : land;
+        return tile === animal.home || (groups[tile] && links[animal.home].some(i => groups[i] === groups[tile]));
+    }
+    function toWater(animal) {
+        if (animal.from !== animal.home) {
+            return distance[animal.from];
+        }
+        let steps = 0;
+        for (const neighbor of links[animal.home]) {
+            const cost = distance[neighbor];
+            if (cost && (!steps || cost + 1 < steps)) {
+                steps = cost + 1;
+            }
+        }
+        return steps;
+    }
+
+    // 完整避开伙伴已占的位置。回窝时沿同一条路线前进，堵住下一步才重新规划，
+    // 避免两只迎面相遇的动物在相邻两行之间反复让行。
+    function route(animal, occupied, bathing) {
+        if (!bathing && animal.route?.length && !occupied.has(animal.route.at(-1))) {
+            return animal.route.pop();
+        }
+        const water = bathing || !connected(animal, animal.from, false);
+        previous.fill(-1);
+        queue[0] = animal.from;
+        previous[animal.from] = animal.from;
         let length = 1;
-        queue[0] = a.from;
-        first[a.from] = a.from;
-        for (let n=0; n<length; n++) {
-            const i = queue[n];
-            for (const j of links[i]) {
-                if (first[j] !== -1 || (j !== a.home && !free[j])) continue;
-                if (!n && !allowed(a, j)) continue;
-                first[j] = n ? first[i] : j;
-                if (j === a.home) return first[j];
-                queue[length++] = j;
+        for (let n = 0; n < length; n++) {
+            const current = queue[n];
+            for (const neighbor of links[current]) {
+                if (previous[neighbor] !== -1 || occupied.has(neighbor)) {
+                    continue;
+                }
+                const home = neighbor === animal.home;
+                if (!home && (!free[neighbor] || (!water && free[neighbor] !== pastureLand))) {
+                    continue;
+                }
+                previous[neighbor] = current;
+                if (bathing ? free[neighbor] === pasturePool : home) {
+                    const path = [];
+                    for (let step = neighbor; step !== animal.from; step = previous[step]) {
+                        path.push(step);
+                    }
+                    if (!bathing) {
+                        animal.route = path;
+                    }
+                    return path.pop();
+                }
+                queue[length++] = neighbor;
             }
         }
         return -1;
     }
-    function face(a, point) {
-        a.target = Math.atan2(dx(point)-dx(a.from), dz(point)-dz(a.from));
+    return {links, distance, connected, toWater, route};
+}
+
+function pastureEast(index) {
+    return index % IslandFarm.side - (IslandFarm.side - 1) / 2;
+}
+
+function pastureSouth(index) {
+    return Math.floor(index / IslandFarm.side) - (IslandFarm.side - 1) / 2;
+}
+
+function pastureResident(home, kind, night) {
+    const x = pastureEast(home);
+    const z = pastureSouth(home);
+    return {
+        home, kind, info: pastureSpecies[kind], hx: x, hz: z, x, z,
+        seed: (home + 17) * 65537, time: 0, phase: home * .72,
+        from: home, to: home, last: -1, step: 0, stride: 0, wave: 0,
+        startX: x, startZ: z, stepX: 0, stepZ: 0, visible: false, center: 0,
+        afloat: false, crossing: 0, preen: false,
+        mode: night ? 'sleep' : 'idle',
+        wait: night ? 9 + home % 13 : .35 + (home * 17 % 19) * .12,
+        rest: night ? 1 : 0, dip: 0, yaw: .06, target: .06,
+        response: 0, returning: false, started: 0, reply: 0, side: home % 2 ? -1 : 1,
+        route: null, bath: null, nextSwim: 2.2 + home * 17 % 10, nextGreet: 0,
+    };
+}
+
+function pastureHeading(animal, direction) {
+    let change = (direction - animal.yaw) % (Math.PI * 2);
+    if (Math.abs(change) > Math.PI) {
+        change -= Math.sign(change) * Math.PI * 2;
     }
-    function pause(a, mode, wait) {
-        a.mode = mode;
-        a.wait = wait;
-        if (a.from === a.home && (mode === 'eat' || mode === 'sleep')) a.target = 0;
+    animal.target = animal.yaw + change;
+}
+
+function pastureRest(animal, mode, duration) {
+    animal.mode = mode;
+    animal.wait = duration;
+    animal.started = animal.time;
+    animal.side = animal.seed & 1 ? -1 : 1;
+    if (animal.from === animal.home && (mode === 'eat' || mode === 'sleep')) {
+        pastureHeading(animal, 0);
     }
-    function walk(a, i) {
-        occupied.set(i, a);
-        a.to = i;
-        a.step = 0;
-        a.mode = 'walk';
-        face(a, i);
+}
+
+// 点梳羽时侧过身，露出喙和正在整理的翅膀。再点一次换到另一侧。
+function pasturePreen(animal) {
+    const side = -animal.side;
+    pastureRest(animal, 'preen', 2.7);
+    animal.preen = false;
+    animal.side = side;
+    pastureHeading(animal, cameraState.yaw - side * 1.17);
+}
+
+function pastureRecall(animal, mode) {
+    animal.bath = null;
+    animal.preen = false;
+    animal.returning = mode;
+    animal.route = null;
+    animal.wait = 0;
+}
+
+// 步幅和动作分别过渡。先减速转向再迈步，兔子蹬地和落地时的水平速度最低。
+function pastureStride(animal, dt) {
+    const turn = animal.target - animal.yaw;
+    const moving = animal.from !== animal.to;
+    const speed = animal.afloat ? Math.max(.38, 1 - Math.abs(turn) * .4) : Math.max(.1, 1 - Math.abs(turn) * .57);
+    animal.yaw += turn * Math.min(dt * (animal.afloat ? 5.4 : 9), 1);
+    animal.stride += ((moving ? speed : 0) - animal.stride) * Math.min(1, dt * 12);
+    const asleep = animal.mode === 'sleep' && !animal.response && (animal.night || animal.wait > .4);
+    animal.rest += (Number(asleep) - animal.rest) * Math.min(1, dt * 5);
+    if (!moving) {
+        animal.wave *= Math.max(0, 1 - dt * 12);
+        return;
     }
-    function decide(a) {
-        if (a.returning) {
-            if (a.from === a.home) {
-                a.target = 0;
-                const mode = a.returning;
-                a.returning = false;
-                return pause(a, mode, mode === 'sleep' ? 12+random(a)*14 : 3.6+random(a)*1.5);
+    let rate = animal.info.speed * speed;
+    if (animal.kind === 'silkworm') {
+        rate *= 1 - .44 * Math.cos(animal.phase);
+    }
+    if (animal.afloat) {
+        rate *= .87;
+    }
+    const travel = Math.min(1 - animal.step, dt * rate);
+    animal.step += travel;
+    animal.phase += travel * animal.info.gait / animal.info.speed;
+    animal.wave = Math.sin(animal.phase) * animal.stride;
+    const progress = animal.kind === 'bunny' ? animal.step ** 2 * (3 - 2 * animal.step) : animal.step;
+    animal.x = animal.startX + animal.stepX * progress;
+    animal.z = animal.startZ + animal.stepZ * progress;
+}
+
+// 啄食有短促的成组动作，反刍、探叶和低头喝水各有自己的停顿。
+function pastureNod(animal) {
+    const {mode, kind, info, response} = animal;
+    const age = animal.time - animal.started;
+    if (response) {
+        if (kind === 'alpaca') {
+            return .33 * Math.sin(response * 2.38) - .12;
+        }
+        if (kind === 'silkworm') {
+            return -.53;
+        }
+        return -.18;
+    }
+    if (mode === 'graze' || mode === 'eat') {
+        if (info.bird) {
+            const taps = age * info.pecks % 4;
+            return info.dip * (taps >= 3 ? .22 : .76 + .24 * Math.sin(6.28 * taps));
+        }
+        return info.dip * (.79 + .13 * Math.sin(age * 3) + .08 * Math.sin(age * 11));
+    }
+    if (mode === 'preen') {
+        const angle = kind === 'goose' ? .68 : .48;
+        return angle + .16 * Math.sin(9.3 * age);
+    }
+    if (mode === 'bathe') {
+        return info.dip * (.42 + .38 * Math.sin(6.5 * age));
+    }
+    if (mode === 'greet') {
+        return .05 + .37 * pasturePulse(age - animal.reply - .22, .82);
+    }
+    if (mode === 'chew') {
+        return .19 + .057 * Math.sin(10 * age);
+    }
+    if (mode === 'stretch') {
+        return -.25;
+    }
+    if (mode === 'probe') {
+        return -.66 + .16 * Math.sin(age * 4);
+    }
+    return .046 * Math.sin(animal.time * 2.2) + .05 * animal.wave;
+}
+
+function pasturePulse(elapsed, duration) {
+    if (elapsed <= 0 || elapsed >= duration) {
+        return 0;
+    }
+    return Math.sin(Math.PI * elapsed / duration) ** 2;
+}
+
+const pastureLabels = {
+    graze: '觅食中', eat: '进食中', idle: '休息中', greet: '打招呼', sleep: '睡觉中',
+    swim: '游泳中', bathe: '戏水中', preen: '梳羽中', shake: '抖水中', listen: '侧耳听',
+    stretch: '伸懒腰', chew: '反刍中', dance: '绕圈飞', probe: '探头中',
+};
+
+// 只在地形改变后与原窝断开时复位。切换预览时保留仍在可达区内的脚步和表情。
+function pastureHerd(free, entries, night, memory) {
+    const occupied = new Map();
+    const herd = [];
+    for (const {home, kind, due} of entries) {
+        free[home] = 0;
+        const old = memory.get(home);
+        const animal = old?.kind === kind ? old : pastureResident(home, kind, night);
+        if (animal.night !== night && night && old) {
+            pastureRecall(animal, 'sleep');
+        }
+        if (due && animal.due !== due && due > Date.now() && (old || !night)) {
+            pastureRecall(animal, 'eat');
+            animal.response = 0;
+        }
+        if (animal.night && !night) {
+            if (animal.returning === 'sleep') {
+                animal.returning = animal.afloat ? 'preen' : false;
             }
-            const next = route(a);
-            if (next !== -1) return walk(a, next);
-            // 邻格暂时被其他动物占用，稍后再尝试。
-            return pause(a, 'idle', 1 + random(a));
-        }
-        if (night && a.mode !== 'sleep' && random(a) < .86) {
-            a.returning = 'sleep';
-            return;
-        }
-        if (a.mode === 'walk') {
-            for (const i of links[a.from]) {
-                const other = occupied.get(i);
-                if (!other || other.response || other.returning || other.from !== i ||
-                    (other.mode !== 'idle' && other.mode !== 'graze') || random(a) > .77) continue;
-                face(a, i);
-                face(other, a.from);
-                pause(a, 'greet', 2);
-                pause(other, 'greet', 2);
-                return;
+            if (animal.mode === 'sleep') {
+                animal.wait = .2 + home % 8 * .32;
             }
-            const roll = random(a);
-            if (roll < .19) return pause(a, 'graze', 1.9 + random(a)*2);
-            if (roll < .28) return pause(a, 'idle', 1 + random(a)*1.6);
-            if (roll < .305) return pause(a, 'sleep', 4.8 + random(a)*3);
         }
-        const range = a.kind === 'silkworm' ? 2 : a.kind === 'apiary' ? 7 : side*2;
-        const far = distance(a.from, a.home) > 7;
-        let best = -1, high = -Infinity;
-        for (const i of links[a.from]) {
-            if (!allowed(a, i) || distance(i, a.home) > range) continue;
-            // 空旷处倾向顺路前进；附近有停下来的伙伴时，走到它身旁打招呼。
-            let score = random(a) - (i === a.last ? .82 : 0) + (i-a.from === a.from-a.last ? .23 : 0);
-            if (far && distance(i, a.home) < distance(a.from, a.home)) score += .37;
-            for (const j of links[i]) {
-                const friend = occupied.get(j);
-                if (friend && friend !== a && (friend.mode === 'graze' || friend.mode === 'idle')) {
-                    score += .52;
-                    break;
+        animal.night = night;
+        animal.due = due;
+        herd.push(animal);
+    }
+    const routes = pastureRoutes(free);
+    memory.clear();
+    for (const animal of herd) {
+        animal.route = null;
+        const stranded = [animal.from, animal.to].some(tile =>
+            !routes.connected(animal, tile, animal.info.swimmer) || occupied.has(tile));
+        if (stranded) {
+            animal.from = animal.home;
+            animal.to = animal.home;
+            animal.x = animal.hx;
+            animal.z = animal.hz;
+            animal.step = 0;
+            animal.stride = 0;
+            animal.wave = 0;
+            animal.crossing = 0;
+            animal.bath = null;
+            animal.afloat = false;
+            pastureRest(animal, 'idle', .35);
+        }
+        if (animal.bath && (!routes.toWater(animal) || (animal.bath.until && free[animal.from] !== pasturePool))) {
+            animal.bath = null;
+            animal.afloat = false;
+        }
+        occupied.set(animal.from, animal);
+        occupied.set(animal.to, animal);
+        memory.set(animal.home, animal);
+    }
+    return {herd, occupied, routes};
+}
+
+// 出发格和落脚格同时预留，不迎面相穿或斜穿篱笆。只有到格、停留结束时才决策。
+function pastureWalk(free, entries, night, memory = new Map(), weather = 'clear') {
+    const side = IslandFarm.side;
+    const {herd, occupied, routes} = pastureHerd(free, entries, night, memory);
+    const {links} = routes;
+    const rainy = weather === 'rain' || weather === 'storm';
+    const distance = (from, to) =>
+        Math.abs(pastureEast(from) - pastureEast(to)) + Math.abs(pastureSouth(from) - pastureSouth(to));
+
+    function random(animal) {
+        animal.seed = (Math.imul(animal.seed, 1664525) + 1013904223) >>> 0;
+        return animal.seed / 4294967296;
+    }
+    function face(animal, point) {
+        const yaw = Math.atan2(pastureEast(point) - pastureEast(animal.from), pastureSouth(point) - pastureSouth(animal.from));
+        pastureHeading(animal, yaw);
+    }
+    function walk(animal, tile) {
+        occupied.set(tile, animal);
+        animal.to = tile;
+        animal.step = 0;
+        animal.startX = pastureEast(animal.from);
+        animal.startZ = pastureSouth(animal.from);
+        animal.stepX = pastureEast(tile) - animal.startX;
+        animal.stepZ = pastureSouth(tile) - animal.startZ;
+        animal.afloat = free[animal.from] === pasturePool || free[tile] === pasturePool;
+        // 水格直接贴着草地时有一圈岸石。跨过这些石头，缓坡则继续走入水中。
+        if (animal.afloat && (free[animal.from] <= pastureLand || free[tile] <= pastureLand)) {
+            animal.crossing = free[tile] === pasturePool ? 1 : -1;
+        }
+        animal.mode = free[tile] === pasturePool ? 'swim' : 'walk';
+        face(animal, tile);
+    }
+    function goHome(animal) {
+        const goal = animal.returning;
+        const ashore = goal === 'preen' && routes.connected(animal, animal.from, false);
+        if (animal.from === animal.home || ashore) {
+            animal.returning = false;
+            animal.route = null;
+            if (!ashore) {
+                pastureHeading(animal, 0);
+            }
+            if (goal === 'sleep') {
+                return pastureRest(animal, goal, 12 + random(animal) * 14);
+            }
+            if (goal === 'preen') {
+                return pastureRest(animal, goal, 2.4);
+            }
+            return pastureRest(animal, goal, 3.6 + random(animal) * 1.5);
+        }
+        const next = routes.route(animal, occupied, false);
+        if (next !== -1) {
+            return walk(animal, next);
+        }
+        pastureRest(animal, 'idle', .7 + random(animal));
+    }
+    function canSwim(index) {
+        const animal = memory.get(index);
+        return Boolean(animal?.info.swimmer && routes.toWater(animal));
+    }
+    // 主动点游泳时把入水口一起框进镜头。此后镜头仍由玩家自由控制。
+    function swimTarget(animal) {
+        let tile = animal.from;
+        for (let cost = routes.toWater(animal); cost > 1; cost--) {
+            tile = links[tile].find(neighbor => routes.distance[neighbor] === cost - 1);
+        }
+        return {x: pastureEast(tile), z: pastureSouth(tile)};
+    }
+    function swim(animal) {
+        const {bath, from, time} = animal;
+        if (!bath.until && free[from] !== pasturePool) {
+            const cost = routes.toWater(animal);
+            for (const next of links[from]) {
+                if (routes.distance[next] === cost - 1 && !occupied.has(next)) {
+                    return walk(animal, next);
                 }
+            }
+            const alternate = routes.route(animal, occupied, true);
+            if (alternate !== -1) {
+                return walk(animal, alternate);
+            }
+            return pastureRest(animal, 'idle', .65);
+        }
+        if (!bath.until) {
+            bath.until = time + 9 + random(animal) * 6;
+            bath.splash = time + 2.5;
+        }
+        if (time >= bath.until) {
+            animal.nextSwim = time + 26 + random(animal) * 23;
+            pastureRecall(animal, 'preen');
+            return goHome(animal);
+        }
+        if (time >= bath.splash) {
+            bath.splash = time + 6;
+            return pastureRest(animal, 'bathe', 1.92);
+        }
+        let best = -1;
+        let high = -Infinity;
+        for (const tile of links[from]) {
+            if (free[tile] !== pasturePool || occupied.has(tile)) {
+                continue;
+            }
+            const score = random(animal) + (tile - from === from - animal.last ? .5 : 0) - (tile === animal.last ? 1 : 0);
+            if (score > high) {
+                best = tile;
+                high = score;
+            }
+        }
+        if (best === -1) {
+            return pastureRest(animal, 'swim', 1.1);
+        }
+        walk(animal, best);
+    }
+
+    // 一只先探头，另一只稍后回应。双方各自保留脚下位置，短时间内不会反复招呼。
+    function greet(animal) {
+        if (animal.time < animal.nextGreet) {
+            return false;
+        }
+        for (const tile of links[animal.from]) {
+            const other = occupied.get(tile);
+            if (!other || other.from !== tile || other.to !== tile) {
+                continue;
+            }
+            if (other.response || other.returning || other.bath || other.time < other.nextGreet) {
+                continue;
+            }
+            if (other.mode !== 'idle' && other.mode !== 'graze') {
+                continue;
+            }
+            if (random(animal) > .77) {
+                continue;
+            }
+            face(animal, tile);
+            face(other, animal.from);
+            pastureRest(animal, 'greet', 2.1);
+            pastureRest(other, 'greet', 2.1);
+            animal.reply = 0;
+            other.reply = .61;
+            animal.nextGreet = animal.time + 8;
+            other.nextGreet = other.time + 8;
+            return true;
+        }
+        return false;
+    }
+    function idle(animal) {
+        const shake = rainy && animal.kind !== 'apiary' && animal.kind !== 'silkworm' && random(animal) < .52;
+        const mode = shake ? 'shake' : animal.info.idle;
+        const duration = shake ? 1.3 : 1.92 + random(animal) * 1.35;
+        pastureRest(animal, mode, duration);
+    }
+    function besideFriend(animal, tile) {
+        for (const neighbor of links[tile]) {
+            const friend = occupied.get(neighbor);
+            if (friend && friend !== animal && (friend.mode === 'graze' || friend.mode === 'idle')) {
+                return true;
+            }
+        }
+        return false;
+    }
+    function wander(animal) {
+        const {from, home, info, last} = animal;
+        const range = info.range ?? side * 2;
+        const far = distance(from, home) > 7;
+        let best = -1;
+        let high = -Infinity;
+        for (const tile of links[from]) {
+            if (tile !== home && free[tile] !== pastureLand) {
+                continue;
+            }
+            if (occupied.has(tile) || distance(tile, home) > range) {
+                continue;
+            }
+            // 空旷处倾向顺路前进。附近有停下来的伙伴时，走到它身旁打招呼。
+            let score = random(animal) - (tile === last ? .82 : 0) + (tile - from === from - last ? .23 : 0);
+            if (far && distance(tile, home) < distance(from, home)) {
+                score += .37;
+            }
+            if (besideFriend(animal, tile)) {
+                score += .52;
             }
             if (score > high) {
                 high = score;
-                best = i;
+                best = tile;
             }
         }
-        if (best !== -1) return walk(a, best);
-        a.target += random(a) - .5;
-        pause(a, random(a) < .48 ? 'graze' : 'idle', 1+random(a)*2);
+        if (best !== -1) {
+            return walk(animal, best);
+        }
+        if (greet(animal)) {
+            return;
+        }
+        pastureHeading(animal, animal.yaw + random(animal) - .5);
+        if (random(animal) < .38) {
+            return idle(animal);
+        }
+        pastureRest(animal, random(animal) < .48 ? 'graze' : 'idle', 1 + random(animal) * 2);
+    }
+    function decide(animal) {
+        if (animal.returning) {
+            return goHome(animal);
+        }
+        if (animal.bath) {
+            return swim(animal);
+        }
+        if (night) {
+            // 熟睡时继续呼吸，不在计时结束一瞬抬头再躺下。
+            if (animal.mode === 'sleep') {
+                animal.wait = 12 + random(animal) * 14;
+                return;
+            }
+            pastureRecall(animal, 'sleep');
+            return goHome(animal);
+        }
+        if (animal.time >= animal.nextSwim && canSwim(animal.home)) {
+            animal.bath = {until: 0};
+            return swim(animal);
+        }
+        if (animal.mode === 'walk') {
+            if (greet(animal)) {
+                return;
+            }
+            const roll = random(animal);
+            if (roll < .16) {
+                return pastureRest(animal, 'graze', 2 + random(animal) * 2);
+            }
+            if (roll < .32) {
+                return idle(animal);
+            }
+            if (roll < .38) {
+                return pastureRest(animal, 'idle', 1 + random(animal) * 1.6);
+            }
+            if (roll < .405) {
+                return pastureRest(animal, 'sleep', 4.8 + random(animal) * 3);
+            }
+        }
+        wander(animal);
     }
     function step(dt) {
-        for (const a of herd) {
-            a.time += dt;
-            a.response = Math.max(0, a.response-dt);
-            const diff = a.target-a.yaw;
-            a.yaw += Math.atan2(Math.sin(diff), Math.cos(diff)) * Math.min(dt*10, 1);
-            const asleep = a.mode === 'sleep' && !a.response;
-            a.rest += ((asleep && a.wait > .36 ? 1 : 0) - a.rest)*Math.min(1, dt*5);
-            const eating = a.mode === 'graze' || a.mode === 'eat';
-            const nibble = .76 + .24*Math.sin(a.time*(a.info.bird ? 8 : 4));
-            const bow = eating ? a.info.dip*nibble :
-                a.mode === 'greet' ? .16+.21*Math.sin(a.time*6) : .046*Math.sin(a.time*2.2);
-            a.dip += ((a.response ? -.17 : bow)-a.dip)*Math.min(1, dt*10);
-            if (a.from !== a.to) {
-                const travel = Math.min(1-a.step, dt*a.info.speed);
-                a.step += travel;
-                a.phase += travel*a.info.gait/a.info.speed;
-                a.x = dx(a.from) + (dx(a.to)-dx(a.from))*a.step;
-                a.z = dz(a.from) + (dz(a.to)-dz(a.from))*a.step;
-                if (a.step < .99999) continue;
-                occupied.delete(a.from);
-                a.last = a.from;
-                a.from = a.to;
-                a.step = 0;
+        for (const animal of herd) {
+            animal.time += dt;
+            animal.response = Math.max(0, animal.response - dt);
+            pastureStride(animal, dt);
+            animal.dip += (pastureNod(animal) - animal.dip) * Math.min(1, dt * (animal.info.bird ? 17 : 10));
+            if (animal.from !== animal.to) {
+                if (animal.step < .99999) {
+                    continue;
+                }
+                occupied.delete(animal.from);
+                animal.last = animal.from;
+                animal.from = animal.to;
+                animal.x = pastureEast(animal.from);
+                animal.z = pastureSouth(animal.from);
+                animal.afloat = free[animal.from] === pasturePool;
+                animal.crossing = 0;
+                animal.step = 0;
             }
-            if (a.response > 0) {
-                a.target = cameraState.yaw;
+            if (animal.response > 0) {
+                pastureHeading(animal, cameraState.yaw);
                 continue;
             }
-            a.wait -= dt;
-            if (a.wait <= 0) decide(a);
+            if (animal.preen) {
+                pasturePreen(animal);
+            }
+            animal.wait -= dt;
+            if (animal.wait <= 0) {
+                decide(animal);
+            }
         }
     }
-    function interact(index, call) {
-        const a = memory.get(index);
-        if (!a) return;
-        a.response = call ? 0 : 1.32;
-        if (call && a.returning !== 'eat') a.returning = 'idle';
-        a.wait = 0;
-        if (a.from === a.to) {
-            a.target = cameraState.yaw;
-            a.mode = 'idle';
+    // 原有点按与唤回保留布尔参数，梳羽和游泳使用明确的动作名。
+    function interact(index, command) {
+        const animal = memory.get(index);
+        if (!animal) {
+            return;
+        }
+        if (command === 'swim' && !canSwim(index)) {
+            return;
+        }
+        if (command === 'preen' && !animal.info.bird) {
+            return;
+        }
+        animal.response = command ? 0 : 1.32;
+        animal.preen = command === 'preen';
+        animal.wait = 0;
+        if (command === true && animal.returning !== 'eat') {
+            pastureRecall(animal, 'idle');
+            animal.nextSwim = animal.time + 22;
+        }
+        if (command === 'swim') {
+            animal.bath = {until: 0};
+            animal.returning = false;
+            animal.route = null;
+            if (free[animal.from] === pasturePool && free[animal.to] === pasturePool) {
+                animal.bath.until = animal.time + 9;
+                animal.bath.splash = animal.time;
+                if (animal.from !== animal.to) {
+                    return;
+                }
+                animal.bath.splash = animal.time + 6;
+                return pastureRest(animal, 'bathe', 1.92);
+            }
+        }
+        if (animal.from === animal.to) {
+            pastureHeading(animal, cameraState.yaw);
+            animal.mode = 'idle';
+            if (animal.preen) {
+                pasturePreen(animal);
+            }
         }
     }
     function status(index) {
-        const a = memory.get(index);
-        if (!a) return '';
-        if (a.response) return '回应中';
-        if (a.returning) return '回窝中';
-        if (a.mode === 'walk') return a.kind === 'apiary' ? '飞行中' : a.kind === 'silkworm' ? '爬行中' : '散步中';
-        return {graze:'觅食中', eat:'进食中', idle:'休息中', greet:'打招呼', sleep:'睡觉中'}[a.mode];
+        const animal = memory.get(index);
+        if (!animal) {
+            return '';
+        }
+        if (animal.response) {
+            return '回应中';
+        }
+        if (animal.preen) {
+            return '准备梳羽';
+        }
+        if (animal.mode === 'preen') {
+            return pastureLabels.preen;
+        }
+        if (animal.returning === 'preen') {
+            return '上岸中';
+        }
+        if (animal.returning) {
+            return '回窝中';
+        }
+        if (animal.bath && !animal.bath.until) {
+            return '去水边';
+        }
+        if (animal.mode !== 'walk') {
+            return pastureLabels[animal.mode];
+        }
+        if (animal.kind === 'apiary') {
+            return '飞行中';
+        }
+        return animal.kind === 'silkworm' ? '爬行中' : '散步中';
     }
-    return {herd, step, interact, status};
+    return {herd, step, interact, status, canSwim, swimTarget};
 }

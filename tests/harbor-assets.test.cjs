@@ -93,3 +93,33 @@ test('生长中的橘树和作物不会提前显示果实，远近景共用成�
         }
     }
 });
+
+test('切季不重建地形，河岸下方的草色在填塘和撤销后与直接进入该季一致', () => {
+    const empty = {ground: {}, cells: {}};
+    const pond = {ground: {528: 'water', 529: 'water'}, cells: {496: {type: 'house'}}};
+    const open = {river: true, lake: true};
+    const dry = {river: false, lake: false};
+    for (const region of [0, 1, 2, 3]) {
+        const summer = runtime.islandSurface(region, 1, false);
+        runtime.shapePonds(summer, pond, region, open);
+        const mesh = summer.floor;
+        const mask = summer.dist;
+        const heights = mesh.attributes.position.array.slice();
+        const summerColor = mesh.attributes.color.array.slice();
+        const winter = runtime.islandSurface(region, 3, true);
+        runtime.shapePonds(winter, pond, region, open);
+        assert.equal(winter.floor, mesh);
+        assert.equal(winter.dist, mask);
+        assert.deepEqual(mesh.attributes.position.array, heights);
+        assert.notDeepEqual(mesh.attributes.color.array, summerColor);
+        runtime.shapePonds(winter, empty, region, dry);
+        const winterColor = mesh.attributes.color.array.slice();
+        runtime.islandTerrains[region] = null;
+        const fresh = runtime.islandSurface(region, 3, true);
+        runtime.shapePonds(fresh, empty, region, dry);
+        assert.deepEqual(winterColor, fresh.floor.attributes.color.array);
+        const restored = runtime.islandSurface(region, 1, false);
+        runtime.shapePonds(restored, pond, region, open);
+        assert.deepEqual(restored.floor.attributes.color.array, summerColor);
+    }
+});

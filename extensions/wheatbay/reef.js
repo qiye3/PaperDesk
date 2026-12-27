@@ -35,7 +35,7 @@ const reefWeather = {
 function reefLight(scene, hour) {
     const {ambient, sun, skyFill, night, sunset} = scene;
     const {strength} = reefWeather[scene.weather];
-    const sunlight = ['#f5ffeb', '#fff8ed', '#ffe2bc', '#fff4ed'][scene.season];
+    const sunlight = ['#f5ffeb', '#fff8ed', '#ffdaa3', '#a6c3ff'][scene.season];
     ambient.color.set(night ? '#71b0fa' : '#deefff');
     ambient.groundColor.set(night ? '#255684' : '#5095ae');
     ambient.intensity = night ? 1.59 : 1.69;
@@ -45,16 +45,23 @@ function reefLight(scene, hour) {
     if (night) {
         sun.color.set('#8fc7ff');
     }
-    skyFill.color.set('#48eaff');
+    skyFill.color.set(['#51eac9', '#48eaff', '#fbcd78', '#639dff'][scene.season]);
     skyFill.intensity = night ? 0.49 : 0.69;
     scene.updateDials?.(hour);
 }
 
-function reefWater(water, night, sunset) {
+function reefWater(water, night, sunset, season) {
     const {deep, light, foam} = water.uniforms;
-    deep.value.set(night ? '#051533' : '#056689');
-    light.value.set(night ? '#0c6884' : '#17d1c9');
-    foam.value.set(sunset ? '#ffccb6' : '#9cffff');
+    deep.value.set(['#067b85', '#07587b', '#0b5260', '#112759'][season]);
+    light.value.set(['#37dbbf', '#19bec8', '#409792', '#3169a1'][season]);
+    foam.value.set(['#b8fff4', '#89edff', '#ffc779', '#afdfff'][season]);
+    if (night) {
+        deep.value.multiplyScalar(.17);
+        light.value.multiplyScalar(.33);
+        foam.value.multiplyScalar(.64);
+    } else if (sunset) {
+        foam.value.lerp(new THREE.Color('#ffceb5'), .49);
+    }
     water.fragmentShader = `
         varying vec2 p;
         uniform sampler2D coast;
@@ -144,7 +151,7 @@ function reefCaustics(scene) {
 function reefSunbeams(scene) {
     const {weather, night, world, water, season} = scene;
     const {strength, current} = reefWeather[weather];
-    const tint = ['#c5fff5', '#dbfff2', '#fff5d6', '#b5efff'][season];
+    const tint = ['#bdffdf', '#cafcf8', '#ffc45d', '#83b6ff'][season];
     const material = new THREE.ShaderMaterial({
         transparent: true,
         side: THREE.DoubleSide,
@@ -198,11 +205,24 @@ function reefSunbeams(scene) {
 }
 
 
-
 // 沙台断面以几组海蚀卵石收尾，各留出一段无遮拦的沙地。
 function reefCanyon(scene) {
     const sites = [];
-    const stones = ['#508b9f', '#6fbabb', '#76a2ac', '#457f96'];
+    const algae = [
+        ['#51a27c', '#84c78a', '#81c385'],
+        ['#368158', '#58ab6e', '#78c546'],
+        ['#ae5834', '#d78b3e', '#c1702b'],
+        ['#5472b2', '#7399d1', '#82aeeb'],
+    ][scene.season];
+    const stones = [
+        ['#508b9f', '#6fbabb', '#76a2ac', '#457f96'],
+        ['#3b7c9b', '#36a6ab', '#5398a4', '#205e7d'],
+        ['#856267', '#d79151', '#a17055', '#745652'],
+        ['#505a9a', '#807ac1', '#7c99bf', '#42558b'],
+    ][scene.season];
+    const reefColors = stones.map(reefStone => ({
+        reefStone, 'ocean.77ac6b': algae[0], 'ocean.80b278': algae[1], 'ocean.80ac6c': algae[2],
+    }));
     for (const [cx, cz, height, count] of [
         [-20.32, -13.8, 2.38, 8],
         [-13.18, -20.13, 2.25, 5],
@@ -224,7 +244,7 @@ function reefCanyon(scene) {
             const z = cz + (across ? u : v);
             const size = (0.53 + 0.59 * portNoise(z, x)) * height * (1 - (0.83 * Math.abs(d)) / count);
             if (index % 3 !== 2) {
-                harborModel(scene, 'ocean_reef', 0, {reefStone: stones[index % 4]},
+                harborModel(scene, 'ocean_reef', 0, reefColors[index % 4],
                     [x, 0.187, z, size, size, size, 0.062, x, 0.031]);
             } else {
                 harborModel(scene, 'ocean_stone', 0, {lilacRock: stones[index % 4]},
@@ -234,19 +254,24 @@ function reefCanyon(scene) {
                 harborModel(scene, 'ocean_pebbles', 0, {}, [x, 0.438, z + size * 0.93, 1.6, 1.6, 1.6, 0, x]);
             }
         }
-        if (cz < 9) {
-            sites.push({x: cx - turn * 1.13, z: cz + 0.84, base: 0.433, size: 1.39 + height * 0.51});
-            sites.push({x: cx + turn * 1.47, z: cz + 1.681, base: 0.43, size: 1.37});
-        }
+        // 海带在礁群两侧扎根，叶尖高过石台，南岸较低以免遮住家园。
+        const size = (cz > 9 ? .92 : 1.47) + height * .48;
+        sites.push({x: cx - turn * 1.36, z: cz + .84, base: .43, size});
+        sites.push({x: cx + turn * 1.02, z: cz + 1.68, base: .28 + height*.29, size: size*.838});
     }
     return sites;
 }
 
 function reefKelp(scene, points) {
+    const tallGrowth = scene.season === 1 ? 1.54 : 1;
+    const colors = scene.season === 2 ? {
+        'ocean.389d75': '#bf622b', 'ocean.70bc45': '#cb912c', 'ocean.a9cc41': '#ffc333',
+        'ocean.31a47e': '#a14b28', 'ocean.7dbc39': '#ce9231',
+    } : {};
     const kelp = scene.portGroup(() => {
         for (const {x, z, base, size} of points) {
             const tall = (0.927 + portNoise(x, z)) * (z > 12 ? 1.15 : 1.41);
-            harborModel(scene, 'ocean_kelp', 0, {}, [x, base, z, size, size*tall, size, 0, x]);
+            harborModel(scene, 'ocean_kelp', 0, colors, [x, base, z, size, size*tall*tallGrowth, size, 0, x]);
         }
     });
     const blades = scene.painted.clone();
@@ -270,18 +295,46 @@ function reefKelp(scene, points) {
     }
 }
 
-function reefGarden(scene, points, layout) {
-    // 大片海带随洋流摆动，给可以随时搬动的沉船留出甲板和船舷。
-    if (layout.groves) {
-        const wrecks = layout.pieces.filter(piece => piece.kind === 'reefWreck');
-        const open = points.filter(({x, z}) => !tideOccupied(wrecks, x, z, 0.12));
-        if (open.length) reefKelp(scene, open);
-    }
-    if (layout.flowers)
-        for (const [index, point] of points.entries()) {
-            if (index % 4 !== 0) continue;
-            scene.local(point.x, point.base, point.z + 1.53, 0.21, 1.37, () => reefFlower(scene));
+function reefGarden(scene, island, points, layout) {
+    // 沉船和石门能移动。按本次布局挑出仍有净空的礁台，避免大海扇盖住遗迹。
+    const shelves = [
+        [-17.85, -6.45, 2.29, .49], [-16.65, 6.29, 2.14, .44],
+        [16.91, -9.64, 1.97, -.53], [17.49, 4.51, 2.17, -.52],
+        [-6.84, -17.76, 1.72, .37], [6.23, -17.54, 1.83, -.31],
+        [12.28, 13.51, 1.51, -.49], [-11.39, 14.34, 1.47, .39],
+    ];
+    const {season} = scene;
+    if (layout.groves && (season === 1 || season === 2)) {
+        const open = points.filter(({x, z}, i) =>
+            (season === 1 || i % 3 === 0) && !tideOccupied(layout.pieces, x, z, .46));
+        if (open.length) {
+            reefKelp(scene, open);
         }
+    }
+    const free = (x, z, radius) =>
+        (Math.max(Math.abs(x), Math.abs(z)) >= 16 || reefOpen(island, x, z, radius)) &&
+        !tideOccupied(layout.pieces, x, z, radius);
+    for (const [x, z, size, angle] of shelves) {
+        if (!free(x, z, size * .68)) {
+            continue;
+        }
+        const sign = Math.sign(x);
+        const id = ['reef_rose', 'reef_conch', 'reef_fan', 'reef_lace'][season];
+        if (layout.groves) {
+            const stretch = [1.26, 1.04, 1.34, 1.23][season];
+            harborModel(scene, id, 0, {}, [x, .442, z, size * stretch, size * 1.18, size, 0, angle]);
+            scene.shade(x, z, 2.24 * size, 1.52 * size);
+        }
+        if (layout.flowers) {
+            const flower = ['reef_bud', 'ocean_sponge', 'reef_fire', 'reef_feather'][season];
+            const east = x - sign * .657 * size;
+            const south = z + size * .31;
+            const span = size * .673;
+            if (free(east, south, .72)) {
+                harborModel(scene, flower, 0, {}, [east, .448, south, span, span, span, 0, angle]);
+            }
+        }
+    }
 }
 
 function reefOpen(island, x, z, margin = 0) {
@@ -526,7 +579,7 @@ function reefLandscape(scene, island, layout, state) {
     reefSunbeams(scene);
     if (layout.shore) {
         const shelves = reefCanyon(scene);
-        reefGarden(scene, shelves, layout);
+        reefGarden(scene, island, shelves, layout);
     }
     if (layout.shore || layout.groves || layout.flowers) {
         reefSandDetails(scene, island, layout);
@@ -535,7 +588,8 @@ function reefLandscape(scene, island, layout, state) {
         reefPath(scene, island);
     }
     if (layout.gulls && !state.survey) {
-        reefSchool(scene, scene.season === 1 ? 2 : 0, -6.79, -11.08, 3.53, 1.09);
+        const visitors = scene.season === 1 || scene.season === 2;
+        reefSchool(scene, scene.season === 1 ? 2 : 0, -8.69, visitors ? .64 : -11.08, 3.53, 1.09);
         reefSchool(scene, 1, 9.13, 10.17, 2.323, 1.162);
         reefTurtle(scene);
         reefBubbles(scene);

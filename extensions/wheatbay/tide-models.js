@@ -39,26 +39,44 @@ function tideLamp(scene, x, base, z, size) {
 function tidePetals(scene, paint) {
     const tint = [
         [0xe7b3f4, 0xc7afff, 0xf7abcd, 0xb893f5, 0xffc6f2],
-        [0xc79af8, 0xa3b1ff, 0xdd99ef, 0x967de5, 0xf0b3e3],
-        [0xd692df, 0xb594f4, 0xf4a09d, 0xb17ad9, 0xffbeab],
-        [0xc0aff9, 0xb0ceff, 0xd6c7f9, 0x9f91e1, 0xedcefa],
+        [0x3279cf, 0x66a4f1, 0x93b8ff, 0x6354ce, 0x5bd6ea],
+        [0xe54919, 0xff8123, 0xc5233e, 0xffb331, 0xe85d3e],
+        [0xb7d7fa, 0x92b6ee, 0xdacbf9, 0x859ddd, 0xcbe5ff],
     ][scene.season][paint];
-    const snow = scene.season === 3 && !scene.preview;
+    const snow = scene.season === 3;
+    const highlight = [0xffefff, 0xacfdff, 0xffbe35, 0xf7fcff][scene.season];
     return {
         petal: tint,
         petalBase: new THREE.Color(tint).multiplyScalar(0.6).getHex(),
-        petalTip: snow ? 0xe6f6ff : new THREE.Color(tint).lerp(new THREE.Color(0xfff3fc), 0.39).getHex(),
+        petalTip: snow ? 0xe6f6ff : new THREE.Color(tint).lerp(new THREE.Color(highlight), 0.38).getHex(),
     };
 }
 
 function tideVine(scene, paint = 0) {
     harborModel(scene, 'ocean_vine', paint, tidePetals(scene, paint));
+    if (scene.season === 3) {
+        harborModel(scene, 'tide_frost');
+    }
+}
+
+function tideChime(scene, model) {
+    harborModel(scene, 'tide_frame');
+    scene.chimePulse ??= -Infinity;
+    valleyDrive(scene, model, 0, 1.42, 0, 0, (seconds, scale, east) => {
+        const age = seconds - scene.chimePulse;
+        const ring = age < 5 ? .49 * Math.sin(age * 6.4) * Math.exp(-age * .76) : 0;
+        const sway = scene.weather === 'storm' ? .147 : .057;
+        return ring + sway * Math.sin(seconds * 2.2 + .34 * east) * Math.cos(seconds * .39);
+    });
 }
 
 function tideHome(scene, x, z, island, index) {
     const size = island ? Math.min(1.91, portHomeScale(island, index) * 0.775) : 1.83;
     scene.local(x, 0.447, z, 0, size, () => {
         harborModel(scene, 'ocean_cottage', 0, tidePetals(scene, 0));
+        if (!scene.preview && scene.season === 3) {
+            scene.buildingSmoke.push([x + .628*size, .447 + 2.26*size, z - .236*size]);
+        }
         if (!scene.bright) return;
         for (const side of [-1, 1]) {
             scene.glow(0.61 * side, 0.51, 0.797, 1.08);

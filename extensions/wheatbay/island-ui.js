@@ -756,6 +756,21 @@ function returnShelf() {
 function outputType(cell) {
     return cell.crop ? cell.type : IslandProduction.batch(cell)?.type || Object.keys(IslandProduction.recipes(cell))[0];
 }
+function animalControls(kind) {
+    const species = pastureSpecies[kind];
+    let actions = button('petAnimal', '互动', 'trayLink') + button('recallAnimal', '唤回', 'trayLink');
+    if (!species.bird) {
+        return actions;
+    }
+    actions += button('preenAnimal', '梳羽', 'trayLink', 'title="梳理羽毛"');
+    if (species.swimmer) {
+        const visible = scene?.pasture?.canSwim(selected);
+        actions += button('swimAnimal', '去游泳', 'trayLink', 'id="animalSwim"' + (visible ? '' : ' hidden'));
+    }
+    return '<div role="group" aria-label="动物互动" style="display:grid;grid-template-columns:auto auto;gap:4px">' +
+        actions + '</div>';
+}
+
 function detail() {
     const cell = here().cells[selected];
     const item = game.collection.find(entry => entry.date === cell.reward);
@@ -776,8 +791,10 @@ function detail() {
     }
     const art = cell.crop && !item ? '<span class="cropBadge">' + cropIcon(cell.type) + '</span>'
         : modelCard(item || {kind: cell.type, color: '乳白', upgraded: cell.upgraded});
+    const animal = Object.hasOwn(items.animals, cell.type) && !reducedMotion.matches;
+    const activity = animal ? '<small id="animalActivity">' + (scene?.pasture?.status(selected) || '') + '</small>' : '';
     let html = art + `<div class="plotInfo"><b>${esc(info.name)}${cell.upgraded ? ' Ⅱ' : ''}</b>
-        <small>${esc(summary)}</small></div>`;
+        <small>${esc(summary)}</small>${activity}</div>`;
     if (cell.due) {
         html += '<div id="production">' + productionStatus(cell, Date.now()) + '</div>';
         if ((cell.crop || cell.type === 'citrus') && cell.due <= Date.now()) {
@@ -794,9 +811,8 @@ function detail() {
             html += button('picnicOpen', ready ? '烤炉 · 可收取' : '烤炉', 'trayLink', 'data-type="oven"');
         }
     }
-    if (Object.hasOwn(items.animals, cell.type) && !reducedMotion.matches) {
-        html += '<small id="animalActivity">' + (scene?.pasture?.status(selected) || '') + '</small>';
-        html += button('petAnimal', '互动', 'trayLink') + button('recallAnimal', '唤回', 'trayLink');
+    if (animal) {
+        html += animalControls(cell.type);
     }
     if (!cell.due && IslandProduction.upgradeRule(cell)) html += button('workImprove', '升级', 'trayLink');
     if (!cell.crop) {
@@ -1091,6 +1107,9 @@ function paint(now = Date.now()) {
         const islands = game.islands.slice();
         islands[region] = island;
         scene = model(element('land'), {...game, current:region, picnicView, survey, islands, portLayout, tending, ...climate});
+        if (screen === 'detail') {
+            updateAnimalStatus();
+        }
     } else {
         scene.size();
     }
@@ -1565,8 +1584,11 @@ function handleButton(target) {
             return terrainEditor.handle(op, type);
         case 'petAnimal':
         case 'recallAnimal':
+        case 'swimAnimal':
+        case 'preenAnimal':
             if (screen === 'detail' && scene?.pasture) {
-                scene.pasture.interact(selected, op === 'recallAnimal');
+                const actions = {petAnimal: false, recallAnimal: true, swimAnimal: 'swim', preenAnimal: 'preen'};
+                scene.pasture.interact(selected, actions[op]);
                 scene.size();
                 updateAnimalStatus();
             }
@@ -2047,6 +2069,14 @@ function updateAnimalStatus() {
     if (!label || !scene?.pasture) return;
     const name = scene.pasture.status(selected);
     if (label.textContent !== name) label.textContent = name;
+    const swim = element('animalSwim');
+    if (swim) {
+        swim.hidden = !scene.pasture.canSwim(selected);
+        const caption = name === '游泳中' || name === '戏水中' ? '戏水' : '去游泳';
+        if (swim.textContent !== caption) {
+            swim.textContent = caption;
+        }
+    }
 }
 function pulse() {
     if (!game || !farmForeground || document.hidden) {
