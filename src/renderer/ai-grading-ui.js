@@ -97,6 +97,9 @@ window.PaperdeskAI = (() => {
         if (!job || !Object.hasOwn(labels, job.status)) {
             return '';
         }
+        if (detail && job.status === 'done') {
+            return job.message ? `<div class="ai-job">${esc(job.message)}</div>` : '';
+        }
         const active = job.status === 'queued' && job.id === running;
         const label = active ? 'AI 批改中' : labels[job.status];
         const retry = detail && job.status === 'failed' && enabled

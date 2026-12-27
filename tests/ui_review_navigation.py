@@ -11,6 +11,7 @@ def long_paper():
     questions = [question(f'Q{number}') for number in range(1, 38)]
     exam = paper('P1', 'navigation', questions)
     record = attempt(exam, 'A1', 1)
+    record['aiGrading'] = {'id': 'test-grading', 'status': 'done', 'model': 'test', 'effort': 'medium'}
     record['questionGrades'] = {
         item['id']: {'score': 6, 'comment': '部分正确'} for item in questions
     }
@@ -58,6 +59,8 @@ def verify_filter(page):
 
 def verify_selection(page, mode):
     page.locator(f'[data-review-mode="{mode}"]').click()
+    expect(page.locator('.attempt-review .ai-job')).to_have_count(0)
+    expect(page.locator('#reviewProgress')).to_have_text('37/37 题已批')
     navigation = page.locator('.review-question-nav')
     navigation.evaluate('nav => { nav.scrollLeft = 480 }')
     for index in (13, 10):

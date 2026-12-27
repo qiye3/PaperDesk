@@ -2315,8 +2315,6 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
 }
 
 .review-summary {gap: 6px; padding: 6px 16px}
-.review-summary .ai-job {gap: 5px; font-size: 11px}
-.review-summary .ai-job strong {font-size: 12px}
 /* 统计和操作各占一行，切换批改与订正时保持题号栏位置不变。 */
 #reviewStats:not([hidden]), .review-controls {
     display: flex;

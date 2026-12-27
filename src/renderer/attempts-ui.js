@@ -589,15 +589,13 @@ window.PaperdeskAttemptsUI = {
             } else if (isCorrection) {
                 body = '<div class="empty">当前没有错题或半对题，可切换为全部题目</div>';
             }
-            const compactAI = attempt.aiGrading?.status === 'done' && !attempt.aiGrading.message;
-            const badge = PaperdeskAI.badge(attempt, esc, !compactAI);
+            const badge = PaperdeskAI.badge(attempt, esc, true);
             const summary = PaperdeskTrainingUI.summary(attempt, result, fmtTime, esc);
             const elapsed = attempt.training ? '' : ' · ' + fmtTime(attempt.elapsed);
             const subtitle = summary + elapsed + ' · ' + esc(attempt.date);
-            return header('作答复盘', subtitle, retry + actions) + `<section class="attempt-review">${recoveryHTML()}${compactAI ? '' : badge}
+            return header('作答复盘', subtitle, retry + actions) + `<section class="attempt-review">${recoveryHTML()}${badge}
                 <div class="review-summary">
                     <div id="reviewStats"><strong id="reviewTotal">${gradeText(attempt)}</strong><span id="reviewProgress">${result.gradedCount}/${result.count} 题已批</span>
-                    ${compactAI ? `<div title="${esc(attempt.aiGrading.model)} · ${esc(attempt.aiGrading.effort)}">${badge}</div>` : ''}
                     <div class="review-outcome-counts" aria-label="判定统计">${['correct', 'partial', 'incorrect'].map(value => `<span class="review-outcome-count ${value}" data-review-count="${value}" aria-label="${grading.outcomeLabels[value]} ${result.outcomes[value]} 题" title="${grading.outcomeLabels[value]}">${ic(outcomeIcons[value])}${result.outcomes[value]}</span>`).join('')}</div>
                     <div id="reviewRewards" aria-live="polite">${rewardLine(attempt)}</div>
                     ${result.legacy && !result.legacyOnly ? `<span class="smallmuted">原录入总分 ${result.legacy.score}/${result.legacy.total}</span>` : ''}
