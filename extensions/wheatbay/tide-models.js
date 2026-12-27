@@ -43,7 +43,7 @@ function tidePetals(scene, paint) {
         [0xd692df, 0xb594f4, 0xf4a09d, 0xb17ad9, 0xffbeab],
         [0xc0aff9, 0xb0ceff, 0xd6c7f9, 0x9f91e1, 0xedcefa],
     ][scene.season][paint];
-    const snow = scene.weather === 'snow' && !scene.preview;
+    const snow = scene.season === 3 && !scene.preview;
     return {
         petal: tint,
         petalBase: new THREE.Color(tint).multiplyScalar(0.6).getHex(),

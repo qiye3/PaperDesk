@@ -71,8 +71,9 @@ function chimneyPuffs(scene) {
     if (!chimneys.length) {
         return;
     }
-    const mist = new THREE.MeshBasicMaterial({color: '#fff9dc', transparent: true, opacity: 0.263, depthWrite: false});
-    const steam = new THREE.InstancedMesh(scene.geos.rock, mist, chimneys.length * 5);
+    const cold = scene.season === 3;
+    const mist = new THREE.MeshBasicMaterial({color: cold ? '#f3faff' : '#fff9dc', transparent:true, opacity:cold ? .46 : .21, depthWrite:false});
+    const steam = new THREE.InstancedMesh(scene.geos.round, mist, chimneys.length * 5);
     steam.frustumCulled = false;
     scene.world.add(steam);
     const pose = new THREE.Object3D();
@@ -80,8 +81,9 @@ function chimneyPuffs(scene) {
         chimneys.forEach(([x, y, z], index) => {
             for (let puff = 0; puff < 5; puff++) {
                 const phase = (seconds * 0.238 + index * 0.176 + puff * 0.2) % 1;
-                const width = 0.152 * Math.sin(phase * Math.PI);
-                pose.position.set(x + phase * phase * 0.724, y + phase * 1.44, z + phase * 0.131);
+                const width = (cold ? .213 : .152) * Math.sin(phase * Math.PI);
+                const curl = Math.sin(seconds*1.44+index+phase*3.1)*phase*.19;
+                pose.position.set(x + phase * phase * 0.724 + curl, y + phase * (cold ? 2.02 : 1.44), z + phase * 0.131);
                 pose.scale.set(width, width * 1.34, width);
                 pose.updateMatrix();
                 steam.setMatrixAt(index * 5 + puff, pose.matrix);
@@ -93,6 +95,7 @@ function chimneyPuffs(scene) {
 
 // 只让鱼在有足够水深的相邻水格间游动。挖填水道后重新取可用水域。
 function portMinnows(scene, island) {
+    if (scene.season === 3) return;
     const pools = [{x: -18, z: 3.52, y: 0.011, radius: 0.896}];
     for (const [key, type] of Object.entries(island.ground)) {
         if (type !== 'water') continue;

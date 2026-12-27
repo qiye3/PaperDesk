@@ -63,6 +63,7 @@ function forestSpring(scene) {
 }
 
 function pondGarden(scene, pads, reeds) {
+    if (scene.season === 3) return;
     for (const [x, z, radius] of pads ?? [[-18.3, 2.12, 0.33], [-18.7, 2.68, 0.27], [-17.65, 4.6, 0.38],
         [-18, 5.1, 0.19], [18.8, -9.86, 0.3], [18.3, -10.22, 0.19]]) {
         const s=radius/.358;

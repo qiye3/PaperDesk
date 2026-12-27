@@ -76,11 +76,11 @@ function pastureWalk(free, entries, night, memory = new Map()) {
             mode: night ? 'sleep' : 'idle', wait: night ? 9+home%13 : .35+(home*17%19)*.12,
             rest: night ? 1 : 0, dip: 0, response: 0, last: -1, target: .06, returning: false,
         };
-        if (a.night !== night && night && a.from !== home) {
+        if (a.night !== night && night && old) {
             a.returning = 'sleep';
             a.wait = 0;
         }
-        if (due && a.due !== due && due > Date.now()) {
+        if (due && a.due !== due && due > Date.now() && (old || !night)) {
             a.returning = 'eat';
             a.response = a.wait = 0;
         }

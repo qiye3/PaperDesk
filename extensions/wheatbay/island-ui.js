@@ -74,6 +74,7 @@ function setFolded(value) {
 function syncVisibility() {
     sceneCovered = islandCatalog.dialog.open || projects.dialog.open || workshop.dialog.open || picnicDialog.open || element('albumCheckout').open || !element('atlas').hidden || element('showcase').open || element('album').open || element('balance').open;
     scene?.sync();
+    islandAmbience.sync();
     preview.sync();
 }
 function notify(text) {
@@ -760,7 +761,9 @@ function detail() {
     const cell = here().cells[selected];
     const item = game.collection.find(entry => entry.date === cell.reward);
     const [name, , use] = items.crops[cell.type] || items.objects[cell.type] || items.collection[item.kind];
-    const info = item ? items.describe(item) : {name, use};
+    const variety = items.seasonalCrops[islandClimate(islandTimeAt(Date.now()),viewedIsland(),climatePreview).season];
+    const seasonal = !item && cell.crop && variety?.type === cell.type;
+    const info = item ? items.describe(item) : {name:seasonal ? variety.name : name, use};
     let summary = info.use;
     if (cell.due) {
         const output = outputType(cell);
@@ -1001,13 +1004,16 @@ function clockFace(time) {
     const cloud = '<path fill="#d4e8f0" stroke="#708da2" d="M5 15a4 4 0 1 1 1-8 6 6 0 0 1 11-1 4.6 4.6 0 0 1 2 9Z"/>';
     const symbols = {
         cloudy: cloud,
+        storm: cloud + '<path stroke="#e8971f" d="M14 12l-5 6h5l-4 5"/>',
         rain: cloud + '<path stroke="#598bb0" d="M7 18l-2 3m8-3-2 3m8-3-2 3"/>',
         mist: '<path stroke="#7897a5" d="M2 6h13m-9 4h16M2 14h12m-8 4h15"/>',
         snow: '<path stroke="#659cc9" d="M12 2v20M3.4 7l17.2 10M3.4 17l17.2-10M9 4l3 3 3-3M9 20l3-3 3 3M4 10l4-1-1-4m10 14-1-4 4-1M4 14l4 1-1 4m10-14-1 4 4 1"/>',
     };
-    const label = (climatePreview?'预览 · ':'') + islandSeasons[season] + ' · ' + islandWeather[weather];
-    return `<button id="islandTime" popovertarget="climate" title="四季和天气 · ${time.date} ${time.weekday}" class="pill ${time.phase}" aria-label="四季和天气 ${label} 北京时间 ${time.date} ${time.weekday} ${time.clock}">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">${symbols[weather] || drawings[time.phase]}</svg>
+    const phase = climateTime(time).phase;
+    const selectedTime = {dawn:'清晨',day:'白天',dusk:'黄昏',night:'夜晚'}[climatePreview?.phase] || '';
+    const label = (climatePreview?'预览'+selectedTime+' · ':'') + islandSeasons[season] + ' · ' + skyName(season, weather);
+    return `<button id="islandTime" popovertarget="climate" title="四季和天气 · ${time.date} ${time.weekday}" class="pill ${phase}" aria-label="四季和天气 ${label} 北京时间 ${time.date} ${time.weekday} ${time.clock}">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">${symbols[weather] || drawings[phase]}</svg>
         <strong>${time.clock}</strong><small>北京</small><em>${label}</em><span>${time.date}</span></button>`;
 }
 function cropName(cell) {
@@ -1068,7 +1074,8 @@ function paint(now = Date.now()) {
     const region = viewedIsland();
     const island = scouting?.island || movePreview(terrainEditor.preview());
     const time = islandTimeAt(now);
-    sky = time.phase;
+    const light = climateTime(time);
+    sky = light.phase;
     const {stages, next} = islandGrowth(island.cells, now);
     nextGrowth = next;
     const survey = !scouting && surveying();
@@ -1092,7 +1099,8 @@ function paint(now = Date.now()) {
     scene.construction(!scouting && !portStudio.active() && ['home', 'detail', 'project', 'plan'].includes(screen) && !choice?.relocate,
         previewBuilding ? choice.type : null, selected);
     if (survey) scene.highlight(screen === 'area' ? selected : null);
-    scene.setSun(time.hour);
+    scene.setSun(light.hour);
+    islandAmbience.sync();
 }
 function viewControls() {
     const needle = `<svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1781,6 +1789,7 @@ async function prepareIsland(snapshot) {
     if (game || scene) return;
     document.body.inert = true;
     farmForeground = false;
+    islandAmbience.sync();
     pauseIslandPulse();
     game = snapshot;
     folded = game.folded;
@@ -1804,8 +1813,13 @@ window.addEventListener('message', async (event) => {
     }
     if (!harborBytes) await harborReady;
     if (event.data?.wheatbay === 'suspend') {
+        // 离岛时结束试景，回来直接显示当时的北京季节和天色。
+        climatePreview = null;
+        if (scouting) scouting.climate = null;
+        if (element('climate').matches(':popover-open')) element('climate').hidePopover();
         document.body.inert = true;
         farmForeground = false;
+        islandAmbience.sync();
         cameraState.touring = false;
         pauseIslandPulse();
         preview.sync();
@@ -1834,6 +1848,7 @@ window.addEventListener('message', async (event) => {
     }
     if (event.data?.wheatbay === 'focus') {
         farmForeground = event.data.foreground;
+        islandAmbience.sync();
         preview.sync();
         scene?.sync();
         return;
@@ -2083,10 +2098,10 @@ function pulse() {
         status.innerHTML = productionStatus(here().cells[selected], now);
     }
     const climate = islandClimate(time, viewedIsland(), climatePreview);
-    if (growthChanged || sky !== time.phase || scene.month !== time.month || scene.weather!==climate.weather || scene.season!==climate.season) {
+    if (growthChanged || sky !== climateTime(time).phase || scene.month !== time.month || scene.weather!==climate.weather || scene.season!==climate.season) {
         paint(now);
     } else {
-        scene.setSun(time.hour);
+        scene.setSun(climateTime(time).hour);
     }
 }
 new MutationObserver(syncVisibility).observe(element('showcase'), {attributeFilter: ['open']});
@@ -2109,6 +2124,7 @@ function resumeIslandPulse() {
 for (const key of ['focus', 'blur', 'pageshow', 'visibilitychange']) {
     window.addEventListener(key, () => {
         pulse();
+        islandAmbience.sync();
         scene?.sync();
     });
 }

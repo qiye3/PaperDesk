@@ -116,38 +116,6 @@ function drawShore(scene) {
 }
 
 // 不随地块数量增加粒子。冬季飘雪，春秋落花叶，夏天入夜出现萤火。
-function driftingPetals(scene) {
-    const {season, night, geos, clock, world} = scene;
-    if (season === 1 && !night) {
-        return;
-    }
-    const fireflies = season === 1;
-    const material = new THREE.MeshBasicMaterial({
-        color: ['#ffd9e2', '#ffed6a', '#ffc558', '#fffefa'][season],
-    });
-    const flakes = new THREE.InstancedMesh(geos.rock, material, 72);
-    flakes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    flakes.frustumCulled = false;
-    const pose = new THREE.Object3D();
-    world.add(flakes);
-    clock.push((seconds) => {
-        for (let index = 0; index < flakes.count; index++) {
-            const phase = seconds * 1.3 + index * 4.8;
-            const height = 1 - ((index * 0.618 + seconds * 0.105) % 1);
-            const x = (index * 13.37 + seconds * 0.46) % 31 - 15.5;
-            const z = Math.sin(index * 27.16) * 12.5;
-            const y = fireflies ? 1.2 + Math.sin(phase) * 0.46 : 0.45 + height * 4.1;
-            const radius = fireflies ? 0.035 + 0.03 * Math.sin(phase) : Math.min(0.046, height, 1 - height);
-            pose.position.set(x + 0.16 * Math.sin(phase), y, z + 0.23 * Math.cos(phase));
-            pose.rotation.set(phase, index, seconds);
-            pose.scale.set(radius, radius * 0.45, radius * 1.3);
-            pose.updateMatrix();
-            flakes.setMatrixAt(index, pose.matrix);
-        }
-        flakes.instanceMatrix.needsUpdate = true;
-    });
-}
-
 // 每盏灯单独占用一个近岸位置，保留模型各自的涟漪、灯光和点击动作。
 function lampPoint(index) {
     const column = index % 8;
@@ -231,7 +199,7 @@ function landscape(state, scene) {
     const island = IslandFarm.current(state);
     drawDistricts(scene,state,island);
     drawGround(scene, island.ground);
-    climateParticles(scene);
+    climateParticles(scene,state.portLayout);
     for (const {id, x, z, width, height} of state.survey ? IslandFarm.parcels : []) {
         if (island.owned.includes(id)) {
             continue;
@@ -360,6 +328,7 @@ function drawIslandObjects(state, scene, island) {
     }
     drawPicnic(state, scene);
     drawResident(state, scene);
+    drawIslandSeasons(scene, state, island);
     if (roam) scene.pasture = drawPasture(state, scene, animals);
     scene.finish();
 }
@@ -554,6 +523,7 @@ function islandScene(state, scene) {
             frames.invalidate();
         },
         pasture: scene.pasture,
+        seasonAction:scene.seasonAction,
         placed: index => actors.react(index, true),
         month: PaperdeskTime.parts().month,
         season:scene.season, weather:scene.weather,

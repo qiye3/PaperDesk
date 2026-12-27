@@ -27,6 +27,7 @@ const reefWeather = {
     clear: {strength: 1, current: 1},
     cloudy: {strength: 0.74, current: 0.86},
     rain: {strength: 0.57, current: 1.62},
+    storm: {strength: .42, current: 1.87},
     mist: {strength: 0.44, current: 0.62},
     snow: {strength: 0.68, current: 1.16},
 };

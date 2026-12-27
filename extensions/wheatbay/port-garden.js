@@ -1,7 +1,7 @@
 // 玩家摆放、周边林地和图鉴共用 Blender 母件。配色随所在岛和季节变化。
 const portFoliage = [
     ['#417e3a', '#62a83c', '#93cc47', '#bcdf5b'],
-    ['#406d36', '#609138', '#8ebe3c', '#c1d84f'],
+    ['#174f3a', '#28753b', '#479539', '#90bd48'],
     ['#9d4d29', '#cc7028', '#e69630', '#ffcc51'],
     ['#3a7157', '#5c905e', '#87ad70', '#b2ce8a'],
 ];
@@ -16,7 +16,15 @@ function portPine(scene,x,z,size,base=.446) {
 function portTree(scene,x,z,size,base=.446,kind='oak') {
     if (kind === 'orchard') return harborModel(scene,'tree',0,{},[x,base,z,size,size,size]);
     const slender = kind==='birch';
-    const palette = portFoliage[scene.season];
+    // 树位跟随建造和移动，消雪后原树种自动恢复。果树不换冠。
+    const seasonal = !scene.preview && scene.region !== 3 && !slender;
+    const specimen = seasonal && (scene.season === 0 ? 'spring_bough' : scene.season === 3 ? 'winter_bough' : null);
+    if (specimen) {
+        harborModel(scene,specimen,0,{},[x,base,z,size,size,size,0,portNoise(x,z)*4.51]);
+        return;
+    }
+    const palette = scene.season === 2 && portNoise(x,z) > .53 ?
+        ['#903129','#c74b25','#ed7832','#ffb342'] : portFoliage[scene.season];
     const tint = slender && scene.season < 2 ? {} : Object.fromEntries(palette.map((value,i)=>['foliage.'+i,value]));
     harborModel(scene,slender?'grove_birch':'grove_oak',0,tint,[x,base,z,size,size,size,0,portNoise(x+2.3,z+7.6)*5.28]);
 }
@@ -305,7 +313,11 @@ function pondReeds(scene, ground, index, x, z) {
 function portFarmhouse(scene) {
     harborModel(scene, 'home');
     scene.smokeOutlet?.(-0.381, 1.636, -0.185);
-    scene.glow(-0.161, 0.454, 0.663, 1.77);
+    scene.glow(-0.161, 0.454, 0.663, scene.season === 3 ? 2.28 : 1.77);
+    if (scene.night && scene.season === 3 && !scene.preview) {
+        scene.glow(.317,.35,.49,1.13);
+        scene.glow(0,.936,.49,.93);
+    }
 }
 
 // 在真实格位上按周边净空缩放主宅，玩家紧挨房屋另放作物或建筑时让出相邻格。
@@ -363,6 +375,7 @@ function portFixture(scene, island, index, cell, x, z) {
     if (productionBuilding(scene, cell, x, z)) return true;
     if (cell.type !== 'house') return valleyFarm(scene, island, index, cell, x, z);
     const scale = portHomeScale(island, index);
+    scene.porchScale = scale;
     scene.smokeOutlet = (dx, dy, dz) =>
         scene.buildingSmoke.push([x + dx * scale, 0.45 + dy * scale, z + dz * scale]);
     scene.local(x, 0.448, z, 0, scale, () => portFarmhouse(scene));
@@ -381,8 +394,8 @@ function portCliffGeometries() {
 
 function portGrassBank(scene, x, z, width, depth, height, yaw, base = 0) {
     const {shape} = scene;
-    const frost = scene.weather === 'snow';
-    const top = ['#95cb48', '#91c443', '#b3b54c', '#94b674'][scene.season];
+    const frost = scene.season === 3;
+    const top = ['#9dd864', '#599b3d', '#e0a439', '#9dbda5'][scene.season];
     const courses = Math.max(1, Math.round(height / 0.69));
     const stoneHeight = height / courses;
     for (let row = 0; row < courses; row++) {

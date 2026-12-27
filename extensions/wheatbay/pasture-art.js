@@ -119,6 +119,10 @@ function pastureHome(scene, type, x, z, feeding) {
     if (type === 'apiary' || type === 'silkworm') {
         scene.shape(harborPart(scene, type, 'anchor'), x, .462, z, 1, 1, 1, harborWhite);
     } else {
+        if (scene.season === 3 && scene.region !== 3 && type === 'alpaca') {
+            harborModel(scene, 'winter_shelter', 0, {}, [x,.462,z]);
+            scene.glow(x-.38,1.034,z+.1,.66);
+        }
         harborModel(scene, 'pasture_bed', 0, {}, [x,.462,z]);
         if (feeding) harborModel(scene, 'pasture_food', 0, {}, [x,.462,z]);
     }

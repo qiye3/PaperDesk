@@ -36,7 +36,8 @@ const islandCatalog = (() => {
     }
     function seed(type, item) {
         const lock = farm.lock(game, type);
-        const name = item?.name || items.crops[type][0];
+        const variety = items.seasonalCrops[scene?.season];
+        const name = item?.name || (variety?.type === type ? variety.name : items.crops[type][0]);
         const price = farm.seedPrice(type, item);
         const count = item ? 2 : items.yields[type] || 1;
         const duration = items.duration(items.minutes[item ? 'seed' : type]);
@@ -76,7 +77,7 @@ const islandCatalog = (() => {
         for (const [type, [name]] of Object.entries(items.crops)) {
             const locked = farm.lock(game, type);
             const group = items.directory.entries['crop.' + type].group;
-            add(rows, locked ? 'later' : 'open', group, name + items.stock[type], () => seed(type));
+            add(rows, locked ? 'later' : 'open', group, name + items.stock[type] + (items.seasonalCrops.find(v=>v.type===type)?.name || ''), () => seed(type));
         }
         for (const item of game.collection.slice().reverse()) {
             if (!items.isSeed(item.kind)) continue;

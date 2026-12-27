@@ -1,6 +1,6 @@
 // 季节按北京时间，天气每三小时取一段。使用日期与岛号生成本地天气，重开不重抽。
 const islandSeasons = ['春', '夏', '秋', '冬'];
-const islandWeather = {clear: '晴', cloudy: '多云', mist: '薄雾', rain: '阵雨', snow: '落雪'};
+const islandWeather = {clear: '晴', cloudy: '多云', mist: '薄雾', rain: '阵雨', storm: '雷阵雨', snow: '落雪'};
 let climatePreview = null;
 
 function islandClimate(time, region, preview = null) {
@@ -12,59 +12,77 @@ function islandClimate(time, region, preview = null) {
     const roll = ((seed ^ (seed >>> 16)) >>> 0) % 100;
     const precipitation = [23, 28, 15, 24][season];
     let weather = 'clear';
-    if (roll < precipitation) weather = season === 3 ? 'snow' : 'rain';
+    if (roll < precipitation) weather = season === 3 ? 'snow' : season === 1 && roll < 12 ? 'storm' : 'rain';
     else if (roll < precipitation + ([1, 2, 3].includes(slot) ? 20 : 7)) weather = 'mist';
     else if (roll < precipitation + 35) weather = 'cloudy';
-    if (preview) weather = preview.weather;
+    if (preview?.weather) weather = preview.weather;
+    if (weather === 'snow' && season !== 3 || weather === 'storm' && season !== 1) weather = 'clear';
     return {season, weather};
+}
+
+// 预览仅影响光照、天气和外观。游戏时钟、生产进度与跨日判定仍取真实时间。
+function climateTime(now) {
+    const phase = climatePreview?.phase;
+    return phase ? {...now, phase, hour:{dawn:6.5,day:13,dusk:17.6,night:21}[phase]} : now;
+}
+
+function skyName(season, weather) {
+    return season === 0 && weather === 'rain' ? '春雨' : islandWeather[weather];
 }
 
 function climateMenu() {
     const sheet = document.getElementById('climate');
     const now = islandTimeAt(Date.now());
+    const reef = viewedIsland() === 3;
     const actual = islandClimate(now, viewedIsland());
-    const {season, weather} = climatePreview || actual;
-    const build = (field, key, title, picked) =>
-        '<button data-' + field + '="' + key + '" aria-pressed="' + (picked === key) + '">' + title + '</button>';
-    const seasons = islandSeasons.map((name, index) => build('season', index, name + '季', season)).join('');
-    const skies = Object.entries(islandWeather)
-        .filter(([kind]) => kind !== 'snow' || season === 3)
-        .map(([kind, name]) => build('weather', kind, name, weather))
-        .join('');
-    const title = viewedIsland() === 3 ? '海面天气' : '岛上天气';
-    const auto = islandSeasons[actual.season] + '季 · ' + islandWeather[actual.weather];
-    sheet.innerHTML =
-        '<div><b>' +
-        title +
-        '</b><button popovertarget="climate" popovertargetaction="hide" aria-label="关闭">×</button></div>' +
-        '<small>' +
-        now.date +
-        '　' +
-        now.weekday +
-        '　' +
-        auto +
-        '　每 3 小时更新</small>' +
-        '<h3>预览四季</h3><div>' +
-        seasons +
-        '</div><div>' +
-        skies +
-        '</div>' +
-        '<div><small>预览仅改变景色</small><button data-auto>恢复自动</button></div>';
+    const {season, weather} = islandClimate(now, viewedIsland(), climatePreview);
+    const phase = climatePreview?.phase || '';
+    const variety = IslandItems.seasonalCrops[season];
+    const build = (field,key,title,picked) =>
+        '<button data-'+field+'="'+key+'" aria-pressed="'+(picked===key)+'">'+title+'</button>';
+    const seasons = islandSeasons.map((name,i) => build('season',i,name+'季',season)).join('');
+    const skies = Object.keys(islandWeather)
+        .filter(kind => (kind !== 'snow' || season === 3) && (kind !== 'storm' || season === 1))
+        .map(kind => build('weather',kind,skyName(season,kind),weather)).join('');
+    const hours = Object.entries({'':'实时',dawn:'清晨',day:'白天',dusk:'黄昏',night:'夜晚'})
+        .map(([key,name]) => build('phase',key,name,phase)).join('');
+    const detail = reef ? ['春潮 · 浅青水光','盛夏 · 鱼群巡游','秋潮 · 琥珀色光束','寒潮 · 冰蓝水光'][season]
+        : ['落樱与蝴蝶','日间蝉鸣，晚间流萤','枫叶与麦捆','雪枝与冰河'][season];
+    const action = reef ? '唤起气泡' : ['摇落花瓣','唤来流萤','卷起落叶','扬起雪花'][season];
+    const play = reducedMotion.matches || !scene?.seasonAction ? '' :
+        '<button data-play>'+action+'</button>';
+    const sound = reef ? '' : '<button data-audio title="夏日蝉鸣、雨声和远雷" aria-pressed="'+islandAmbience.enabled()+'">自然声 · '+
+        (islandAmbience.enabled()?'开':'关')+'</button>';
+    sheet.innerHTML = '<div><b>'+(reef?'海面天气':'四季与天气')+'</b>' +
+        '<button popovertarget="climate" popovertargetaction="hide" aria-label="关闭">×</button></div>'+
+        '<small>北京 '+now.date+'　'+islandSeasons[actual.season]+'季 · '+skyName(actual.season,actual.weather)+
+        '　每 3 小时更新</small><h3>预览四季</h3><div>'+seasons+'</div><div>'+skies+'</div><div>'+hours+
+        '</div><section class="seasonNote">'+detail+'<br><small>时令品种　'+variety.name+
+        ' · 使用'+IslandItems.crops[variety.type][0]+'种子</small></section>'+
+        '<div>'+play+sound+'<button data-auto>恢复自动</button></div>'+
+        '<small>全年可种植，预览不影响收成和计时</small>';
     sheet.onclick = event => {
         const target = event.target.closest('button');
         if (!target || target.hasAttribute('popovertarget')) return;
-        if (target.hasAttribute('data-auto')) {
-            climatePreview = null;
-        } else if (target.dataset.season) {
-            const next = Number(target.dataset.season);
-            climatePreview = {season: next, weather: weather === 'snow' && next !== 3 ? 'clear' : weather};
-        } else {
-            climatePreview = {season, weather: target.dataset.weather};
+        if (target.hasAttribute('data-play')) {
+            sheet.hidePopover();
+            scene?.seasonAction?.();
+            scene?.size();
+            return;
         }
-        climateMenu();
-        const time = islandTimeAt(Date.now());
-        element('islandTime').outerHTML = clockFace(time);
+        if (target.hasAttribute('data-audio')) {
+            islandAmbience.toggle();
+        } else if (target.hasAttribute('data-auto')) {
+            climatePreview = null;
+        } else {
+            const next = Number(target.dataset.season ?? season);
+            const chosen = {season:next,weather:target.dataset.weather ?? weather};
+            climatePreview = {...islandClimate(now,viewedIsland(),chosen),phase:target.dataset.phase ?? phase};
+        }
+        element('islandTime').outerHTML = clockFace(islandTimeAt(Date.now()));
+        if (screen === 'detail') renderPanel();
         paint();
+        climateMenu();
     };
 }
 
@@ -75,24 +93,24 @@ function meadowStripe(x,z) {
 
 function seasonMeadow(region, season, snowy) {
     const palettes = [
-        ['#a5cf65', '#68ac50', '#c69843', '#bacdb2'],
+        ['#a4de6b', '#4e994f', '#dea44b', '#dde7ed'],
         ['#b9ce54', '#86b538', '#ca9739', '#acc1ad'],
         ['#77c9ac', '#2da9a0', '#a885bd', '#9fc1ce'],
         ['#e2cf9a', '#f8ca87', '#e6b288', '#acced7'],
     ];
     const tint = new THREE.Color(palettes[region][season]);
     const frost = new THREE.Color('#edf6fc');
-    const weight = region === 3 ? 0.075 : region === 2 ? 0.105 : [0.32, 0.16, 0.5, 0.22][season];
+    const weight = region === 3 ? 0.075 : region === 2 ? 0.105 : [0.48, 0.38, 0.64, 0.36][season];
     return (color, x, z, stripe = meadowStripe(x,z)) => {
         color.lerp(tint, weight * (0.73 + 0.43 * stripe));
-        if (snowy && region !== 3) color.lerp(frost, 0.41 + 0.43 * stripe);
+        if (season === 3 && region !== 3) color.lerp(frost, (snowy ? .68 : .46) + .27*stripe);
     };
 }
 
 function climateLight(scene) {
     const {sun, ambient, weather, night, sunset, region} = scene;
     if (region === 3) return;
-    const cloud = {clear: 0, cloudy: 0.28, rain: 0.57, snow: 0.42, mist: 0.36}[weather];
+    const cloud = {clear: 0, cloudy: 0.28, rain: 0.57, storm: .72, snow: 0.42, mist: 0.36}[weather];
     sun.intensity *= 1 - cloud;
     if (!night && !sunset) {
         ambient.color.lerp(new THREE.Color('#badcfa'), cloud);
@@ -138,10 +156,11 @@ function climateHaze(scene) {
     clock.push(t => (material.uniforms.stamp.value = t));
 }
 
-function climateParticles(scene) {
+function climateParticles(scene, layout) {
     if (scene.region === 3) return;
-    const {weather, season, world, night, clock, geos, water} = scene;
-    const rain = weather === 'rain';
+    const {weather, season, world, night, geos, water} = scene;
+    const storm = weather === 'storm';
+    const rain = weather === 'rain' || storm;
     const snow = weather === 'snow';
     if (weather !== 'clear') {
         const tint = new THREE.Color(night ? '#234063' : '#7295ab');
@@ -153,57 +172,53 @@ function climateParticles(scene) {
         world.fog.color.set(night ? '#96b4ea' : '#e2f2f4');
         world.fog.density = 0.00222;
     }
-    if (!rain && !snow) {
-        if (season !== 3) driftingPetals(scene);
-        return;
-    }
-    const count = rain ? 1180 : 810;
-    const material = new THREE.MeshBasicMaterial({
-        color: rain ? '#c7edff' : '#ffffff',
-        transparent: true,
-        depthWrite: false,
-        opacity: rain ? 0.49 : 0.93,
-    });
-    const drops = new THREE.InstancedMesh(rain ? geos.box : geos.round, material, count);
-    drops.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    drops.frustumCulled = false;
-    world.add(drops);
-    const pose = new THREE.Object3D();
-    const splashes = rain ? new THREE.InstancedMesh(new THREE.RingGeometry(0.82, 1, 12), material, 98) : null;
-    if (splashes) {
-        splashes.frustumCulled = false;
-        world.add(splashes);
-    }
-    const seeds = Array.from({length: count}, (_, i) => ({
-        x: ((i * 17.5351) % 58) - 29,
-        z: ((i * 11.5973) % 52) - 26,
-        start: portNoise(i, 25),
-        rate: portNoise(46, i),
-        phase: i * 2.4,
-    }));
-    clock.push(seconds => {
-        for (const [i, {x, z, start, rate, phase}] of seeds.entries()) {
-            const t = (seconds * (rain ? 1.41 + rate * 0.19 : 0.086 + rate * 0.07) + start) % 1;
-            const arc = Math.sin(phase + seconds * 0.9);
-            const drift = rain ? 2.9 * t : arc * 0.57 + t * 2.1;
-            const size = rain ? 0.023 : 0.024 + 0.032 * rate;
-            pose.position.set(x + drift, 8 * (1 - t) + 0.45, z + (rain ? -0.71 * t : 0.76 * arc));
-            pose.scale.set(size, rain ? 0.32 + rate * 0.18 : size, size);
-            pose.rotation.set(0.07, 0, rain ? 0.35 : 0);
-            pose.updateMatrix();
-            drops.setMatrixAt(i, pose.matrix);
-            if (splashes && i < splashes.count) {
-                const radius = 0.23 * ((t + 0.37) % 1);
-                const east = x + 2.9;
-                const sea = islandTheme(scene.region).coast(east, z, false) > 0.81 || waterDepth(east, z) > 0;
-                pose.position.set(east, sea ? 0.039 : 0.469, z - 0.71);
-                pose.rotation.set(-Math.PI / 2, 0, 0);
-                pose.scale.setScalar(radius);
-                pose.updateMatrix();
-                splashes.setMatrixAt(i, pose.matrix);
-            }
+    if (!rain && !snow) return;
+    if (storm && !reducedMotion.matches) summerLightning(scene);
+    const count = storm ? 1450 : rain ? (season === 0 ? 860 : 1180) : 810;
+    // 初始位置只上传一次。用岛景时钟在 GPU 上计算雨线、雪片和水花，切到后台自然暂停。
+    const motion = storm ? 'storm' : rain ? (season === 0 ? 'drizzle' : 'rain') : 'snow';
+    function precipitation(geometry, total, splash) {
+        const material = new THREE.MeshBasicMaterial({
+            color: rain ? '#c7edff' : '#ffffff', transparent:true, depthWrite:false,
+            opacity: rain ? (storm ? .57 : .44) : .91,
+        });
+        material.customProgramCacheKey = () => 'precipitation.'+motion+'.'+splash;
+        material.onBeforeCompile = shader => {
+            shader.uniforms.fallTime = water.uniforms.time;
+            const travel = splash ? `
+                float size = .221 * fract(progress+.37);
+                vec3 transformed = vec3(position.x,0.,-position.y) * size;
+            ` : rain ? `
+                vec3 line = position * vec3(.021,${storm ? '.49' : season === 0 ? '.155' : '.32'}+rate*.165,.021);
+                vec3 transformed = vec3(line.x-.35*line.y,line.y,line.z+.078*line.y);
+                transformed += vec3(2.9*progress,8.45-8.*progress,-.71*progress);
+            ` : `
+                float arc = sin(seed*46. + fallTime*.9);
+                vec3 transformed = position*(.023+.032*rate) + vec3(arc*.57+progress*2.1, 8.45-8.*progress, .76*arc);
+            `;
+            shader.vertexShader = 'uniform float fallTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+                vec2 origin = instanceMatrix[3].xz;
+                float seed = fract(origin.x*.563 + origin.y*.767);
+                float rate = fract(origin.y*.381 - origin.x*.951);
+                float progress = fract(fallTime * (${rain ? '1.41+rate*.19' : '.086+rate*.07'}) + seed);
+                ${travel}
+            `);
+        };
+        const batch = new THREE.InstancedMesh(geometry,material,total);
+        batch.frustumCulled = false;
+        const matrix = new THREE.Matrix4();
+        for (let i=0;i<total;i++) {
+            const x = i*17.5351%58-29, z = i*11.5973%52-26;
+            const east = x+2.9, south = z-.71;
+            if (splash) {
+                const sea = islandTheme(scene.region).coast(east,south,false)>.81 ||
+                    waterDepth(east,south)>0 || valleyDepth(east,south,scene.region,layout)>0;
+                matrix.setPosition(east,sea ? .039 : .469,south);
+            } else matrix.setPosition(x,0,z);
+            batch.setMatrixAt(i,matrix);
         }
-        if (splashes) splashes.instanceMatrix.needsUpdate = true;
-        drops.instanceMatrix.needsUpdate = true;
-    });
+        world.add(batch);
+    }
+    precipitation(rain ? geos.box : geos.round,count,false);
+    if (rain) precipitation(new THREE.RingGeometry(.82,1,12),98,true);
 }

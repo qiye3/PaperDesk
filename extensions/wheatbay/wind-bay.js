@@ -169,7 +169,7 @@ function windCrop(scene, batches, site, x, z, kind) {
         return;
     }
     const plant = batches[kind];
-    const snowy = scene.weather === 'snow';
+    const snowy = scene.season === 3;
     const height = plant.height * (0.834 + seed * 0.313 + Math.cos(x * 1.83 + z) * 0.074);
     const tint = snowy && seed < 0.66 ? '#e7f4ff' : plant.colors[Math.floor(seed * 3)];
     const light = 0.853 + 0.117 * Math.sin(x * 4.7 + z * 2.5) + 0.276 * drift;
@@ -186,7 +186,7 @@ function windFields(scene, island, layout) {
         ['#d5ab61', '#e2b663', '#eecb80'],
     ][scene.season];
     const spring = scene.season === 0;
-    const snowy = scene.weather === 'snow';
+    const snowy = scene.season === 3;
     const lift = snowy ? 0.51 : spring ? 0.81 : 1;
     const batches = {
         wheat: {instances: [], colors: straw, height: 0.784 * lift},
@@ -299,7 +299,7 @@ function windTulipBorder(scene, site) {
             const turn = Math.max(0, south - 8);
             const bank = riverEast(Math.min(south, 8)) - 1.185 * turn - 0.051 * turn ** 2;
             const east = bank - 3.223 + row * 0.547 + seed * 0.159;
-            const hue = scene.weather === 'snow' ? '#fff3e7' : palette[Math.floor(seed * palette.length)];
+            const hue = scene.season === 3 ? '#fff3e7' : palette[Math.floor(seed * palette.length)];
             if (!site(east, south) || seed < 0.083) {
                 continue;
             }

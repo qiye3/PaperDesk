@@ -100,7 +100,7 @@ function residentRoute(state) {
 }
 
 // 每段只沿一条格边走。拐弯时先收脚再转身，避免从两格水面之间斜穿。
-function residentWalk(route, island, {root, body, head, eyes, arms, legs}) {
+function residentWalk(route, island, {root, body, head, eyes, arms, legs}, porch = false) {
     const stepTime = 0.92;
     const stops = {picnic: 10, home: route.length === 1 ? 15 : 4.2, pond: 9.6, field: 3, tree: 12, walk: 8};
     const segments = [];
@@ -156,11 +156,11 @@ function residentWalk(route, island, {root, body, head, eyes, arms, legs}) {
         const stride = Math.sin(f * Math.PI * 2) * motion;
         const idle = ease(elapsed / 0.55) * ease((pause - elapsed) / 0.55);
         // 在池边歇脚，在树下打盹。双脚向前伸，起身站稳后再转向下一格。
-        const sit = pause >= 8 ? ease((elapsed - (resting ? 4 : 0.7)) / 0.9) *
+        const sit = porch ? 1 : pause >= 8 ? ease((elapsed - (resting ? 4 : 0.7)) / 0.9) *
             ease((pause - elapsed - 2.35) / 0.94) : 0;
-        const nap = stop === 'tree' || resting ? sit * ease((elapsed - 2.1) / 1.5) : 0;
-        const stretch = pause >= 8 ? ease((elapsed - pause + 2.32) / 0.68) * ease((pause - elapsed - 0.4) / 0.64) : 0;
-        const wave = stop === 'home' ? idle * ease((3.8 - elapsed) / 0.5) : 0;
+        const nap = porch ? 0 : stop === 'tree' || resting ? sit * ease((elapsed - 2.1) / 1.5) : 0;
+        const stretch = !porch && pause >= 8 ? ease((elapsed - pause + 2.32) / 0.68) * ease((pause - elapsed - 0.4) / 0.64) : 0;
+        const wave = !porch && stop === 'home' ? idle * ease((3.8 - elapsed) / 0.5) : 0;
         const lookDown = stop === 'pond' || stop === 'field' ? idle : 0;
         body.position.y = 0.36 - 0.185 * sit + 0.022 * stretch + 0.032 * Math.abs(stride) + 0.008 * Math.sin(seconds * 3);
         body.rotation.x = -0.14 * sit - 0.12 * stretch;
@@ -239,8 +239,11 @@ function residentSpeech(scene, hat, body) {
         point.y = (1 - point.y) * innerHeight / 2 - 0.42 * pixels;
     }
     function show() {
-        const line = residentLine(game, PaperdeskTime.parts().hour, body.position.y < 0.24,
-            recentGreetings.length === 0, recentGreetings);
+        const seasons = ['帽檐上又落了一片樱花。', '你看，草丛里有小灯！', '接住这片枫叶了吗？', '我在这儿接雪花呢。'];
+        const useSeason = tapped && !reducedMotion.matches && scene.seasonAction &&
+            recentGreetings.at(-1) !== seasons[scene.season];
+        const line = useSeason ? seasons[scene.season] : residentLine(game, climateTime(islandTimeAt(Date.now())).hour,
+            body.position.y < 0.24, recentGreetings.length === 0, recentGreetings);
         recentGreetings.push(line);
         if (recentGreetings.length > 5) {
             recentGreetings.shift();
@@ -299,6 +302,7 @@ function residentSpeech(scene, hat, body) {
             setTimeout(() => marker.removeEventListener('click', stop, true), 0);
         }
         tapped = true;
+        if (!reducedMotion.matches) scene.seasonAction?.(hat.matrixWorld.elements[12],hat.matrixWorld.elements[14]);
         show();
         update();
         return true;
@@ -308,7 +312,14 @@ function residentSpeech(scene, hat, body) {
 }
 
 function drawResident(state, scene) {
-    const route = residentRoute(state);
+    let route = residentRoute(state);
+    const porch = scene.night && scene.season === 3 && !state.picnic?.serving &&
+        !state.survey && !state.tending && route[0]?.stop === 'home' && [undefined,'path'].includes(IslandFarm.current(state).cells[route[0].index]?.type);
+    if (porch) {
+        route = [route[0]];
+        const [x,z] = farmPoint(route[0].index);
+        harborModel(scene,'porch_seat',0,{},[x,.45,z,1,1,1,0,route[0].yaw]);
+    }
     scene.residentTrail = route;
     if (!route.length) {
         return;
@@ -360,7 +371,7 @@ function drawResident(state, scene) {
     shadow.scale.set(0.33, 0.009, 0.234);
     world.add(shadow);
     const pose = new THREE.Matrix4();
-    const walk = residentWalk(route, IslandFarm.current(state), {root, body, head, eyes, arms, legs});
+    const walk = residentWalk(route, IslandFarm.current(state), {root, body, head, eyes, arms, legs}, porch);
     const receive = picnicReaction(state, scene, {root, arms, head, body, hat}, route);
     let lastTime;
     scene.clock.push((seconds) => {
@@ -369,6 +380,7 @@ function drawResident(state, scene) {
         }
         lastTime = seconds;
         const sitting = walk(receive.time(seconds));
+        if (porch) root.position.y += .18;
         mouth.scale.y = bubble.hidden ? 0.38 : 0.76 + 0.23 * Math.sin(seconds * 13.4);
         if (night) {
             arms[1].rotation.x = arms[1].rotation.x * 0.2 - 0.62 - 0.32 * sitting;

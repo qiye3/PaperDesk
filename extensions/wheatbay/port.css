@@ -916,7 +916,19 @@ body[data-island='2'] {
     background: #16594f;
     color: white;
 }
-#climate > div:last-child {
+#climate .seasonNote {
+    border-radius: 12px;
+    margin: 13px 0 10px;
+    background: #e9f0df;
+    padding: 9px 12px;
+    font-size: 14px;
+    line-height: 1.65;
+}
+#climate {
+    max-height: calc(100dvh - 98px);
+    overflow-y: auto;
+}
+#climate > div:last-of-type {
     margin: 14px 0 0;
 }
 @media (max-width: 1165px) {

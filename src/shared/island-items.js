@@ -59,6 +59,13 @@
         pumpkin: ['南瓜', '一种带橙色棱纹的瓜。', '可以喂山羊或羊驼。', 240, 8],
         mulberry: ['桑树苗', '一株结紫色桑葚的桑苗。', '收下的桑叶可以喂家蚕。', 240, 10, '桑叶'],
     };
+    // 时令品种共用原作物的种子、库存和配方，只在岛上切换成熟后的外形。
+    const seasonalCrops = [
+        {type:'strawberry', model:'blush_berry', name:'桃粉草莓'},
+        {type:'tomato', model:'sun_tomato', name:'金珠番茄'},
+        {type:'pumpkin', model:'cream_pumpkin', name:'奶油南瓜'},
+        {type:'cabbage', model:'violet_cabbage', name:'紫叶卷心菜'},
+    ];
     const animals = {
         mallard: ['白鸭', '一只橙嘴白羽的家鸭。', 2, 'rice', 'egg', 1, 240],
         quail: ['鹌鹑', '一只有褐色条纹和冠羽的鹌鹑。', 6, 'rice', 'egg', 2, 420],
@@ -497,7 +504,7 @@
     const directory = {volumes, entries};
 
     const api = {
-        directory, processes, animals, gardenCrops, upgrades, storedDescription, buildingMaterials, cropLevels, yields, islandGates,
+        directory, processes, animals, seasonalCrops, gardenCrops, upgrades, storedDescription, buildingMaterials, cropLevels, yields, islandGates,
         families, isSeed, onSea, nextKind, localOffer,
         terrain,
         minutes,

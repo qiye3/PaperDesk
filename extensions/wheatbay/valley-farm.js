@@ -85,7 +85,9 @@ function valleyFarm(scene, island, index, cell, x, z) {
             const scale = .32 + .68 * progress;
             // 甘蔗和杉树按整株长高，只有玉米穗和棉铃需要分阶段显示。
             const growing = progress < .55 && (type === 'corn' || type === 'cotton');
-            harborModel(scene, type, 0, growing ? {growing} : {}, [x, .533, z, scale, scale, scale, 0, .14]);
+            const variety = IslandItems.seasonalCrops[scene.season];
+            const kind = !scene.preview && progress >= .55 && variety?.type === type ? variety.model : type;
+            harborModel(scene, kind, 0, growing ? {growing} : {}, [x, .533, z, scale, scale, scale, 0, .14]);
         } else {
             valleyCrop(scene, x, z, type, progress, IslandItems.colors[cell.color]);
         }

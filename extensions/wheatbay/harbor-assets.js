@@ -27,7 +27,8 @@ function harborMesh(spec, snow, bright, paint, colors, layer) {
             const tint = new THREE.Color(r, g, b);
             if (name === 'coral.main' && paint)
                 tint.set(['#fc685c', '#ff8863', '#bf4695', '#dc3940', '#f489ae'][paint]);
-            if (name.startsWith('treeLeaf') && colors.season === 2) tint.lerp(new THREE.Color('#e89726'), 0.49);
+            if (name.startsWith('treeLeaf') && colors.season === 1) tint.lerp(new THREE.Color('#157044'), .45);
+            if (name.startsWith('treeLeaf') && colors.season === 2) tint.lerp(new THREE.Color('#f49d1c'), .69);
             if (name.startsWith('treeLeaf') && colors.season === 3) tint.lerp(new THREE.Color('#629b77'), 0.38);
             if (Object.hasOwn(colors, name)) tint.set(colors[name]);
             if (glass) tint.set('#ffdb83');
@@ -79,12 +80,12 @@ function harborMesh(spec, snow, bright, paint, colors, layer) {
     return mesh;
 }
 
-// 同色的多个实例只上传一份几何，窗灯和自发光单独成批，积雪只在下雪时加入。
+// 同色的多个实例只上传一份几何，窗灯和自发光单独成批，入冬后即使雪停也保留积雪。
 function harborPart(scene, id, layer, paint = 0, palette = {}) {
     const files = harborFiles[id];
     if (!files) throw Error('缺少 Blender 模型 ' + id);
     const snow =
-        scene.weather === 'snow' && !scene.preview && files[0].groups.some(([name]) => name.startsWith('snow'));
+        (scene.weather === 'snow' || scene.season === 3) && scene.region !== 3 && !scene.preview && files[0].groups.some(([name]) => name.startsWith('snow'));
     const bright = !!scene.bright && files[0].groups.some(([name]) => name.startsWith('glass'));
     const season = files[0].groups.some(([name]) => name.startsWith('treeLeaf')) ? scene.season : 0;
     const colors = {...palette, season};
