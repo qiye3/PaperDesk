@@ -27,9 +27,12 @@ const theme = EditorView.theme({
     '.cm-line': {padding: '0 12px'},
     '.cm-gutters': {backgroundColor: '#1f1f1f', color: '#858585', border: 'none'},
     '.cm-activeLineGutter': {backgroundColor: '#292929', color: '#cccccc'},
-    '.cm-activeLine': {backgroundColor: '#252525'},
+    // 选区画在文本层下方，当前行用半透明底色，避免遮住行内选区。
+    '.cm-activeLine': {backgroundColor: '#ffffff07'},
     '.cm-cursor': {borderLeftColor: '#aeafad'},
-    '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': {backgroundColor: '#264f78'},
+    '.cm-selectionBackground': {backgroundColor: '#3a5068'},
+    '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': {backgroundColor: '#315f92'},
+    '.cm-content ::selection': {color: '#f5f9ff'},
     '.cm-matchingBracket': {backgroundColor: '#3a3d41', outline: '1px solid #888'},
 }, {dark: true});
 
