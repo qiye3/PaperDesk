@@ -199,6 +199,10 @@ function drawPortLayout(scene, island, layout) {
         const {scale, radius} = PortLayout.catalog[kind];
         const yaw = (turn * Math.PI) / 12;
         const base = portHeight(piece, scene.region, scene.portBanks);
+        if (kind === 'kitty' && scene.catHomes) {
+            scene.catHomes.push({x, z, yaw, size, height: base});
+            continue;
+        }
         const width = size * radius * 2.9;
         if (Object.hasOwn(seasonalPieces, kind) && districtOf(kind) === scene.region) {
             // 只登记本次真正绘出的陈设，布景收起或被经营格遮挡后不留点击区。

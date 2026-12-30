@@ -41,7 +41,16 @@ const pastureLand = 1;
 const pastureShore = 2;
 const pasturePool = 3;
 
-function pastureGround(state, trail = [], bank = null) {
+// 三种桥的桥台都伸出图鉴占地圆，按 Blender 桥板和桥桩的外沿留出落脚距离。
+function pastureBridgeCovers(piece, dx, dz) {
+    const yaw = piece.turn * Math.PI / 12;
+    const along = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+    const across = dz * Math.cos(yaw) + dx * Math.sin(yaw);
+    const length = piece.kind === 'bridge' ? 2.02 : 2.2;
+    return Math.abs(along) < length * piece.size + .42 && Math.abs(across) < .69 * piece.size + .42;
+}
+
+function pastureGround(state, trail = [], bank = null, kittyExits = null) {
     const island = IslandFarm.current(state);
     const {side, positions} = IslandFarm;
     const region = state.current;
@@ -71,12 +80,22 @@ function pastureGround(state, trail = [], bank = null) {
         }
     }
     // 只在编辑完成或岛景变化时更新摆件净空，不逐帧检查碰撞。
-    function exclude(x, z, radius) {
+    function exclude(x, z, radius, piece = null) {
+        const bridge = piece && PortLayout.catalog[piece.kind].zone === 'bridge';
         const cx = x + (side - 1) / 2, cz = z + (side - 1) / 2;
         for (let row = Math.max(0, Math.ceil(cz-radius)); row <= Math.min(side-1, cz+radius); row++) {
             for (let col = Math.max(0, Math.ceil(cx-radius)); col <= Math.min(side-1, cx+radius); col++) {
-                if ((row-cz)**2 + (col-cx)**2 < radius*radius) {
-                    free[row*side+col] = 0;
+                const dx = col - cx;
+                const dz = row - cz;
+                if (bridge ? pastureBridgeCovers(piece, dx, dz) : dx * dx + dz * dz < radius * radius) {
+                    const tile = row * side + col;
+                    // 猫可以走出自己的摆件净空。若与其他禁行范围相交，仍须绕开。
+                    if (kittyExits && piece?.kind === 'kitty' && free[tile] === pastureLand) {
+                        kittyExits.set(tile, piece);
+                    } else {
+                        kittyExits?.delete(tile);
+                    }
+                    free[tile] = 0;
                 }
             }
         }
@@ -89,7 +108,11 @@ function pastureGround(state, trail = [], bank = null) {
         if (portConflict(island, piece, region, layout)) {
             continue;
         }
-        exclude(piece.x, piece.z, definition.radius * piece.size + .36);
+        if (definition.zone === 'bridge') {
+            exclude(piece.x, piece.z, 2.31 * piece.size + .6, piece);
+        } else {
+            exclude(piece.x, piece.z, definition.radius * piece.size + .36, piece);
+        }
     }
     for (const i of positions) {
         if (island.cells[i]?.type === 'house') {
@@ -98,6 +121,7 @@ function pastureGround(state, trail = [], bank = null) {
     }
     for (const stop of trail) {
         free[stop.index] = 0;
+        kittyExits?.delete(stop.index);
     }
     return free;
 }
@@ -772,5 +796,5 @@ function pastureWalk(free, entries, night, memory = new Map(), weather = 'clear'
         }
         return animal.kind === 'silkworm' ? '爬行中' : '散步中';
     }
-    return {herd, step, interact, status, canSwim, swimTarget};
+    return {herd, occupied, step, interact, status, canSwim, swimTarget};
 }

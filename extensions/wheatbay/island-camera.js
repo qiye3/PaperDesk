@@ -216,7 +216,7 @@ function islandCamera({view, cam, gl, port, region}, invalidate, tap) {
     }
     function zoom(factor) {
         stopTour();
-        state.scale = THREE.MathUtils.clamp(state.scale * factor, 1, 6);
+        state.scale = THREE.MathUtils.clamp(state.scale * factor, 1, Math.max(6, state.scale));
         if (state.scale === 1) {
             state.east = 0;
             state.south = 0;

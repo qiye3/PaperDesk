@@ -399,7 +399,7 @@ function pastureLevel(animal, pose, bank, ground) {
     }
 }
 
-function drawPasture(state, scene, entries) {
+function drawPasture(state, scene, entries, kittyExits) {
     if (!entries.length) {
         if (!state.survey && !portStudio.active()) {
             pastureMemory.delete(state.current);
@@ -409,7 +409,7 @@ function drawPasture(state, scene, entries) {
     const memory = pastureMemory.get(state.current) || new Map();
     pastureMemory.set(state.current, memory);
     const bank = pastureBank(scene, entries);
-    const free = pastureGround(state, scene.residentTrail, bank);
+    const free = pastureGround(state, scene.residentTrail, bank, kittyExits);
     const weather = scene.region === 3 ? 'clear' : scene.weather;
     const flock = pastureWalk(free, entries, scene.night, memory, weather);
     const island = IslandFarm.current(state);
@@ -588,5 +588,5 @@ function drawPasture(state, scene, entries) {
         }
         return chosen?.home;
     }
-    return {interact, pick, status: flock.status, canSwim: flock.canSwim};
+    return {interact, pick, status: flock.status, canSwim: flock.canSwim, free, occupied: flock.occupied};
 }

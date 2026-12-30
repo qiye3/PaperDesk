@@ -13,6 +13,8 @@ let destination = null;
 let choice = null;
 let lastPaint = '';
 let selectedIsland = 0;
+let selectedKitty = null;
+let kittyView = null;
 // 海图试览只有展示用的岛和镜头。实际经营对象、余额和操作草稿始终指向原岛。
 let scouting = null;
 const viewedIsland = () => scouting?.index ?? game.current;
@@ -1098,7 +1100,8 @@ function paint(now = Date.now()) {
     const climate = islandClimate(time, region, climatePreview);
     const picnicView = screen === 'picnic' ? selected : null;
     const tending = Boolean(scouting || portStudio.active() || ['moving', 'terrain', 'stored', 'plan', 'picnic'].includes(screen)) &&
-        Object.values(island.cells).some(cell => Object.hasOwn(items.animals, cell.type));
+        (portLayout.pieces.some(piece => piece.kind === 'kitty') ||
+            Object.values(island.cells).some(cell => Object.hasOwn(items.animals, cell.type)));
     const key = JSON.stringify([tending, region, island, game.picnic?.version, picnicView, sky, time.month, climate, stages, survey, portLayout]);
     syncVisibility();
     if (key !== lastPaint) {
@@ -1154,17 +1157,21 @@ function renderPanel() {
     const tray = element('tray');
     document.body.classList.toggle('choosingPicnic', screen === 'picnic');
     previewItem = null;
-    tray.hidden = !surveying() && !['picnic', 'choices', 'plan', 'project', 'stored', 'moving', 'detail', 'terrain'].includes(screen);
+    tray.hidden = !surveying() && !['picnic', 'choices', 'plan', 'project', 'stored', 'moving', 'detail', 'terrain', 'kitty'].includes(screen);
     tray.classList.toggle('surveyBar', surveying());
     tray.classList.toggle('terrainBar', screen === 'terrain');
     tray.classList.toggle('planning', ['picnic', 'plan', 'stored', 'moving'].includes(screen));
-    tray.classList.toggle('plotTray', screen === 'detail' || screen === 'project');
+    tray.classList.toggle('plotTray', ['detail', 'project', 'kitty'].includes(screen));
     tray.replaceChildren();
     if (screen === 'picnic') {
         tray.innerHTML = picnicTray();
     }
     if (screen === 'project') tray.innerHTML = projects.tray();
     if (screen === 'detail') tray.innerHTML = detail();
+    if (screen === 'kitty') {
+        tray.innerHTML = kittyTray();
+        updateKittyStatus();
+    }
     if (surveying()) tray.innerHTML = expansion();
     if (screen === 'terrain') tray.innerHTML = terrainEditor.card();
     if (screen === 'choices') tray.innerHTML = button('sow', '种植', 'trayPay') + button('build', '建造', 'trayLink') +
@@ -1195,6 +1202,13 @@ function renderPanel() {
 }
 
 function render() {
+    if (kittyView && screen !== 'kitty') {
+        if (screen === 'home') {
+            Object.assign(cameraState, kittyView);
+        }
+        selectedKitty = null;
+        kittyView = null;
+    }
     document.body.classList.add('paperPort');
     document.body.dataset.island = viewedIsland();
     if (scouting) return renderExcursion();
@@ -1295,13 +1309,56 @@ atlas.addEventListener('click', event => {
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) closeMap();
 });
 // 点到外出的动物时，经营操作仍发送给它的原格，不能误收脚下其它地块。
-function inspectAnimal(index, event) {
+function suppressAnimalClick(event) {
     const marker = event.target.closest('[data-op="cell"]');
     if (marker) {
         const stop = click => click.stopImmediatePropagation();
         marker.addEventListener('click', stop, {once:true, capture:true});
         setTimeout(() => marker.removeEventListener('click', stop, true), 0);
     }
+}
+
+function inspectKitty(key, event) {
+    suppressAnimalClick(event);
+    selected = null;
+    choice = null;
+    destination = null;
+    kittyView ??= {...cameraState, touring: false};
+    selectedKitty = key;
+    screen = 'kitty';
+    scene.kitties.interact(key);
+    render();
+}
+
+function kittyTray() {
+    const actions = [['rub', '摸摸'], ['wash', '舔毛'], ['sleep', '睡觉'], ['walk', '散步'], ['back', '唤回']];
+    const controls = actions.map(([action, name]) =>
+        button('kittyAction', name, 'trayLink', 'data-action="' + action + '"'));
+    return '<div class="plotInfo"><b>' + items.directory.entries['port.kitty'].name +
+        '</b><small id="kittyStatus"></small></div>' + controls.join('') +
+        button('home', '×', 'trayClose', 'aria-label="关闭阿橘互动"');
+}
+
+function updateKittyStatus() {
+    const status = element('kittyStatus');
+    if (!status) {
+        return;
+    }
+    const text = scene?.kitties?.status(selectedKitty);
+    if (!text) {
+        return;
+    }
+    if (status.textContent !== text) {
+        status.textContent = text;
+        const sleep = element('tray').querySelector('[data-action="sleep"],[data-action="stretch"]');
+        const asleep = text === kittyActions.sleep;
+        sleep.dataset.action = asleep ? 'stretch' : 'sleep';
+        sleep.textContent = asleep ? '叫醒' : '睡觉';
+    }
+}
+
+function inspectAnimal(index, event) {
+    suppressAnimalClick(event);
     choice = destination = null;
     selected = index;
     category = 'sow';
@@ -1582,6 +1639,13 @@ function handleButton(target) {
         case 'redoGround':
         case 'undoGround':
             return terrainEditor.handle(op, type);
+        case 'kittyAction':
+            if (screen === 'kitty') {
+                scene.kitties?.interact(selectedKitty, target.dataset.action);
+                scene.size();
+                updateKittyStatus();
+            }
+            return;
         case 'petAnimal':
         case 'recallAnimal':
         case 'swimAnimal':
@@ -2089,6 +2153,9 @@ function pulse() {
     }
     lastSecond = second;
     if (screen === 'detail') updateAnimalStatus();
+    if (screen === 'kitty') {
+        updateKittyStatus();
+    }
     if (picnicDialog.open && picnicTab === 'oven' && game.picnic.batch?.due <= now &&
         picnicDialog.querySelector('[data-task=collect]:disabled')) {
         openPicnic('oven');

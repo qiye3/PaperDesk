@@ -235,6 +235,10 @@ function drawBuilding(scene, cell, x, z) {
 }
 function landscape(state, scene) {
     const island = IslandFarm.current(state);
+    const roam = !state.survey && !state.tending && !reducedMotion.matches;
+    if (roam) {
+        scene.catHomes = [];
+    }
     drawDistricts(scene,state,island);
     drawGround(scene, island.ground);
     climateParticles(scene,state.portLayout);
@@ -281,7 +285,7 @@ function landscape(state, scene) {
     }
     // 草地细节没有碰撞和经营效果，随占地消失，不另建动画或交互节点。
     if (!scene.port) scatterGrass(state, scene, island);
-    drawIslandObjects(state, scene, island);
+    drawIslandObjects(state, scene, island, roam);
 }
 function scatterGrass(state, scene, island) {
     for (const position of IslandFarm.positions) {
@@ -316,9 +320,8 @@ function scatterGrass(state, scene, island) {
         }
     }
 }
-function drawIslandObjects(state, scene, island) {
+function drawIslandObjects(state, scene, island, roam) {
     const animals = [];
-    const roam = !state.survey && !state.tending && !reducedMotion.matches;
     for (const [number, cell] of Object.entries(island.cells)) {
         const [x, z] = farmPoint(Number(number));
         if (cell.type === 'picnic') {
@@ -367,7 +370,11 @@ function drawIslandObjects(state, scene, island) {
     drawPicnic(state, scene);
     drawResident(state, scene);
     drawIslandSeasons(scene, state, island);
-    if (roam) scene.pasture = drawPasture(state, scene, animals);
+    if (roam) {
+        const kittyExits = scene.catHomes.length ? new Map() : null;
+        scene.pasture = drawPasture(state, scene, animals, kittyExits);
+        scene.kitties = drawKitties(scene, state, island, kittyExits);
+    }
     scene.finish();
 }
 // 动画时钟跟随岛景。生产状态只在场景重建时读取，不用动效计时判断是否成熟。
@@ -416,6 +423,11 @@ function animateCollectibles(state, scene) {
     // 地块按钮和模型都可触发动效。只在松开鼠标时做一次拾取。
     function tap(event) {
         if (scene.greet?.(event)) {
+            return;
+        }
+        const cat = scene.kitties?.pick(event);
+        if (cat !== undefined) {
+            inspectKitty(cat, event);
             return;
         }
         const pet = scene.pasture?.pick(event);
@@ -566,6 +578,7 @@ function islandScene(state, scene) {
             frames.invalidate();
         },
         pasture: scene.pasture,
+        kitties: scene.kitties,
         seasonAction:scene.seasonAction,
         placed: index => actors.react(index, true),
         month: PaperdeskTime.parts().month,
