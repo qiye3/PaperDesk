@@ -124,11 +124,37 @@
         return prism.highlight(code, grammar, name);
     }
 
-    function render(code, info = '') {
+    // 复盘可展开十几万字的测试模板。按行分批高亮，超长数据行直接转义，不拆散或丢掉原文。
+    function highlightListing(code, info) {
+        if (code.length <= 65536) {
+            return highlight(code, info);
+        }
+        const chunks = [];
+        let batch = '';
+        for (const line of code.split(/(?<=\n)/)) {
+            if (batch.length + line.length > 32768 || line.length > 8192) {
+                chunks.push(highlight(batch, info));
+                batch = '';
+            }
+            if (line.length > 8192) {
+                chunks.push(escape(line));
+            } else {
+                batch += line;
+            }
+        }
+        chunks.push(highlight(batch, info));
+        return chunks.join('');
+    }
+
+    function renderReview(code, info) {
+        return render(code, info, highlightListing);
+    }
+
+    function render(code, info = '', colorize = highlight) {
         const name = language(info);
         const className = typeof prism.languages[name] === 'object' ? ` class="language-${escape(name)}"` : '';
         const tail = code.endsWith('\n') ? codeTailMarkup : '';
-        return `<pre class="code-block"><code data-lang="${escape(info)}"${className}>${highlight(code, info)}${tail}</code></pre>`;
+        return `<pre class="code-block"><code data-lang="${escape(info)}"${className}>${colorize(code, info)}${tail}</code></pre>`;
     }
 
     function capturePoint(code, node, offset) {
@@ -398,5 +424,5 @@
         editor.rich.addEventListener('compositionend', schedule);
     }
 
-    return {render, highlight, language, bindEditor, pythonRanges, codeEdit};
+    return {render, renderReview, highlight, language, bindEditor, pythonRanges, codeEdit};
 });

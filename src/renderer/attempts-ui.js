@@ -450,9 +450,72 @@ window.PaperdeskAttemptsUI = {
             }).join('');
         }
 
-        function questionHTML(attempt, index) {
+        function reviewCode(attempt, index) {
+            const question = attempt.questions[index];
+            const answer = attempt.answers[index];
+            if (question.type !== '代码题' || !answer?.trim()) {
+                return null;
+            }
+            const stored = attempt.codeAnswers?.[index];
+            let language = stored?.language;
+            let source = stored?.sources?.[language];
+            if (!source || PaperdeskCoding.markdown(stored) !== answer) {
+                // 旧记录可能只剩 Markdown。只有整份答案是一个代码块时才切换显示范围。
+                const blocks = marked.lexer(answer).filter(item => item.type !== 'space');
+                if (blocks.length !== 1 || blocks[0].type !== 'code') {
+                    return null;
+                }
+                language = PaperdeskCode.language(blocks[0].lang || question.coding?.language);
+                source = blocks[0].text;
+            }
+            const section = language === 'python' && PaperdeskCoding.pythonAnswerSection(question.coding?.starter?.python);
+            let body = null;
+            if (section) {
+                // Markdown 解析会移除围栏前的一个换行。
+                body = section.extract(source) ?? section.extract(source + '\n');
+            }
+            return {language, source, body};
+        }
+
+        function codeControls(code) {
+            if (!code) {
+                return '';
+            }
+            const scope = code.body == null ? '' : '<button class="btn small" data-review-scope>完整代码</button>';
+            return `<span class="review-code-tools">${scope}
+                <button class="btn small" data-review-wrap aria-label="自动折行" aria-pressed="false" title="开启自动折行">${ic('wrapText')}</button>
+            </span>`;
+        }
+
+        function bindReviewCode(root, attempt) {
+            const tools = root.querySelector('.review-code-tools');
+            if (!tools) {
+                return;
+            }
+            const answer = root.querySelector('.review-electronic-answer');
+            const scope = tools.querySelector('[data-review-scope]');
+            const wrap = tools.querySelector('[data-review-wrap]');
+            let full = false;
+            tools.onclick = event => {
+                // 只更新代码块，保留原始答案的展开状态、右侧批改草稿和订正光标。
+                event.preventDefault();
+                if (scope?.contains(event.target)) {
+                    const code = reviewCode(attempt, position(attempt));
+                    full = !full;
+                    scope.textContent = full ? '只看作答' : '完整代码';
+                    answer.innerHTML = PaperdeskCode.renderReview(full ? code.source : code.body, code.language);
+                } else if (wrap.contains(event.target)) {
+                    const enabled = answer.classList.toggle('wrap-code');
+                    wrap.setAttribute('aria-pressed', String(enabled));
+                    wrap.title = enabled ? '关闭自动折行' : '开启自动折行';
+                }
+            };
+        }
+
+        function questionHTML(attempt, index, code) {
             const question = PaperdeskSolutions.question(getState(), attempt, attempt.questions[index]);
             const answer = attempt.answers[index];
+            const rendered = code ? PaperdeskCode.renderReview(code.body ?? code.source, code.language) : mdHTML(answer || '', {breaks: true});
             const attachments = attempt.attachments?.[index] || [];
             const isCorrection = correcting(attempt);
             const grade = attempt.questionGrades?.[question.id];
@@ -466,8 +529,8 @@ window.PaperdeskAttemptsUI = {
                     {zhiyanPages: PaperdeskZhiyanReview.linksFor(getState(), attempt, question)}, esc) + '</div>' : ''}
                 <details class="review-document" open><summary>题目 <span class="smallmuted">${question.score} 分 · ${mins(attempt.times[index] || 0)}</span></summary>
                     <div class="doc">${mdHTML(question.stem)}${(question.options || []).map((option, number) => `<div class="daily-option"><span>${String.fromCharCode(65 + number)}.</span><div>${mdHTML(option)}</div></div>`).join('')}</div></details>
-                <details class="review-document review-original-answer" open><summary>原始答案</summary>
-                ${answer ? `<div class="doc review-electronic-answer">${mdHTML(answer, {breaks: true})}</div>` : ''}
+                <details class="review-document review-original-answer" open><summary>原始答案${codeControls(code)}</summary>
+                ${answer ? `<div class="doc review-electronic-answer">${rendered}</div>` : ''}
                 ${attachmentsHTML(attempt, index)}
                 ${!answer && !attachments.length ? '<div class="smallmuted">本题未提交答案</div>' : ''}
                 </details>
@@ -494,7 +557,7 @@ window.PaperdeskAttemptsUI = {
                 (attempt.answers[i]?.trim() || attempt.attachments?.[i]?.length));
             return next < 0 ? '' : `<button class="btn" data-review-action="gradeNext" data-index="${next}">评分下一题</button>`;
         }
-        function correctionHTML(attempt, index) {
+        function correctionHTML(attempt, index, code) {
             const question = attempt.questions[index];
             const record = corrections.get(getState(), attempt.id, question.id);
             const graded = Number.isFinite(attempt.questionGrades?.[question.id]?.score);
@@ -502,7 +565,7 @@ window.PaperdeskAttemptsUI = {
                 return `<aside class="review-correction-pane"><div class="empty"><button class="btn" data-review-action="gradeNext" data-index="${index}">评分后订正</button></div></aside>`;
             }
             return `<aside class="review-correction-pane" aria-label="我的订正">
-                ${correctionEditors.html(record || corrections.source(getState(), attempt, question))}
+                ${correctionEditors.html(record || corrections.source(getState(), attempt, question), code)}
                 <div class="correction-navigation">${nextCorrectionHTML(attempt, index)}</div>
             </aside>`;
         }
@@ -584,8 +647,9 @@ window.PaperdeskAttemptsUI = {
                 <select class="select" data-correction-filter aria-label="订正题目筛选"><option value="mistakes" ${correctionFilter === 'mistakes' ? 'selected' : ''}>错题与半对题</option><option value="all" ${correctionFilter === 'all' ? 'selected' : ''}>全部题目</option></select>` : '';
             let body = '<div class="empty">没有作答题目</div>';
             if (index !== undefined && attempt.questions.length) {
+                const code = reviewCode(attempt, index);
                 const divider = isCorrection ? '<div class="correction-resize" role="separator" tabindex="0" aria-label="调整对照与订正宽度" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="75" title="拖动调整宽度；方向键微调；双击均分"></div>' : '';
-                body = `<div class="review-grid ${isCorrection ? 'correcting' : ''}">${questionHTML(attempt, index)}${divider}${isCorrection ? correctionHTML(attempt, index) : gradingHTML(attempt, index)}</div>`;
+                body = `<div class="review-grid ${isCorrection ? 'correcting' : ''}">${questionHTML(attempt, index, code)}${divider}${isCorrection ? correctionHTML(attempt, index, code) : gradingHTML(attempt, index)}</div>`;
             } else if (isCorrection) {
                 body = '<div class="empty">当前没有错题或半对题，可切换为全部题目</div>';
             }
@@ -683,6 +747,7 @@ window.PaperdeskAttemptsUI = {
             }
             const root = document.querySelector('.attempt-review');
             bindReviewLayout(root, attempt);
+            bindReviewCode(root, attempt);
             const review = root.querySelector('[data-zy-review]');
             if (review) {
                 review.onclick = () => {

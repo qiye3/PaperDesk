@@ -5,15 +5,19 @@ window.PaperdeskCorrectionEditor = {
         const sessions = new Map();
         let serial = 0;
 
-        function html(metadata) {
-            sources.set(metadata.id, metadata);
+        function html(metadata, code) {
+            const snippet = code?.body;
+            sources.set(metadata.id, {metadata, snippet});
             const record = (getState().corrections || []).find(item => item.id === metadata.id);
             const draft = readFormDraft(metadata.id);
             const content = draft?.editors.correctionEditor.value ?? record?.content ?? '';
             const completed = draft?.fields.completed.value ?? record?.completed ?? false;
+            const importButton = snippet?.trim() && !content && !completed
+                ? '<button class="btn small" data-correction-action="importCode" title="仅带入原始作答函数，不含预置测试">带入作答</button>'
+                : '';
             const editorId = 'correctionEditor-' + (++serial);
             return `<div class="correction-editor" data-correction-id="${esc(metadata.id)}" data-editor-id="${editorId}">
-                <div class="correction-heading"><strong>我的订正</strong><button class="btn small ${completed ? 'on' : ''}" data-correction-action="complete" aria-pressed="${completed}">${completed ? '已完成订正' : '标为订正完成'}</button></div>
+                <div class="correction-heading"><strong>我的订正</strong>${importButton}<button class="btn small ${completed ? 'on' : ''}" data-correction-action="complete" aria-pressed="${completed}">${completed ? '已完成订正' : '标为订正完成'}</button></div>
                 ${editorHTML(editorId, content, '写下订正过程、错因或总结…')}
                 <div class="correction-footer"><span class="correction-save-status smallmuted" role="status">${draft ? '有未保存的订正' : record ? '已保存' : ''}</span>
                     <span class="smallmuted" data-reward-status>${esc(PaperdeskWheatbay.correctionReward(metadata))}</span>
@@ -48,7 +52,7 @@ window.PaperdeskCorrectionEditor = {
 
         function mount(container) {
             for (const root of container.querySelectorAll('.correction-editor')) {
-                const metadata = sources.get(root.dataset.correctionId);
+                const {metadata, snippet} = sources.get(root.dataset.correctionId);
                 if (sessions.get(metadata.id)?.root === root) {
                     continue;
                 }
@@ -69,16 +73,35 @@ window.PaperdeskCorrectionEditor = {
                     completed: draft?.fields.completed.value ?? record?.completed ?? false,
                     dirty: Boolean(draft),
                 };
+                const importCode = root.querySelector('[data-correction-action="importCode"]');
                 session.editor = initEditor(root.dataset.editorId, session.content, value => {
                     session.content = value;
+                    if (importCode) {
+                        importCode.classList.toggle('hidden', Boolean(value || session.completed));
+                    }
                     session.dirty = true;
                     root.querySelector('.correction-save-status').textContent = '未保存';
                     clearTimeout(session.timer);
                     session.timer = setTimeout(() => flush(session), 450);
                 });
                 sessions.set(metadata.id, session);
+                if (importCode) {
+                    importCode.onclick = () => {
+                        if (session.content || session.completed) {
+                            return;
+                        }
+                        root.querySelector('[data-mode="rich"]').click();
+                        const rich = session.editor.rich;
+                        rich.innerHTML = PaperdeskCode.render(snippet, 'python');
+                        rich.dispatchEvent(new Event('input', {bubbles: true}));
+                        rich.focus();
+                    };
+                }
                 root.querySelector('[data-correction-action="complete"]').onclick = event => {
                     session.completed = !session.completed;
+                    if (importCode) {
+                        importCode.classList.toggle('hidden', Boolean(session.content || session.completed));
+                    }
                     session.dirty = true;
                     const button = event.currentTarget;
                     button.textContent = session.completed ? '已完成订正' : '标为订正完成';

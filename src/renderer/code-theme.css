@@ -42,3 +42,36 @@
 
 .code-block .token.module, .cm-editor .python-module, .cm-editor .python-module span {color: #4ec9b0}
 .cm-editor .python-function, .cm-editor .python-function span {color: #dcdcaa}
+
+.review-code-tools {
+    margin-left: 10px;
+    display: inline-flex;
+    vertical-align: middle;
+    gap: 6px;
+}
+.review-code-tools [data-review-wrap] {
+    width: 29px;
+    padding: 5px;
+}
+.review-code-tools [aria-pressed="true"] {
+    color: var(--accent);
+    background: var(--accent-bg);
+    border-color: var(--accent);
+}
+.review-electronic-answer pre.code-block {
+    margin: 0;
+    max-height: 55vh;
+    font-size: 15px;
+    line-height: 1.6;
+}
+.review-electronic-answer.wrap-code pre.code-block {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.review-electronic-answer .code-block ::selection {
+    background-color: #315f92;
+    color: #f5f9ff;
+}
+.review-correction-pane .correction-heading strong {
+    margin-right: auto;
+}

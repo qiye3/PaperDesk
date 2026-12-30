@@ -72,3 +72,13 @@ test('订正源码支持成对括号、跨行缩进和括号间换行', () => {
     assert.deepEqual(indented, ['    a\n    b\nc', 4, 12]);
     assert.deepEqual(edit(...indented, 'Tab', true), ['a\nb\nc', 0, 4]);
 });
+
+test('复盘展开长代码时函数保留高亮，超长数据和换行按原文显示', () => {
+    const fixture = 'RAW = "<script>' + 'a'.repeat(70000) + '</script>"';
+    const source = 'import pandas as pd\n' + fixture + '\n\ndef solve(frame):\n    return frame';
+    const html = code.renderReview(source, 'python');
+    assert.match(html, /class="token function">solve/);
+    assert.match(html, /class="token keyword">return/);
+    assert.doesNotMatch(html, /<script>/);
+    assert.equal(textContent(html.match(/<code [^>]*>([\s\S]*)<\/code>/)[1]), source);
+});
