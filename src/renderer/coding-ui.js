@@ -62,6 +62,7 @@ window.PaperdeskCodingUI = {
             return `<section class="code-workspace" data-code-question="${index}">
                 <div class="code-toolbar"><select class="select" data-code-language aria-label="作答语言">${choices}</select>
                     <button class="btn small hidden" data-code-action="scope"></button>
+                    <button class="btn small" data-code-action="wrap" aria-label="自动折行" aria-pressed="false" title="开启自动折行" disabled>${ic('wrapText')}</button>
                     <span class="smallmuted" data-code-save-label>单文件 · 自动保存</span>
                     <button class="btn small primary" data-code-action="run" ${!native?.runCode || running ? 'disabled' : ''}>${ic('play')}运行</button>
                     <button class="btn small ${busy ? '' : 'hidden'}" data-code-action="stop">停止</button></div>
@@ -166,6 +167,22 @@ window.PaperdeskCodingUI = {
                 }
             }
 
+            function bindWrapButton(view) {
+                const button = root.querySelector('[data-code-action="wrap"]');
+                function refresh() {
+                    const enabled = PaperdeskCodeEditor.isWrapped(view);
+                    button.setAttribute('aria-pressed', String(enabled));
+                    button.title = enabled ? '关闭自动折行' : '开启自动折行';
+                }
+                button.disabled = false;
+                button.onclick = () => {
+                    PaperdeskCodeEditor.toggleWrap(view);
+                    refresh();
+                    view.focus();
+                };
+                refresh();
+            }
+
             function showSource(language, editors) {
                 const source = entry().sources[language];
                 const section = editors.section;
@@ -192,7 +209,6 @@ window.PaperdeskCodingUI = {
                     view = PaperdeskCodeEditor.create(host, {
                         value, language,
                         lineOffset: focused ? section.lineOffset : 0,
-                        wrapLines: focused,
                         onChange(text) {
                             const fullSource = focused ? section.assemble(text) : text;
                             saveSource(language, fullSource);
@@ -205,6 +221,7 @@ window.PaperdeskCodingUI = {
                     editors[mode] = view;
                 }
                 host.replaceChildren(view.dom);
+                bindWrapButton(view);
                 view.requestMeasure();
             }
 

@@ -70,6 +70,16 @@ def verify_editor(page):
     editor.click()
     editor.press('Meta+End')
     page.keyboard.insert_text('# undo marker')
+    wrap = page.locator('[data-code-action="wrap"]')
+    expect(wrap).to_have_attribute('aria-pressed', 'false')
+    expect(editor).to_have_css('text-wrap-mode', 'nowrap')
+    wrap.click()
+    expect(wrap).to_have_attribute('aria-pressed', 'true')
+    expect(editor).to_have_css('text-wrap-mode', 'wrap')
+    assert '# undo marker' in state(page)['active']['codeAnswers'][0]['sources']['python']
+    wrap.click()
+    expect(wrap).to_have_attribute('aria-pressed', 'false')
+    expect(editor).to_have_css('text-wrap-mode', 'nowrap')
     editor.press('Meta+z')
     assert '# undo marker' not in state(page)['active']['codeAnswers'][0]['sources']['python']
     return source
@@ -100,6 +110,7 @@ def verify_run_and_submit(page, source):
 
 def main():
     initializer = BRIDGE + ''';
+window.paperdesk.onWindowFocus = () => {};
 window.paperdesk.runCode = async request => {
     const entry = window.paperdesk.load().active.codeAnswers[request.index];
     await new Promise(resolve => setTimeout(resolve, window.testCodeDelay || 0));

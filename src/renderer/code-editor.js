@@ -1,5 +1,5 @@
 /* CodeMirror 按需加载；代码区保持独立的撤销栈和缩进规则。 */
-import {EditorState, StateEffect} from '@codemirror/state';
+import {Compartment, EditorState, StateEffect} from '@codemirror/state';
 import {EditorView, Decoration, ViewPlugin, keymap, lineNumbers, drawSelection, highlightActiveLine, highlightActiveLineGutter} from '@codemirror/view';
 import {defaultKeymap, history, historyKeymap, indentWithTab, undo, redo} from '@codemirror/commands';
 import {bracketMatching, indentOnInput, indentUnit, syntaxHighlighting, HighlightStyle} from '@codemirror/language';
@@ -72,13 +72,25 @@ const pythonColors = ViewPlugin.fromClass(class {
     }
 }, {decorations: plugin => plugin.decorations});
 
-function create(parent, {value, language, onChange, lineOffset = 0, wrapLines = false}) {
+// 动态切换显示方式，不重建编辑器或修改源码和撤销历史。
+const wrapping = new Compartment();
+
+function isWrapped(view) {
+    return wrapping.get(view.state) === EditorView.lineWrapping;
+}
+
+function toggleWrap(view) {
+    const extension = isWrapped(view) ? [] : EditorView.lineWrapping;
+    view.dispatch({effects: wrapping.reconfigure(extension)});
+}
+
+function create(parent, {value, language, onChange, lineOffset = 0}) {
     const languageExtension = {python, cpp, sql: () => sql({dialect: SQLite})}[language]();
     const state = EditorState.create({
         doc: value,
         extensions: [
             language === 'python' ? pythonColors : [],
-            wrapLines ? EditorView.lineWrapping : [],
+            wrapping.of([]),
             lineNumbers({formatNumber: number => String(number + lineOffset)}),
             highlightActiveLineGutter(), drawSelection(), history(),
             indentOnInput(), bracketMatching(), closeBrackets(), highlightActiveLine(),
@@ -95,4 +107,4 @@ function create(parent, {value, language, onChange, lineOffset = 0, wrapLines = 
     return new EditorView({state, parent});
 }
 
-window.PaperdeskCodeEditor = {create};
+window.PaperdeskCodeEditor = {create, isWrapped, toggleWrap};

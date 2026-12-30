@@ -1529,6 +1529,15 @@ mjx-assistive-mml{display:none!important}mjx-container svg{max-width:100%;height
     padding: 8px 10px;
     border-bottom: 1px solid var(--line);
 }
+.code-toolbar [data-code-action="wrap"] {
+    width: 29px;
+    padding: 5px;
+}
+.code-toolbar [data-code-action="wrap"][aria-pressed="true"] {
+    color: var(--accent);
+    background: var(--accent-bg);
+    border-color: var(--accent);
+}
 .code-toolbar [data-code-action="run"] {
     margin-left: auto;
 }
