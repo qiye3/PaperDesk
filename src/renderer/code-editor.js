@@ -72,13 +72,15 @@ const pythonColors = ViewPlugin.fromClass(class {
     }
 }, {decorations: plugin => plugin.decorations});
 
-function create(parent, {value, language, onChange}) {
+function create(parent, {value, language, onChange, lineOffset = 0, wrapLines = false}) {
     const languageExtension = {python, cpp, sql: () => sql({dialect: SQLite})}[language]();
     const state = EditorState.create({
         doc: value,
         extensions: [
             language === 'python' ? pythonColors : [],
-            lineNumbers(), highlightActiveLineGutter(), drawSelection(), history(),
+            wrapLines ? EditorView.lineWrapping : [],
+            lineNumbers({formatNumber: number => String(number + lineOffset)}),
+            highlightActiveLineGutter(), drawSelection(), history(),
             indentOnInput(), bracketMatching(), closeBrackets(), highlightActiveLine(),
             EditorState.tabSize.of(4), indentUnit.of('    '), languageExtension, theme, syntaxHighlighting(highlighting),
             keymap.of([indentWithTab, {key: 'Ctrl-z', run: undo}, {key: 'Ctrl-Shift-z', run: redo}, ...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap]),

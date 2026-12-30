@@ -10,8 +10,9 @@ window.PaperdeskCodingUI = {
         function dispose() {
             const id = getAttempt()?.id || null;
             if (attemptId !== id) {
-                for (const view of views.values()) {
-                    view.destroy();
+                for (const editors of views.values()) {
+                    editors.answer?.destroy();
+                    editors.full?.destroy();
                 }
                 views.clear();
                 attemptId = id;
@@ -59,7 +60,9 @@ window.PaperdeskCodingUI = {
             const choices = Object.entries(model.languages).map(([language, label]) => `<option value="${language}" ${entry.language === language ? 'selected' : ''}>${label}</option>`).join('');
             const busy = running?.attemptId === getAttempt().id && running.index === index;
             return `<section class="code-workspace" data-code-question="${index}">
-                <div class="code-toolbar"><select class="select" data-code-language aria-label="作答语言">${choices}</select><span class="smallmuted">单文件 · 自动保存</span>
+                <div class="code-toolbar"><select class="select" data-code-language aria-label="作答语言">${choices}</select>
+                    <button class="btn small hidden" data-code-action="scope"></button>
+                    <span class="smallmuted" data-code-save-label>单文件 · 自动保存</span>
                     <button class="btn small primary" data-code-action="run" ${!native?.runCode || running ? 'disabled' : ''}>${ic('play')}运行</button>
                     <button class="btn small ${busy ? '' : 'hidden'}" data-code-action="stop">停止</button></div>
                 <div class="code-editor-host" aria-label="代码编辑器"></div>
@@ -143,6 +146,68 @@ window.PaperdeskCodingUI = {
             const current = () => getAttempt()?.id === id && getAttempt().stage === 'exam' && root.isConnected;
             const entry = () => getAttempt().codeAnswers[index];
             const host = root.querySelector('.code-editor-host');
+            const scope = root.querySelector('[data-code-action="scope"]');
+
+            function saveSource(language, source) {
+                if (getAttempt()?.id !== id || entry().language !== language) {
+                    return;
+                }
+                update(index, answer => { answer.sources[language] = source; }, true);
+                const result = entry().lastRun;
+                if (!result) {
+                    return;
+                }
+                // 仅在结果变旧或撤销回原代码时更新，保留输出及滚动位置。
+                const target = visibleWorkspace(id, index);
+                const summary = target?.querySelector('.code-run-summary');
+                const changed = result.source !== source || result.language !== language || result.input !== entry().stdin;
+                if (summary && changed !== Boolean(summary.querySelector('[data-stale]'))) {
+                    refreshResult(target);
+                }
+            }
+
+            function showSource(language, editors) {
+                const source = entry().sources[language];
+                const section = editors.section;
+                const body = section?.extract(source);
+                const focused = body != null && !editors.showFull;
+                const mode = focused ? 'answer' : 'full';
+                const value = focused ? body : source;
+                root.querySelector('[data-code-save-label]').textContent = section ? '自动保存' : '单文件 · 自动保存';
+                scope.classList.toggle('hidden', body == null);
+                scope.textContent = focused ? '完整代码' : '只看作答';
+                scope.title = focused ? '查看导入、测试数据和自测代码' : '隐藏预置代码';
+                scope.onclick = () => {
+                    editors.showFull = focused;
+                    showSource(language, editors);
+                };
+
+                // 两种范围各自保存光标和撤销记录。另一范围改过代码后，不能复用旧内容。
+                let view = editors[mode];
+                if (view && view.state.doc.toString() !== value) {
+                    view.destroy();
+                    view = null;
+                }
+                if (!view) {
+                    view = PaperdeskCodeEditor.create(host, {
+                        value, language,
+                        lineOffset: focused ? section.lineOffset : 0,
+                        wrapLines: focused,
+                        onChange(text) {
+                            const fullSource = focused ? section.assemble(text) : text;
+                            saveSource(language, fullSource);
+                            if (!focused && section) {
+                                const button = visibleWorkspace(id, index)?.querySelector('[data-code-action="scope"]');
+                                button?.classList.toggle('hidden', section.extract(text) == null);
+                            }
+                        },
+                    });
+                    editors[mode] = view;
+                }
+                host.replaceChildren(view.dom);
+                view.requestMeasure();
+            }
+
             async function showEditor() {
                 try {
                     await loadEditor();
@@ -151,30 +216,11 @@ window.PaperdeskCodingUI = {
                     }
                     const language = entry().language;
                     const key = id + ':' + index + ':' + language;
-                    let view = views.get(key);
-                    if (!view) {
-                        view = PaperdeskCodeEditor.create(host, {
-                            value: entry().sources[language], language,
-                            onChange: value => {
-                                if (getAttempt()?.id === id && getAttempt().codeAnswers[index].language === language) {
-                                    update(index, answer => { answer.sources[language] = value; }, true);
-                                    const result = entry().lastRun;
-                                    if (result) {
-                                        // 仅在结果变旧或撤销回原代码时更新，保留输出及滚动位置。
-                                        const target = visibleWorkspace(id, index);
-                                        const summary = target?.querySelector('.code-run-summary');
-                                        const changed = result.source !== value || result.language !== language || result.input !== entry().stdin;
-                                        if (summary && changed !== Boolean(summary.querySelector('[data-stale]'))) {
-                                            refreshResult(target);
-                                        }
-                                    }
-                                }
-                            },
-                        });
-                        views.set(key, view);
+                    if (!views.has(key)) {
+                        const section = language === 'python' ? model.pythonAnswerSection(question.coding.starter.python) : null;
+                        views.set(key, {section, showFull: false});
                     }
-                    host.replaceChildren(view.dom);
-                    view.requestMeasure();
+                    showSource(language, views.get(key));
                 } catch (error) {
                     host.textContent = error.message;
                 }

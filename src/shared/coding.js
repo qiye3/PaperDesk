@@ -71,6 +71,46 @@
         }
     }
 
+    // 只从原题模板定位手写区。作答时删掉 TODO、补上辅助函数也不会移动边界。
+    function pythonAnswerSection(starter) {
+        if (!starter) {
+            return null;
+        }
+        const lines = starter.split('\n');
+        const isTask = line => /^[ \t]+#\s*TODO\b/i.test(line);
+        const first = lines.findIndex(isTask);
+        const last = lines.findLastIndex(isTask);
+        let start = lines.findLastIndex((line, index) => index < first && /^(?:class|def|async def)\s/.test(line));
+        let end = lines.findIndex((line, index) => index > last && /^\S/.test(line));
+        if (start < 0 || end < 0) {
+            return null;
+        }
+        while (start > 0 && lines[start - 1].startsWith('@')) {
+            start--;
+        }
+        while (end > last && !lines[end - 1].trim()) {
+            end--;
+        }
+        const prefix = lines.slice(0, start).join('\n') + (start ? '\n' : '');
+        const suffix = '\n' + lines.slice(end).join('\n');
+        if (!/\b(?:check_solution\w*|test_solution|run_tests|check_or_skip|try_check)\s*\(/.test(suffix)) {
+            return null;
+        }
+        return {
+            lineOffset: start,
+            extract(source) {
+                // 完整模式下改过预置代码时，不隐藏这些修改，也不拿原始模板覆盖。
+                if (source.length < prefix.length + suffix.length || !source.startsWith(prefix) || !source.endsWith(suffix)) {
+                    return null;
+                }
+                return source.slice(prefix.length, -suffix.length);
+            },
+            assemble(body) {
+                return prefix + body + suffix;
+            },
+        };
+    }
+
     function markdown(answer) {
         const source = answer.sources[answer.language];
         if (!source.trim()) {
@@ -107,5 +147,5 @@
         }
     }
 
-    return {languages, categories, starters, normalize, initial, initialize, validateAnswer, markdown, validateState};
+    return {languages, categories, starters, normalize, initial, initialize, validateAnswer, pythonAnswerSection, markdown, validateState};
 });

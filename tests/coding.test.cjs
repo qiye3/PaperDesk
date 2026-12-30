@@ -84,3 +84,30 @@ test('代码、语言、样例输入随暂停重启和提交保存，普通题�
         fs.rmSync(directory, {recursive: true, force: true});
     }
 });
+
+test('手写区保留装饰器、多行签名和多个待实现的函数或类，行号与完整代码一致', () => {
+    const prefix = 'import math\n\ndef display(value):\n    print(value)\n\n';
+    const body = [
+        '@custom', 'def part_one(', '    value,', '):', '    # TODO 1', '    pass', '',
+        'class Solution:', '    def solve(self):', '        # TODO 2', '        raise NotImplementedError',
+    ].join('\n');
+    const suffix = '\n\n# 自测\ntry:\n    check_solution(Solution)\nexcept NotImplementedError:\n    pass\n';
+    const template = prefix + body + suffix;
+    const section = Coding.pythonAnswerSection(template);
+    assert.equal(section.lineOffset, 5);
+    assert.equal(section.extract(template), body);
+    const answer = 'def helper():\n    return 42\n\nclass Solution:\n    def solve(self):\n        return helper()';
+    assert.equal(section.assemble(answer), prefix + answer + suffix);
+    assert.equal(section.extract(prefix + answer + suffix), answer);
+    assert.equal(section.extract(section.assemble('')), '');
+});
+
+test('没有明确手写区或改动过测试框架时保留全文，普通代码不折叠', () => {
+    const template = 'import math\n\ndef solve():\n    # TODO\n    pass\n\nresult = check_solution(solve)\n';
+    const section = Coding.pythonAnswerSection(template);
+    assert.equal(section.extract(template.replace('math', 'json')), null);
+    assert.equal(section.extract(template + 'print(result)'), null);
+    assert.equal(Coding.pythonAnswerSection(template.replace('# TODO', '# 说明')), null);
+    assert.equal(Coding.pythonAnswerSection(template.replace('check_solution', 'main')), null);
+    assert.equal(Coding.pythonAnswerSection(Coding.starters.python), null);
+});
